@@ -42,11 +42,17 @@ export async function reprocessInbox(context: Context, inboxFileId: string): Pro
   const identification = identify(item.relativePath, item.library?.type ?? 'MIXED');
   // Relê as correções: o usuário pode ter editado durante a análise.
   const latest = await prisma.inboxFile.findUnique({ where: { id: item.id }, select: { suggestion: true } });
-  const previous = latest?.suggestion as { userEdits?: Record<string, unknown> } | null | undefined;
+  const previous = latest?.suggestion as
+    | { userEdits?: Record<string, unknown>; conflict?: string }
+    | null
+    | undefined;
+  const duplicate = previous?.conflict === 'DUPLICATE';
   const updated = await updateOpenInbox(prisma, item.id, {
     probe: json(probe),
-    error: null,
-    status: identification.identity && identification.confidence >= 0.8 ? 'MATCHED' : 'NEEDS_REVIEW',
+    // Um conflito de duplicata continua aguardando a decisão do usuário.
+    ...(duplicate ? {} : { error: null }),
+    status:
+      !duplicate && identification.identity && identification.confidence >= 0.8 ? 'MATCHED' : 'NEEDS_REVIEW',
     suggestion: buildSuggestion({
       identification,
       probe,
@@ -54,6 +60,7 @@ export async function reprocessInbox(context: Context, inboxFileId: string): Pro
       relativePath: item.relativePath,
       libraryType: item.library?.type ?? null,
       userEdits: previous?.userEdits,
+      conflict: duplicate ? 'DUPLICATE' : undefined,
     }),
   });
   // Importado ou ignorado enquanto o probe rodava.

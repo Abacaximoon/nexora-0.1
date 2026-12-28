@@ -1,6 +1,8 @@
 import {
   buildSuggestion,
+  findAudioSidecars,
   findSidecars,
+  inLibrary,
   json,
   lockCatalog,
   reconcileFiles,
@@ -10,16 +12,21 @@ import {
   registerMedia,
   toPosix,
   versionOwner,
+  withDuplicates,
   writeTechnicalData,
+  type Duplicate,
   type ExternalSubtitle,
 } from '@nexora/catalog';
 import type { Library, Prisma } from '@nexora/database';
+import { normalizeSearchText } from '@nexora/shared';
 import {
+  computeSha256,
   identify,
   inspectDirectory,
   MediaError,
   probeMedia,
   walkVideoFiles,
+  type Identity,
   type ProbeResult,
 } from '@nexora/media';
 import { stat } from 'node:fs/promises';
@@ -37,7 +44,24 @@ interface Counters {
   skipped: number;
   unavailable: number;
   restored: number;
+  /** Faixas de áudio externas vistas; ainda não são reproduzidas. */
+  externalAudio: number;
 }
+
+/** A cópia apontaria para a mesma obra ou episódio do arquivo já existente. */
+function sameTarget(duplicate: Duplicate, identity: Identity): boolean {
+  if (duplicate.sortTitle !== normalizeSearchText(identity.title)) return false;
+  if (identity.kind === 'episode') {
+    return duplicate.episode?.season === identity.season && duplicate.episode.number === identity.episode;
+  }
+  return !duplicate.episode && (!duplicate.year || !identity.year || duplicate.year === identity.year);
+}
+
+const gone = (file: string) =>
+  stat(file).then(
+    () => false,
+    (error: NodeJS.ErrnoException) => error.code === 'ENOENT',
+  );
 
 interface Folder {
   storageLocationId: string;
@@ -67,6 +91,7 @@ async function indexFile(
     counters.skipped += 1;
     return;
   }
+  counters.externalAudio += (await findAudioSidecars(absolute)).length;
   const relativePath = toPosix(path.relative(folder.locationPath, absolute));
   const key = { storageLocationId: folder.storageLocationId, relativePath };
   const probeNow = (): Promise<ProbeResult> => probeMedia(absolute, { ffprobePath: env.ffprobePath });
@@ -100,6 +125,8 @@ async function indexFile(
     const mediaItemId = version.mediaItemId ?? version.episode!.season.seriesId;
     await prisma.$transaction(async (tx) => {
       await lockCatalog(tx, library.id);
+      // Conteúdo alterado: o hash antigo não pode valer para detectar duplicatas.
+      if (!sameContent) await tx.mediaFile.update({ where: { id: known.id }, data: { checksum: null } });
       await writeTechnicalData(tx, known.id, version.id, fileData(probe));
       await refreshPreferred(tx, version.episodeId ? { episodeId: version.episodeId } : { mediaItemId });
       await recalculateAvailability(tx, [mediaItemId]);
@@ -133,21 +160,39 @@ async function indexFile(
     counters.failed += 1;
   }
 
+  let duplicateOf: string | null = null;
   if (probe && identification.identity) {
     const identity = identification.identity;
-    await prisma.$transaction(async (tx) => {
-      const result = await registerMedia(tx, library.id, identity, fileData(probe));
+    let checksum: string | null = null;
+    const query = {
+      libraryId: library.id,
+      bytes: info.size,
+      own: key,
+      checksum: async () => (checksum ??= await computeSha256(absolute)),
+    };
+    const outcome = await withDuplicates(prisma, guard, query, async (tx, duplicates) => {
+      // Um envio duplicado pode ter desfeito a própria cópia enquanto ela era analisada.
+      if (await gone(absolute)) return 'skipped' as const;
+      const same = duplicates.find((d) => sameTarget(d, identity));
+      if (same) return { duplicateOf: same.mediaItemId };
+      const result = await registerMedia(tx, library.id, identity, { ...fileData(probe), checksum });
       await tx.inboxFile.updateMany({
         where: key,
         data: { status: 'IMPORTED', mediaItemId: result.mediaItemId, error: null },
       });
+      return 'indexed' as const;
     });
-    counters.indexed += 1;
-    return;
+    if (typeof outcome === 'string') {
+      counters[outcome] += 1;
+      return;
+    }
+    duplicateOf = outcome.duplicateOf;
+    problem = 'Um arquivo com o mesmo conteúdo já existe nesta biblioteca.';
   }
 
   const data = {
     libraryId: library.id,
+    mediaItemId: duplicateOf,
     bytes: BigInt(info.size),
     originalFilename: path.basename(absolute),
     status: 'NEEDS_REVIEW' as const,
@@ -159,26 +204,31 @@ async function indexFile(
       filename: path.basename(absolute),
       relativePath,
       libraryType: library.type,
+      conflict: duplicateOf ? 'DUPLICATE' : undefined,
     }),
   };
-  if (previous) {
-    // Se o usuário mexeu no item durante a análise, a decisão dele vale.
-    const { count } = await prisma.inboxFile.updateMany({
-      where: { id: previous.id, status: previous.status, updatedAt: previous.updatedAt },
-      data: { ...data, trashedAt: null },
-    });
-    if (!count) {
-      counters.skipped += 1;
-      return;
+  const queued = await prisma.$transaction(async (tx) => {
+    await lockCatalog(tx, library.id);
+    // Uma importação simultânea pode ter registrado ou desfeito este arquivo.
+    if ((await gone(absolute)) || (await tx.mediaFile.findUnique({ where: { storageLocationId_relativePath: key } }))) {
+      return false;
     }
-  } else {
-    await prisma.inboxFile.upsert({
+    if (previous) {
+      // Se o usuário mexeu no item durante a análise, a decisão dele vale.
+      const { count } = await tx.inboxFile.updateMany({
+        where: { id: previous.id, status: previous.status, updatedAt: previous.updatedAt },
+        data: { ...data, trashedAt: null },
+      });
+      return count > 0;
+    }
+    await tx.inboxFile.upsert({
       where: { storageLocationId_relativePath: key },
       create: { ...key, ...data },
       update: {},
     });
-  }
-  counters.inbox += 1;
+    return true;
+  });
+  counters[queued ? 'inbox' : 'skipped'] += 1;
 }
 
 export async function scanLibrary(
@@ -202,8 +252,18 @@ export async function scanLibrary(
     skipped: 0,
     unavailable: 0,
     restored: 0,
+    externalAudio: 0,
   };
   const offline: string[] = [];
+  const reconcile = async (where: Prisma.MediaFileWhereInput) => {
+    const reconciled = await reconcileFiles(prisma, guard, where);
+    counters.unavailable += reconciled.unavailable;
+    counters.restored += reconciled.restored;
+  };
+  const underFolder = (entry: { storageLocationId: string; relativePath: string }): Prisma.MediaFileWhereInput => ({
+    storageLocationId: entry.storageLocationId,
+    ...(entry.relativePath ? { relativePath: { startsWith: `${entry.relativePath}/` } } : {}),
+  });
 
   for (const [index, entry] of library.folders.entries()) {
     const label = `${entry.storageLocation.name}/${entry.relativePath}`;
@@ -242,16 +302,27 @@ export async function scanLibrary(
       }
     }
 
-    const prefix = entry.relativePath ? `${entry.relativePath}/` : '';
-    const reconciled = await reconcileFiles(prisma, guard, {
-      storageLocationId: entry.storageLocationId,
-      ...(prefix ? { relativePath: { startsWith: prefix } } : {}),
-      version: {
-        OR: [{ mediaItem: { libraryId } }, { episode: { season: { series: { mediaItem: { libraryId } } } } }],
-      },
-    });
-    counters.unavailable += reconciled.unavailable;
-    counters.restored += reconciled.restored;
+    // Tudo sob a pasta, inclusive obras movidas logicamente para outra biblioteca.
+    await reconcile(underFolder(entry));
+  }
+
+  // Obras desta biblioteca cujos arquivos estão em outras pastas (movidas sem copiar nada).
+  const outside: Prisma.MediaFileWhereInput = {
+    version: inLibrary(libraryId),
+    ...(library.folders.length ? { NOT: { OR: library.folders.map(underFolder) } } : {}),
+  };
+  const locations = await prisma.mediaFile.findMany({
+    where: outside,
+    distinct: ['storageLocationId'],
+    select: { storageLocation: true },
+  });
+  for (const { storageLocation } of locations) {
+    // Sem confiar no sistema de arquivos, nada é marcado como ausente.
+    const readable = await verifyFilesystem(prisma, guard, storageLocation)
+      .then(async (ok) => ok && (await inspectDirectory(await guard.resolve(storageLocation.path))).readable)
+      .catch(() => false);
+    if (readable) await reconcile({ AND: [outside, { storageLocationId: storageLocation.id }] });
+    else log('warn', 'Local de obras movidas indisponível', { libraryId, storageLocationId: storageLocation.id });
   }
 
   const result = json(counters);

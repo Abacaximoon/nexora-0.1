@@ -26,6 +26,8 @@ const CHUNK_SIZE = 64 * 1024 * 1024;
 const RETRY_DELAYS = [0, 1000, 3000, 5000, 10_000, 20_000];
 const EMIT_MS = 250;
 const MAX_STORED = 200;
+/** Maior que o alcance da listagem (500): o que foi limpo não reaparece. */
+const MAX_DISMISSED = 2000;
 /** Máximo aceito pela API; as páginas cobrem até 500 envios. */
 const PAGE_LIMIT = 100;
 const MAX_PAGES = 5;
@@ -111,6 +113,8 @@ export class UploadManager {
   private readonly uploads = new Map<string, Upload>();
   private readonly samples = new Map<string, Sample[]>();
   private readonly emittedAt = new Map<string, number>();
+  /** Cópia em memória do que foi limpo, caso o armazenamento esteja bloqueado. */
+  private readonly dismissed = new Set<string>();
   private pollTimer: number | undefined;
   private pollAttempt = 0;
   private pollFailing = false;
@@ -197,10 +201,11 @@ export class UploadManager {
   }
 
   private forget(ids: string[]) {
+    for (const id of ids) this.dismissed.add(id);
     const state = this.persisted();
     writeJson(this.storageKey, {
       uploads: state.uploads.filter((entry) => !ids.includes(entry.serverId)),
-      dismissed: [...ids, ...state.dismissed].slice(0, MAX_STORED),
+      dismissed: [...new Set([...ids, ...state.dismissed])].slice(0, MAX_DISMISSED),
     });
   }
 
@@ -258,6 +263,8 @@ export class UploadManager {
   }
 
   private pump() {
+    // Sem conexão a fila espera: iniciar só faria cada envio falhar em sequência.
+    if (navigator.onLine === false) return;
     for (const key of pickNext(this.items, this.concurrency)) this.start(key);
   }
 
@@ -365,6 +372,45 @@ export class UploadManager {
     this.pump();
   }
 
+  /** Pausa em lote: mudar um por vez faria o próximo da fila começar no meio. */
+  pauseAll() {
+    const keys = new Set(
+      this.items
+        .filter((item) => item.owned && (item.phase === 'uploading' || item.phase === 'queued'))
+        .map((item) => item.key),
+    );
+    for (const key of keys) this.release(key);
+    this.commit(this.items.map((item) => (keys.has(item.key) ? { ...item, phase: 'paused', speed: 0 } : item)));
+  }
+
+  resumeAll() {
+    this.commit(
+      this.items.map((item) =>
+        item.owned && item.phase === 'paused' && this.files.has(item.key) ? { ...item, phase: 'queued' } : item,
+      ),
+    );
+    this.pump();
+  }
+
+  /** Cancela o que está na fila, enviando ou pausado. Retorna quantos o servidor não confirmou. */
+  async cancelAll(): Promise<number> {
+    const keys = this.items
+      .filter((item) => item.owned && (item.phase === 'uploading' || item.phase === 'queued' || item.phase === 'paused'))
+      .map((item) => item.key);
+    this.pauseAll();
+    let failed = 0;
+    for (const key of keys) await this.cancel(key).catch(() => (failed += 1));
+    return failed;
+  }
+
+  /** A conexão voltou: retoma as falhas de rede do ponto salvo e libera a fila. */
+  reconnect() {
+    for (const item of this.items) {
+      if (item.owned && item.phase === 'failed' && item.failure === 'network' && item.hasFile) void this.retry(item.key);
+    }
+    this.pump();
+  }
+
   /** Reassocia o arquivo após recarregar a página. Retorna a mensagem de recusa, se houver. */
   attach(key: string, file: File): string | null {
     const item = this.find(key);
@@ -459,7 +505,7 @@ export class UploadManager {
     this.pollFailing = false;
     const state = this.persisted();
     const before = new Map(this.items.map((item) => [item.key, item.phase]));
-    this.commit(mergeServer(this.items, page.dtos, state.uploads, new Set(state.dismissed)));
+    this.commit(mergeServer(this.items, page.dtos, state.uploads, new Set([...state.dismissed, ...this.dismissed])));
     for (const item of this.items) {
       if (before.get(item.key) === 'processing' && item.phase !== 'processing') this.events.onOutcome(item);
     }

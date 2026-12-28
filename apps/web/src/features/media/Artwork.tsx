@@ -15,6 +15,7 @@ function ArtworkImage({ src, title, alt = '', showTitle = true, className }: Art
   if (src && !failed) {
     return (
       <img
+        draggable={false}
         src={src}
         alt={alt}
         loading="lazy"

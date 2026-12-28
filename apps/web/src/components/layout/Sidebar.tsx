@@ -1,5 +1,5 @@
 import { Bookmark, Compass, Heart, History, House, Inbox, PanelLeftClose, PanelLeftOpen, Settings, type LucideIcon } from 'lucide-react';
-import { useId } from 'react';
+import { useId, type LiHTMLAttributes } from 'react';
 import { Link, NavLink, useMatch } from 'react-router-dom';
 import { NexoraLogo, NexoraMark } from '@/components/brand/NexoraLogo';
 import { VersionLabel } from '@/components/brand/VersionLabel';
@@ -7,8 +7,12 @@ import { IconButton } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/display';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useCan } from '@/features/auth/session';
+import { useLibraryDrop } from '@/features/libraries/dnd';
+import { sortLibraries } from '@/features/libraries/logic';
 import { libraryIcon } from '@/features/libraries/meta';
+import { useLibraryOrder } from '@/features/libraries/order';
 import { useLibraries } from '@/features/libraries/queries';
+import type { Library } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { adminHref, visibleAdminPages } from './navigation';
 import { UserMenu } from './UserMenu';
@@ -20,7 +24,9 @@ function NavItem({
   collapsed,
   end,
   onNavigate,
+  itemProps,
 }: {
+  itemProps?: LiHTMLAttributes<HTMLLIElement> & { 'data-upload-library-id'?: string };
   to: string;
   label: string;
   icon: LucideIcon;
@@ -49,7 +55,7 @@ function NavItem({
     </NavLink>
   );
   return (
-    <li>
+    <li {...itemProps}>
       {collapsed ? (
         <Tooltip content={label} side="right">
           {link}
@@ -77,9 +83,28 @@ function SectionLabel({ id, children, collapsed }: { id: string; children: strin
   );
 }
 
+function LibraryNavItem({ library, collapsed, onNavigate }: { library: Library; collapsed: boolean; onNavigate?: () => void }) {
+  const drop = useLibraryDrop(library);
+  return (
+    <NavItem
+      to={`/libraries/${library.id}`}
+      label={library.name}
+      icon={libraryIcon(library)}
+      collapsed={collapsed}
+      onNavigate={onNavigate}
+      itemProps={{
+        'data-upload-library-id': library.id,
+        className: cn('rounded-md', drop.over && 'ring-2 ring-accent'),
+        ...drop.handlers,
+      }}
+    />
+  );
+}
+
 export function NavigationList({ collapsed = false, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
   const can = useCan();
   const libraries = useLibraries();
+  const [order] = useLibraryOrder();
   const adminPages = visibleAdminPages(can);
   const id = useId();
 
@@ -109,15 +134,8 @@ export function NavigationList({ collapsed = false, onNavigate }: { collapsed?: 
             <p className="px-3 py-1 text-xs text-muted">Nenhuma biblioteca ainda.</p>
           )}
           <ul aria-labelledby={`${id}-libraries`} className="flex flex-col gap-0.5">
-            {libraries.data?.map((library) => (
-              <NavItem
-                key={library.id}
-                to={`/libraries/${library.id}`}
-                label={library.name}
-                icon={libraryIcon(library)}
-                collapsed={collapsed}
-                onNavigate={onNavigate}
-              />
+            {sortLibraries(libraries.data ?? [], order).map((library) => (
+              <LibraryNavItem key={library.id} library={library} collapsed={collapsed} onNavigate={onNavigate} />
             ))}
           </ul>
         </>

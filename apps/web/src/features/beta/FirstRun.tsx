@@ -1,10 +1,11 @@
 import { CircleAlert, Compass, FolderOpen, Library as LibraryIcon, Upload, UploadCloud } from 'lucide-react';
-import { useState, type DragEvent } from 'react';
+import { useState, type DragEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, buttonClass } from '@/components/ui/button';
 import { useLocations } from '@/features/admin/queries';
 import { useCan, useCurrentUser, useSetupStatus } from '@/features/auth/session';
 import { useInboxList } from '@/features/inbox/queries';
+import { resolveDefaultLibrary } from '@/features/libraries/logic';
 import { useUploads } from '@/features/uploads/context';
 import type { Library } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -39,7 +40,7 @@ function Orbit() {
   );
 }
 
-function DropArea() {
+function DropArea({ libraryId }: { libraryId?: string }) {
   const { openSend } = useUploads();
   const [over, setOver] = useState(false);
   const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes('Files');
@@ -49,7 +50,7 @@ function DropArea() {
     <button
       type="button"
       onClick={openSend}
-      aria-haspopup="dialog"
+      data-upload-library-id={libraryId}
       onDragOver={(event) => hasFiles(event) && setOver(true)}
       onDragLeave={(event) => !event.currentTarget.contains(event.relatedTarget as Node | null) && setOver(false)}
       onDrop={() => setOver(false)}
@@ -66,7 +67,7 @@ function InboxPending({ children }: { children: (total: number | undefined) => R
   return children(useInboxList({ page: 1, status: '', libraryId: '' }).data?.total);
 }
 
-export function FirstRun({ libraries }: { libraries: Library[] }) {
+export function FirstRun({ libraries, children }: { libraries: Library[]; children?: ReactNode }) {
   const can = useCan();
   const user = useCurrentUser();
   const serverName = useSetupStatus().data?.serverName;
@@ -76,41 +77,30 @@ export function FirstRun({ libraries }: { libraries: Library[] }) {
   const canLibrary = can('library.manage');
   const canStorage = can('storage.manage');
   const locations = useLocations(canStorage);
+  const defaultLibrary = resolveDefaultLibrary(libraries, user.preferences?.defaultLibraryId);
+  const hasMedia = libraries.some((library) => library.itemCount > 0);
 
   const guide = [
     canStorage && ['Cadastre um diretório', 'Em Armazenamento, escolha uma pasta que o servidor já enxerga. Os arquivos ficam onde estão.'],
-    canLibrary && ['Crie uma biblioteca', 'Dê um nome, escolha o tipo e aponte para o diretório. Depois, use "Escanear" para indexar o que já existe.'],
-    canUpload && ['Envie novos vídeos', 'Arraste para esta página. O que precisar de revisão vai para a Caixa de entrada.'],
+    canLibrary && ['Organize em bibliotecas', 'Crie bibliotecas para separar o acervo e aponte para um diretório. Depois, use "Escanear" para indexar o que já existe.'],
+    canUpload && ['Envie vídeos', 'Abra uma biblioteca e envie arquivos ou uma pasta, ou arraste para o cartão dela.'],
     ['Assista', 'O início passa a mostrar destaques, o que você está assistindo e as novidades.'],
   ].filter(Boolean) as [string, string][];
 
   const pendingList = (inbox: number | undefined) => {
-    const pending = pendingSetup({
-      locations: locations.data?.length,
-      libraries: canLibrary ? libraries.length : undefined,
-      media: 0,
-      inbox,
-    });
+    const pending = pendingSetup({ locations: locations.data?.length, inbox });
+    if (!pending.length) return null;
     return (
-      <section aria-labelledby="pendencias" className="panel p-5">
-        <h2 id="pendencias" className="text-lg font-semibold">
-          Pendências
-        </h2>
-        <ul className="mt-3 flex flex-col gap-2">
-          {pending.map((item) => (
-            <li key={item.id} className="flex items-start gap-2 text-sm">
-              <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
-              {item.to ? (
-                <Link to={item.to} className="underline underline-offset-2">
-                  {item.label}
-                </Link>
-              ) : (
-                <span>{item.label}</span>
-              )}
-            </li>
-          ))}
-        </ul>
-      </section>
+      <ul aria-label="Pendências" className="flex flex-wrap gap-2">
+        {pending.map((item) => (
+          <li key={item.id}>
+            <Link to={item.to} className={buttonClass('ghost', 'sm')}>
+              <CircleAlert aria-hidden className="size-4 shrink-0 text-warning" />
+              {item.label}
+            </Link>
+          </li>
+        ))}
+      </ul>
     );
   };
 
@@ -125,12 +115,14 @@ export function FirstRun({ libraries }: { libraries: Library[] }) {
           </h2>
           <p className="mt-3 max-w-xl text-muted">
             {canAct
-              ? 'Seu acervo ainda está vazio. Envie vídeos ou conecte uma pasta do servidor para começar.'
+              ? hasMedia
+                ? 'Escolha uma biblioteca para ver o acervo ou envie novos vídeos.'
+                : 'Envie vídeos ou conecte uma pasta do servidor para começar.'
               : 'Ainda não há mídias disponíveis para você. Assim que o administrador compartilhar conteúdo, ele aparece aqui.'}
           </p>
           <div className="mt-5 flex flex-wrap gap-2">
             {canUpload && (
-              <Button variant="primary" size="lg" onClick={openSend} aria-haspopup="dialog" icon={<Upload aria-hidden className="size-5" />}>
+              <Button variant="primary" size="lg" onClick={openSend} icon={<Upload aria-hidden className="size-5" />}>
                 Enviar arquivos
               </Button>
             )}
@@ -159,10 +151,13 @@ export function FirstRun({ libraries }: { libraries: Library[] }) {
         </div>
       </section>
 
-      {canUpload && <DropArea />}
+      {children}
 
-      <div className={cn('grid items-start gap-4', canAct && 'lg:grid-cols-2')}>
-        {canAct && (can('library.view') ? <InboxPending>{pendingList}</InboxPending> : pendingList(undefined))}
+      {canUpload && <DropArea libraryId={defaultLibrary?.id} />}
+
+      {can('library.view') ? <InboxPending>{pendingList}</InboxPending> : pendingList(undefined)}
+
+      <div>
         <section aria-labelledby="guia" className="panel p-5">
           <h2 id="guia" className="text-lg font-semibold">
             Guia rápido

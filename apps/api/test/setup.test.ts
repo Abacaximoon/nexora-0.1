@@ -4,11 +4,20 @@ import { SetupService } from '../src/setup/setup.service';
 
 /** Simula transação serializada pelo advisory lock, com commit só no sucesso. */
 function fakeDatabase() {
-  const state = { settings: new Set<string>(), users: 0 };
+  const state = { settings: new Set<string>(), users: 0, systemLibraries: 0 };
   const order: string[] = [];
   let lock: Promise<unknown> = Promise.resolve();
 
-  const client = (draft: { settings: Set<string>; users: number }) => ({
+  const client = (draft: { settings: Set<string>; users: number; systemLibraries: number }) => ({
+    library: {
+      findFirst: async () => (draft.systemLibraries ? { id: 'sys', folders: [{}] } : null),
+      findMany: async () => [],
+      create: async () => {
+        draft.systemLibraries += 1;
+        return { id: 'sys' };
+      },
+    },
+    storageLocation: { findMany: async () => [] },
     serverSetting: {
       findUnique: async ({ where }: { where: { key: string } }) =>
         draft.settings.has(where.key) ? { key: where.key } : null,
@@ -31,11 +40,12 @@ function fakeDatabase() {
     role: {
       createMany: async () => ({ count: 0 }),
       findUniqueOrThrow: async () => ({ id: 'r' }),
+      findMany: async () => [{ id: 'r' }],
     },
     rolePermission: { createMany: async () => ({}) },
     auditLog: { create: async () => ({}) },
-    $executeRaw: async () => {
-      order.push('lock');
+    $executeRaw: async (sql: TemplateStringsArray) => {
+      if (sql[0]!.includes('nexora.setup')) order.push('lock');
     },
   });
 
@@ -43,10 +53,11 @@ function fakeDatabase() {
     ...client(state),
     $transaction: <T>(run: (tx: ReturnType<typeof client>) => Promise<T>): Promise<T> => {
       const next = lock.then(async () => {
-        const draft = { settings: new Set(state.settings), users: state.users };
+        const draft = { ...state, settings: new Set(state.settings) };
         const result = await run(client(draft));
         state.settings = draft.settings;
         state.users = draft.users;
+        state.systemLibraries = draft.systemLibraries;
         return result;
       });
       lock = next.catch(() => undefined);
@@ -65,7 +76,8 @@ const meta = { ip: null, userAgent: null };
 
 function service(prisma: unknown) {
   const sessions = { create: vi.fn(async () => ({ token: 't', expiresAt: new Date() })) };
-  return new SetupService(prisma as never, { available: async () => [] } as never, sessions as never);
+  const storage = { available: async () => [], guard: { roots: [] } };
+  return new SetupService(prisma as never, storage as never, sessions as never);
 }
 
 describe('setup atômico', () => {
@@ -78,6 +90,7 @@ describe('setup atômico', () => {
       reason: { code: 'SETUP_ALREADY_COMPLETED' },
     });
     expect(db.state.users).toBe(1);
+    expect(db.state.systemLibraries).toBe(1);
     // Ambas passaram a checagem prévia; a proteção veio da releitura após o lock.
     expect(db.order).toHaveLength(2);
   });
@@ -96,5 +109,7 @@ describe('setup atômico', () => {
       service(db.prisma).run({ ...input, admin: { ...input.admin, password: '123' } }, meta),
     ).rejects.toMatchObject({ code: 'WEAK_PASSWORD' });
     expect(db.state.users).toBe(0);
+    // Nada de biblioteca de sistema antes do setup.
+    expect(db.state.systemLibraries).toBe(0);
   });
 });

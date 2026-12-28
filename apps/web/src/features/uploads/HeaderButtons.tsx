@@ -14,7 +14,7 @@ function Buttons() {
   const active = useTransfers((items) => items.filter((item) => isActivity(item.phase)).length);
   return (
     <>
-      <Button size="sm" onClick={openSend} aria-label="Enviar vídeos" aria-haspopup="dialog" icon={<Upload aria-hidden className="size-4" />}>
+      <Button size="sm" onClick={openSend} aria-label="Enviar vídeos" icon={<Upload aria-hidden className="size-4" />}>
         <span className="hidden sm:inline">Enviar</span>
       </Button>
       <span className="relative flex">

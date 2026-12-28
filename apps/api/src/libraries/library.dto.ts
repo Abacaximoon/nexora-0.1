@@ -10,6 +10,8 @@ import {
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayNotEmpty,
+  ArrayUnique,
   IsArray,
   IsBoolean,
   IsIn,
@@ -87,6 +89,34 @@ export class UpdateLibraryDto extends LibraryFields {
   @ApiPropertyOptional({ type: [LibraryFolderInput] })
   @Optional() @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => LibraryFolderInput)
   folders?: LibraryFolderInput[];
+}
+
+class MediaSelectionDto {
+  @ApiProperty({ type: [String], maxItems: 500 })
+  @IsArray() @ArrayNotEmpty() @ArrayMaxSize(500) @ArrayUnique() @IsUUID(undefined, { each: true })
+  mediaItemIds: string[];
+}
+
+export class MoveMediaDto extends MediaSelectionDto {
+  @ApiProperty() @IsUUID()
+  libraryId: string;
+}
+
+export class BatchMetadataDto extends MediaSelectionDto {
+  @ApiPropertyOptional({ nullable: true }) @IsOptional() @IsInt() @Min(1870) @Max(2200)
+  year?: number | null;
+
+  @ApiPropertyOptional({ nullable: true }) @IsOptional() @IsString() @MaxLength(20)
+  contentRating?: string | null;
+
+  @ApiPropertyOptional({ nullable: true }) @IsOptional() @IsString() @MaxLength(10_000)
+  overview?: string | null;
+}
+
+export class RemoveLibraryQueryDto {
+  @ApiPropertyOptional({ description: 'Biblioteca que recebe as obras antes da exclusão.' })
+  @Optional() @IsUUID()
+  transferTo?: string;
 }
 
 /** "recent" equivale a -createdAt. */

@@ -26,6 +26,7 @@ function service(row: object) {
     {} as never,
     { record: vi.fn() } as never,
     { uploadsDir: '.' } as never,
+    {} as never,
   );
   return { inbox, findFirst, updateMany };
 }

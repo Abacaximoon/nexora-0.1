@@ -1,4 +1,4 @@
-import { Search } from 'lucide-react';
+import { FolderUp, Search, Upload } from 'lucide-react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/display';
@@ -7,6 +7,7 @@ import { Pagination } from '@/components/ui/pagination';
 import { Select } from '@/components/ui/select';
 import { ScanButton } from '@/features/admin/ScanButton';
 import { useCan } from '@/features/auth/session';
+import { useUploads } from '@/features/uploads/context';
 import { EmptyState, ErrorState, Notice } from '@/components/ui/states';
 import { MediaGrid, MediaGridSkeleton } from '@/features/media/MediaGrid';
 import { aspectRatio, libraryIcon, libraryTypeLabel } from '@/features/libraries/meta';
@@ -58,6 +59,7 @@ function LibraryView({ id }: { id: string }) {
     );
 
   const can = useCan();
+  const uploads = useUploads();
   const library = useLibrary(id);
   const items = useLibraryItems(id, { page, q, sort });
   useDocumentTitle(library.data?.name ?? 'Biblioteca');
@@ -73,8 +75,11 @@ function LibraryView({ id }: { id: string }) {
   const aspect = aspectRatio(data.coverAspect, data.layout);
 
 
+  const canUpload = can('media.upload');
+  const canScan = can('library.manage') && data.folders.length > 0;
+
   return (
-    <>
+    <div data-upload-library-id={data.id}>
       <PageHeader
         eyebrow={
           <span className="flex items-center gap-2">
@@ -84,7 +89,23 @@ function LibraryView({ id }: { id: string }) {
         }
         title={data.name}
         description={data.description}
-        actions={can('library.manage') ? <ScanButton library={data} /> : undefined}
+        actions={
+          canUpload || canScan ? (
+            <>
+              {canUpload && (
+                <>
+                  <Button variant="primary" onClick={() => uploads.openFiles(data.id)} icon={<Upload aria-hidden className="size-4" />}>
+                    Enviar arquivos
+                  </Button>
+                  <Button onClick={() => uploads.openFolder(data.id)} icon={<FolderUp aria-hidden className="size-4" />}>
+                    Enviar pasta
+                  </Button>
+                </>
+              )}
+              {canScan && <ScanButton library={data} />}
+            </>
+          ) : undefined
+        }
       />
 
       <div role="search" className="ui-filters mb-6 flex flex-col gap-3 sm:flex-row">
@@ -137,6 +158,6 @@ function LibraryView({ id }: { id: string }) {
           <Pagination page={page} totalPages={items.data.totalPages} onChange={(next) => update('page', String(next))} />
         </>
       )}
-    </>
+    </div>
   );
 }

@@ -2,14 +2,15 @@ import { Inject, Injectable } from '@nestjs/common';
 import { reconcileFiles, verifyFilesystem } from '@nexora/catalog';
 import type { StorageLocation } from '@nexora/database';
 import type { StorageLocationDto } from '@nexora/shared';
-import { mkdir, rmdir } from 'node:fs/promises';
+import { mkdir, realpath, rmdir } from 'node:fs/promises';
 import path from 'node:path';
 import { AuditService } from '../core/audit.service';
 import { ENV, type AppEnv } from '../core/env';
 import { badRequest, conflict, notFound } from '../core/errors';
 import { PrismaService } from '../core/prisma.service';
+import { isReservedPath } from '../libraries/system-library';
 import { inspectDirectory, listRoot, statusOf, type AvailableRoot, type DirectoryInfo } from '@nexora/media';
-import { PathGuard } from '@nexora/media';
+import { isWithin, PathGuard } from '@nexora/media';
 
 export interface PreparedFolder {
   absolutePath: string;
@@ -26,6 +27,19 @@ export interface UsageRow {
   libraryId: string;
   name: string;
   bytes: number;
+}
+
+/** Caminho real do ancestral existente mais próximo, seguido do que ainda não foi criado. */
+async function canonical(target: string): Promise<string> {
+  const missing: string[] = [];
+  for (let current = target; ; current = path.dirname(current)) {
+    try {
+      return path.join(await realpath(current), ...missing);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT' || current === path.dirname(current)) throw error;
+      missing.unshift(path.basename(current));
+    }
+  }
 }
 
 @Injectable()
@@ -51,7 +65,27 @@ export class StorageService {
     if (!info.isDirectory || !info.readable) {
       throw badRequest('PATH_NOT_FOUND', 'O caminho não é uma pasta existente e legível.', { path: resolved });
     }
+    if (await this.isReservedLocation(resolved)) {
+      throw conflict('STORAGE_PATH_RESERVED', 'Pastas iniciadas por ".nexora-" são reservadas do Nexora.');
+    }
     return { path: resolved, info };
+  }
+
+  /**
+   * Confere o caminho informado e o real (links, junctions, nomes curtos), sempre abaixo das raízes:
+   * o que houver acima de uma raiz configurada pelo administrador não conta.
+   */
+  private async isReservedLocation(resolved: string): Promise<boolean> {
+    const real = await canonical(resolved);
+    for (const root of this.guard.roots) {
+      for (const [from, to] of [
+        [root, resolved],
+        [await canonical(root).catch(() => root), real],
+      ] as const) {
+        if (isWithin(from, to) && isReservedPath(path.relative(from, to))) return true;
+      }
+    }
+    return false;
   }
 
   /** Valida uma pasta de biblioteca dentro do local, sem criar nada. */
@@ -74,6 +108,12 @@ export class StorageService {
       throw badRequest('FOLDER_NOT_FOUND', 'O caminho não é uma pasta legível.');
     }
     const relativePath = path.relative(locationPath, absolutePath).split(path.sep).join('/');
+    // O nome literal é decidido ao gravar a biblioteca, que pode já possuí-lo; um alias nunca passa.
+    // Relativo ao local, para não afetar locais antigos que já estejam dentro de uma pasta assim.
+    const real = path.relative(await canonical(locationPath), await canonical(absolutePath));
+    if (!isReservedPath(relativePath) && isReservedPath(real)) {
+      throw conflict('LIBRARY_FOLDER_RESERVED', 'Pastas iniciadas por ".nexora-" são reservadas do Nexora.');
+    }
     return { locationPath, absolutePath, relativePath, exists: info.exists };
   }
 

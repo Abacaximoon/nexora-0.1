@@ -1,6 +1,7 @@
 import type { Prisma } from '@nexora/database';
 import { slugify, type LibraryLayout, type LibraryType } from '@nexora/shared';
 import { badRequest, conflict } from '../core/errors';
+import { isReservedPath } from './system-library';
 
 export interface FolderRecord {
   storageLocationId: string;
@@ -44,13 +45,22 @@ export function foldersOverlap(a: FolderRecord, b: FolderRecord): boolean {
 export const folderOverlap = () =>
   conflict('LIBRARY_FOLDER_OVERLAP', 'Uma pasta não pode ser igual ou estar dentro da pasta de outra biblioteca.');
 
-/** Serializa as checagens até o fim da transação. */
+/**
+ * Serializa as checagens até o fim da transação. `kept` são as pastas que a biblioteca já tem: as
+ * gerenciadas pelo Nexora (reservadas) podem permanecer, mas não podem ser escolhidas por outra.
+ */
 export async function assertNoOverlap(
   db: Prisma.TransactionClient,
   folders: FolderRecord[],
   libraryId?: string,
+  kept: FolderRecord[] = [],
 ): Promise<void> {
   if (!folders.length) return;
+  const same = (a: FolderRecord, b: FolderRecord) =>
+    a.storageLocationId === b.storageLocationId && a.relativePath === b.relativePath;
+  if (folders.some((f) => isReservedPath(f.relativePath) && !kept.some((k) => same(k, f)))) {
+    throw conflict('LIBRARY_FOLDER_RESERVED', 'Pastas iniciadas por ".nexora-" são reservadas do Nexora.');
+  }
   await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('nexora.library-folders'))`;
   const others = await db.libraryFolder.findMany({
     where: {
@@ -59,7 +69,10 @@ export async function assertNoOverlap(
     },
     select: { storageLocationId: true, relativePath: true },
   });
-  if (folders.some((folder) => others.some((other) => foldersOverlap(folder, other)))) throw folderOverlap();
+  // Pastas reservadas (sistema e gerenciadas) são ocultas para os scans: não contam como sobreposição.
+  const chosen = (list: FolderRecord[]) => list.filter((f) => !isReservedPath(f.relativePath));
+  const taken = chosen(others);
+  if (chosen(folders).some((folder) => taken.some((other) => foldersOverlap(folder, other)))) throw folderOverlap();
 }
 
 async function uniqueSlug(db: Prisma.TransactionClient, name: string): Promise<string> {

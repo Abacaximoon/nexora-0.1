@@ -1,19 +1,27 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { UploadCloud } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
+import { useLocation, useMatch } from 'react-router-dom';
 import { useToast } from '@/components/ui/toast';
 import { adminKeys } from '@/features/admin/queries';
 import { sessionKey, useCan, useCurrentUser } from '@/features/auth/session';
+import { librariesKey, useLibraries } from '@/features/libraries/queries';
 import { invalidateCatalog } from '@/features/media/queries';
 import { UploadContext, type UploadApi } from './context';
-import { addToSelection, collectDrop, FORMAT_NAMES, type Candidate, type Selection } from './files';
+import { fetchLibraries, preferredLibraryOf, resolveDestination, type LibraryLike } from './destinations';
+import { ACCEPT, addToSelection, collectDrop, fromFileList, listNames, type Candidate, type Selection } from './files';
 import { isActivity } from './logic';
 import { UploadManager } from './manager';
 import { SendDialog } from './SendDialog';
-import { TransferCenter } from './TransferCenter';
+import { TransferCenter, type CenterState } from './TransferCenter';
+import { useFileDrop, type DropTarget } from './useFileDrop';
+import './uploads.css';
 
 const EMPTY: Selection = { files: [], unsupported: 0 };
+const supportsFolders = () => 'webkitdirectory' in HTMLInputElement.prototype;
+
+/** Destino capturado no gesto: navegar depois não muda para onde os arquivos vão. */
+type Captured = DropTarget & { routeId: string | null };
 
 /** Montado acima do AppShell e do player: os envios sobrevivem à navegação e param no logout. */
 export function UploadProvider({ children }: { children: ReactNode }) {
@@ -26,21 +34,107 @@ function Session({ userId, children }: { userId: string; children: ReactNode }) 
   const [manager] = useState(() => new UploadManager(userId));
   const client = useQueryClient();
   const toast = useToast();
+  const user = useCurrentUser();
   const can = useCan();
   const canUpload = can('media.upload');
-  const immersive = useLocation().pathname.startsWith('/watch/');
+  const { pathname } = useLocation();
+  const immersive = pathname.startsWith('/watch/');
+  const routeId = useMatch('/libraries/:id')?.params.id ?? null;
+  const libraries = useLibraries().data as LibraryLike[] | undefined;
+  const preferredId = preferredLibraryOf(user);
 
-  const [selection, setSelection] = useState<Selection | null>(null);
-  const [centerOpen, setCenterOpen] = useState(false);
-  const [dragging, setDragging] = useState(false);
+  const [manual, setManual] = useState<{ selection: Selection; libraryId: string | null } | null>(null);
+  const [center, setCenter] = useState<CenterState>('closed');
+  /** Muda só quando o usuário pede o painel: aí o foco vai para ele. */
+  const [focusRequest, setFocusRequest] = useState(0);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const folderInput = useRef<HTMLInputElement>(null);
+  const picking = useRef<Captured>({ explicitId: null, explicitName: null, routeId: null });
 
-  const add = useCallback(
-    (files: Candidate[], unreadable = 0) => {
-      setSelection((current) => addToSelection(current ?? EMPTY, files));
-      if (unreadable) toast.error('Alguns itens não puderam ser lidos', `${unreadable} ignorado(s).`);
+  const resolve = useCallback(
+    (target: Captured, list: LibraryLike[] | null) => resolveDestination({ ...target, preferredId, libraries: list }),
+    [preferredId],
+  );
+
+  const denied = useCallback((reason: string) => toast.error('Sem acesso à biblioteca de destino', reason), [toast]);
+
+  const send = useCallback(
+    async (candidates: Candidate[], target: Captured, unreadable: string[] = []) => {
+      const { files, rejected = [] } = addToSelection(EMPTY, candidates);
+      if (unreadable.length) toast.error('Não foi possível ler', listNames(unreadable));
+      if (rejected.length) toast.error('Arquivos não enviados', listNames(rejected));
+      if (!files.length) {
+        if (!rejected.length && !unreadable.length) toast.error('Nenhum vídeo encontrado', 'Nada foi enviado.');
+        return;
+      }
+      const list = await client.ensureQueryData({ queryKey: librariesKey, queryFn: fetchLibraries }).catch(() => null);
+      const resolution = resolve(target, list);
+      if (!resolution.ok) return denied(resolution.reason);
+      if (resolution.notice) toast.error('Destino alterado', resolution.notice);
+      const duplicates = manager.enqueue(files, resolution.destination);
+      if (duplicates) toast.success('Arquivos já na fila', `${duplicates} não foram adicionados de novo.`);
+      setCenter('open');
+    },
+    [client, denied, manager, resolve, toast],
+  );
+
+  const addToManual = useCallback(
+    (files: Candidate[], unreadable: string[] = []) => {
+      setManual((current) => current && { ...current, selection: addToSelection(current.selection, files) });
+      if (unreadable.length) toast.error('Não foi possível ler', listNames(unreadable));
     },
     [toast],
   );
+
+  const hint = useFileDrop({
+    enabled: canUpload && !immersive,
+    describe: (target) => {
+      if (manual) return { libraryName: null, inbox: false, denied: false };
+      const resolution = resolve({ ...target, routeId }, libraries ?? null);
+      if (!resolution.ok) return { libraryName: null, inbox: false, denied: true };
+      const { libraryId, libraryName } = resolution.destination;
+      return { libraryName, inbox: !libraryId, denied: false };
+    },
+    onDrop: (data, target) => {
+      const captured = { ...target, routeId };
+      const inDialog = manual !== null;
+      // `collectDrop` precisa ser chamado ainda dentro do evento.
+      void collectDrop(data).then(({ files, unreadableNames }) =>
+        inDialog ? addToManual(files, unreadableNames) : send(files, captured, unreadableNames),
+      );
+    },
+  });
+
+  const openPicker = useCallback(
+    (kind: 'files' | 'folder', libraryId?: string) => {
+      if (!canUpload) return;
+      // Usado como `onClick` em alguns lugares: o evento não é um destino.
+      const explicitId = typeof libraryId === 'string' && libraryId ? libraryId : null;
+      const captured: Captured = { explicitId, explicitName: null, routeId };
+      const cached = client.getQueryData<LibraryLike[]>(librariesKey);
+      const early = cached && resolve(captured, cached);
+      if (early && !early.ok) return denied(early.reason);
+      picking.current = captured;
+      // Síncrono: o seletor exige o gesto do usuário.
+      (kind === 'folder' && supportsFolders() ? folderInput : fileInput).current?.click();
+    },
+    [canUpload, client, denied, resolve, routeId],
+  );
+
+  const picked = (event: ChangeEvent<HTMLInputElement>) => {
+    const list = event.target.files ? fromFileList(event.target.files) : [];
+    // Permite escolher o mesmo arquivo outra vez.
+    event.target.value = '';
+    if (list.length) void send(list, picking.current);
+  };
+
+  const openCenter = useCallback(() => {
+    setCenter('open');
+    setFocusRequest((value) => value + 1);
+  }, []);
+
+  // O diálogo manual não acompanha a navegação: o destino sugerido era o da tela anterior.
+  useEffect(() => setManual(null), [pathname]);
 
   useEffect(() => {
     let invalidation: number | undefined;
@@ -60,6 +154,7 @@ function Session({ userId, children }: { userId: string; children: ReactNode }) 
         if (item.owned) {
           if (item.phase === 'completed') toast.success('Mídia disponível na biblioteca', item.name);
           else if (item.phase === 'awaiting') toast.success('Enviado para a Caixa de entrada', item.name);
+          else if (item.phase === 'duplicate') toast.error('Arquivo duplicado: nada foi adicionado', item.name);
           else if (item.phase === 'failed') toast.error(`Falha em ${item.name}`, item.error);
         }
         refreshViews();
@@ -70,7 +165,7 @@ function Session({ userId, children }: { userId: string; children: ReactNode }) 
   }, [manager, client, toast]);
 
   useEffect(() => {
-    // Falha aqui não incomoda: a central mostra o erro e permite tentar de novo.
+    // Falha aqui não incomoda: o painel mostra o erro e permite tentar de novo.
     if (canUpload) void manager.refresh().catch(() => undefined);
     return () => manager.dispose();
   }, [manager, canUpload]);
@@ -82,9 +177,7 @@ function Session({ userId, children }: { userId: string; children: ReactNode }) 
     const online = () => {
       // A conexão voltou: consulta já o que ficou em processamento.
       if (canUpload) void manager.refresh().catch(() => undefined);
-      for (const item of manager.getItems()) {
-        if (item.phase === 'failed' && item.failure === 'network' && item.hasFile) void manager.retry(item.key);
-      }
+      manager.reconnect();
     };
     window.addEventListener('beforeunload', warn);
     window.addEventListener('online', online);
@@ -94,118 +187,83 @@ function Session({ userId, children }: { userId: string; children: ReactNode }) 
     };
   }, [manager, canUpload]);
 
-  const acceptDrop = canUpload && !immersive;
-  const depth = useRef(0);
-  useEffect(() => {
-    let internal = false;
-    let cancelled = false;
-    let watchdog: number | undefined;
-    const isFileDrag = (event: DragEvent) =>
-      !internal && Array.from(event.dataTransfer?.types ?? []).includes('Files');
-    const reset = () => {
-      depth.current = 0;
-      window.clearTimeout(watchdog);
-      setDragging(false);
-    };
-    // Caso o navegador não entregue o último `dragleave`.
-    const arm = () => {
-      window.clearTimeout(watchdog);
-      watchdog = window.setTimeout(reset, 1500);
-    };
-
-    const dragStart = () => (internal = true);
-    const dragEnd = () => (internal = false);
-    const dragEnter = (event: DragEvent) => {
-      if (!isFileDrag(event)) return;
-      event.preventDefault();
-      if (depth.current === 0) cancelled = false;
-      depth.current += 1;
-      if (acceptDrop && !cancelled) setDragging(true);
-      arm();
-    };
-    const dragOver = (event: DragEvent) => {
-      if (!isFileDrag(event)) return;
-      // Sem isto o navegador abriria o arquivo e derrubaria os envios.
-      event.preventDefault();
-      if (event.dataTransfer) event.dataTransfer.dropEffect = acceptDrop && !cancelled ? 'copy' : 'none';
-      arm();
-    };
-    const dragLeave = (event: DragEvent) => {
-      if (!isFileDrag(event)) return;
-      depth.current = Math.max(0, depth.current - 1);
-      if (depth.current === 0) reset();
-    };
-    const drop = (event: DragEvent) => {
-      if (!isFileDrag(event)) return;
-      event.preventDefault();
-      const ignore = cancelled || !acceptDrop;
-      reset();
-      if (ignore || !event.dataTransfer) return;
-      void collectDrop(event.dataTransfer).then(({ files, unreadable }) => add(files, unreadable));
-    };
-    const keyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || depth.current === 0) return;
-      cancelled = true;
-      setDragging(false);
-    };
-
-    const listeners = {
-      dragstart: dragStart,
-      dragend: dragEnd,
-      dragenter: dragEnter,
-      dragover: dragOver,
-      dragleave: dragLeave,
-      drop,
-      keydown: keyDown,
-    } as unknown as Record<string, EventListener>;
-    for (const [name, listener] of Object.entries(listeners)) window.addEventListener(name, listener);
-    return () => {
-      for (const [name, listener] of Object.entries(listeners)) window.removeEventListener(name, listener);
-      reset();
-    };
-  }, [acceptDrop, add]);
-
   const api = useMemo<UploadApi>(
     () => ({
       manager,
-      openSend: () => setSelection((current) => current ?? EMPTY),
-      openCenter: () => setCenterOpen(true),
+      openSend: () => openPicker('files'),
+      openCenter,
+      openFiles: (libraryId) => openPicker('files', libraryId),
+      openFolder: (libraryId) => openPicker('folder', libraryId),
+      openManual: (libraryId) => {
+        if (!canUpload) return;
+        setManual({ selection: EMPTY, libraryId: typeof libraryId === 'string' ? libraryId : routeId });
+      },
     }),
-    [manager],
+    [manager, openCenter, openPicker, canUpload, routeId],
   );
 
   return (
     <UploadContext.Provider value={api}>
       {children}
+      {canUpload && (
+        <>
+          <input ref={fileInput} type="file" multiple accept={ACCEPT} hidden data-upload-picker="files" onChange={picked} />
+          <input
+            ref={folderInput}
+            type="file"
+            multiple
+            hidden
+            data-upload-picker="folder"
+            onChange={picked}
+            {...{ webkitdirectory: '' }}
+          />
+        </>
+      )}
       {canUpload && !immersive && (
         <>
-          {selection && (
+          {manual && (
             <SendDialog
-              selection={selection}
-              onAdd={add}
+              selection={manual.selection}
+              initialLibraryId={manual.libraryId}
+              onAdd={addToManual}
               onRemove={(index) =>
-                setSelection((current) => current && { ...current, files: current.files.filter((_, i) => i !== index) })
+                setManual(
+                  (current) =>
+                    current && {
+                      ...current,
+                      selection: { ...current.selection, files: current.selection.files.filter((_, i) => i !== index) },
+                    },
+                )
               }
-              onClose={() => setSelection(null)}
+              onClose={() => setManual(null)}
               onStarted={() => {
-                setSelection(null);
-                // Só abre a central quando há algo para acompanhar.
-                if (manager.getItems().some((item) => isActivity(item.phase))) setCenterOpen(true);
+                setManual(null);
+                if (manager.getItems().some((item) => isActivity(item.phase))) setCenter('open');
               }}
             />
           )}
-          <TransferCenter open={centerOpen} onOpenChange={setCenterOpen} />
+          {center !== 'closed' && <TransferCenter state={center} onStateChange={setCenter} focusRequest={focusRequest} />}
         </>
       )}
-      {dragging && (
-        <div role="status" className="pointer-events-none fixed inset-0 z-80 flex items-center justify-center bg-black/80 p-4">
-          <div className="flex w-full max-w-lg flex-col items-center gap-3 rounded-xl border-2 border-dashed border-brand bg-bg-soft px-6 py-12 text-center">
-            <UploadCloud aria-hidden className="size-12 text-brand" />
-            <p className="font-display text-2xl font-bold">Solte para enviar</p>
-            <p className="text-sm text-muted">
-              Apenas vídeos suportados serão aceitos ({FORMAT_NAMES}). Esc cancela.
-            </p>
-          </div>
+      {hint && (
+        <div role="status" className="upload-drop-hint" data-denied={hint.denied || undefined}>
+          <UploadCloud aria-hidden className="size-6 shrink-0" />
+          <span className="min-w-0">
+            <span className="block font-semibold break-words">
+              {manual
+                ? 'Solte para adicionar à seleção'
+                : hint.denied
+                  ? 'Você não tem acesso a esta biblioteca'
+                  : hint.inbox
+                    ? 'Solte para enviar à Caixa de entrada'
+                    : `Solte para adicionar à biblioteca${hint.libraryName ? ` ${hint.libraryName}` : ''}`}
+            </span>
+            {hint.count > 0 && (
+              <span className="block text-xs text-muted">
+                {hint.count} {hint.count === 1 ? 'item' : 'itens'}
+              </span>
+            )}
+          </span>
         </div>
       )}
     </UploadContext.Provider>

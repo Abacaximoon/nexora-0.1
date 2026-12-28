@@ -28,7 +28,7 @@ Referência resumida dos endpoints **reais** implementados em `apps/api/src/**`.
 | POST | `/api/auth/login` | pública | `{email, password, deviceName?}` → 200 `{user}` + cookie; erros 401 genéricos; 429 por IP; lockout progressivo por conta |
 | POST | `/api/auth/logout` | sessão | 204; revoga a sessão atual |
 | GET | `/api/auth/me` | sessão | `{user}` (id, nome, e-mail, papel, permissões, preferências) |
-| PATCH | `/api/auth/preferences` | sessão | `{uiVariant?, accentColor?, reduceMotion?}` (ao menos um) altera só a própria preferência; omitido mantém, `null` volta ao padrão → 200 `{user}`; 400 `VALIDATION_ERROR` |
+| PATCH | `/api/auth/preferences` | sessão | `{uiVariant?, accentColor?, reduceMotion?, defaultLibraryId?, hideEmptySystemLibrary?, duplicatePolicy?}` (ao menos um) altera só a própria preferência; omitido mantém, `null` volta ao padrão (`hideEmptySystemLibrary` e `duplicatePolicy` não aceitam `null`) → 200 `{user}`; 400 `VALIDATION_ERROR`; 404 se `defaultLibraryId` não for visível |
 
 ### Interface (`MINIMAL` / `BETA`)
 
@@ -42,13 +42,19 @@ No PATCH, `uiVariant` aceita `MINIMAL\|BETA`; `accentColor` aceita `#397BFF` (pa
 `#32D296` (sem diferenciar maiúsculas; constantes `ACCENT_COLORS` em `packages/shared`); `reduceMotion` é booleano
 (padrão `false`). O valor `#7c5cff`, default antigo do banco, continua gravado e é devolvido como `#397BFF`.
 
+### Preferências de envio
+
+- `defaultLibraryId: string|null` — destino de envios sem biblioteca. `null` = **Não classificados** (enviar o id dela grava `null`). Excluir a biblioteca volta o valor a `null`. Se o acesso for retirado depois, o valor continua gravado, mas o envio usa **Não classificados**.
+- `hideEmptySystemLibrary: boolean` (padrão `false`) — só preferência de interface; a API continua listando a biblioteca.
+- `duplicatePolicy: "REVIEW"|"SKIP"` (padrão `REVIEW`) — `REVIEW` manda o conteúdo repetido à caixa de entrada; `SKIP` descarta o envio e marca `duplicate: true`.
+
 ## Storage (`storage.manage`)
 
 | Método | Rota | Descrição |
 |---|---|---|
 | GET | `/api/storage/available` | Raízes de mídia permitidas (`NEXORA_MEDIA_ROOTS`) com espaço/leitura/escrita e subdiretórios |
 | GET | `/api/storage/locations` | Locais cadastrados: status, uso total/livre, uso por biblioteca |
-| POST | `/api/storage/locations` | `{name, path}` → valida dentro das raízes; 409 `STORAGE_EXISTS` |
+| POST | `/api/storage/locations` | `{name, path}` → valida dentro das raízes; 409 `STORAGE_EXISTS`; 409 `STORAGE_PATH_RESERVED` se o caminho informado ou o real (link/junction) passar por uma pasta `.nexora-*` abaixo de uma raiz (vale também no setup; locais já cadastrados não mudam) |
 | POST | `/api/storage/locations/:id/check` | Revalida o status no disco (inclusive montagem ausente) |
 
 ## Libraries (`library.view`; escrita também exige `library.manage`)
@@ -60,8 +66,19 @@ No PATCH, `uiVariant` aceita `MINIMAL\|BETA`; `accentColor` aceita `#397BFF` (pa
 | GET | `/api/libraries/:id/items` | Página de cards; query: `page, limit, q, sort (recent|title|-title|year|-year|createdAt|-createdAt), type, genre, year, watched` |
 | POST | `/api/libraries` | `{name, type, folders:[{storageLocationId, path?}], roleIds, layout, coverAspect, autoOrganize, watchEnabled, ...}`; pastas sobrepostas → 409 `LIBRARY_FOLDER_OVERLAP` (nada é criado no disco em caso de rejeição) |
 | PATCH | `/api/libraries/:id` | Edição parcial (mesmo DTO, incl. troca de pastas/acessos) |
-| DELETE | `/api/libraries/:id` | 204; remove metadados (não apaga arquivos) |
+| DELETE | `/api/libraries/:id?transferTo=UUID` | 204; nunca apaga arquivos. Sem `transferTo`, biblioteca com obras → 409 `LIBRARY_NOT_EMPTY`; com ele, obras e itens da caixa de entrada passam ao destino na mesma transação. 400 `INVALID_TRANSFER_TARGET`, 404 destino invisível, 409 `LIBRARY_TYPE_MISMATCH`/`LIBRARY_PROTECTED` |
+| POST | `/api/libraries/move` | `{mediaItemIds: UUID[1..500], libraryId}` → 200 `{libraryId, moved}`. Muda só a biblioteca: ids, versões, arquivos, legendas, progresso e favoritos permanecem. Exige acesso à origem e ao destino (404). 409 `LIBRARY_TYPE_MISMATCH`/`CONCURRENT_UPDATE` |
+| PATCH | `/api/libraries/batch` | (`media.edit_metadata`, sem exigir `library.manage`) `{mediaItemIds, year?, contentRating?, overview?}` → 200 `{updated}`; omitido mantém, `null` limpa; campos alterados entram em `lockedFields`. Tudo ou nada (404) |
 | POST | `/api/libraries/:id/scan` | (`library.manage`) Enfileira SCAN; 202 se criado, 200 se já havia job ativo do mesmo alvo (dedupe) |
+
+### Não classificados (biblioteca de sistema)
+
+- `LibraryDto.isSystem: boolean`. Existe no máximo uma (índice único parcial). É criada na transação do setup ou, em instalação já configurada, na subida da API; **nunca antes do setup**.
+- Arquivos ficam em `.nexora-unclassified` num local gravável. Sem nenhum local cadastrado, a API cadastra uma raiz de `NEXORA_MEDIA_ROOTS` como local `Nexora`. Sem local gravável, a biblioteca é criada sem pasta e a pasta é criada no próximo envio ou reinício.
+- Acesso inicial: Administrator e papéis com `media.upload` (convidado e infantil não). Criar papel com `media.upload`, ou conceder/retirar essa permissão, ajusta o acesso; o administrador pode ajustar `roleIds`. É **compartilhada**: quem tem acesso vê os envios dos outros.
+- `DELETE`, mudança de nome, tipo ou pastas → 409 `LIBRARY_PROTECTED`. Demais campos, `roleIds` e scan funcionam.
+- Pastas iniciadas por `.nexora-` são reservadas: usá-las em outra biblioteca, mesmo por um alias, → 409 `LIBRARY_FOLDER_RESERVED`; cadastrá-las como local → 409 `STORAGE_PATH_RESERVED`. Uma biblioteca sem pastas que recebe um envio ganha `.nexora-libraries/<id>`.
+- Obras movidas (ou transferidas) **mantêm os arquivos na pasta original**. O scan do destino não procura arquivos novos nessas pastas, mas o worker confere a disponibilidade dos que já pertencem a obras da biblioteca.
 
 ## Uploads tus (`media.upload`)
 
@@ -70,11 +87,11 @@ Protocolo tus 1.0.0; extensões `creation,termination`; versão errada do header
 | Método | Rota | Descrição |
 |---|---|---|
 | OPTIONS | `/api/uploads` e `/api/uploads/:id` | pública; discovery (`Tus-Version`, `Tus-Extension`, `Tus-Max-Size`) |
-| POST | `/api/uploads` | Cria sessão. Headers: `Upload-Length` (> 0, ≤ máx.) e `Upload-Metadata` base64 com `filename` (sem caminhos; extensões: mp4, mkv, avi, mov, webm, mpeg, mpg, m4v, ts, m2ts), `filetype?`, `libraryId?` (deve ser visível), `mode` (`auto|inbox`; `auto` exige biblioteca), `relativePath?`, `fingerprint?`. Valida reserva de espaço (507). 201 + `Location: /api/uploads/:id`, `Upload-Offset: 0` |
+| POST | `/api/uploads` | Cria sessão. Headers: `Upload-Length` (> 0, ≤ máx.) e `Upload-Metadata` base64 com `filename` (sem caminhos; extensões: mp4, mkv, avi, mov, webm, mpeg, mpg, m4v, ts, m2ts), `filetype?`, `libraryId?` (deve ser visível; sem acesso → 404, nunca é trocado), `mode?` (`auto|inbox`), `duplicatePolicy?` (`REVIEW|SKIP`; padrão: preferência do usuário), `relativePath?`, `fingerprint?`. Sem `libraryId` e sem `mode=inbox`: biblioteca padrão do usuário (se autorizada) ou **Não classificados**, em `auto`; sem nenhum destino autorizado vai à caixa de entrada (`mode=auto` explícito → 400 `LIBRARY_REQUIRED`). `mode=inbox` preserva a caixa de entrada. Valida reserva de espaço e o espaço do destino (507); destino offline não recusa o envio. 201 + `Location: /api/uploads/:id`, `Upload-Offset: 0` |
 | HEAD | `/api/uploads/:id` | `Upload-Offset`/`Upload-Length` atuais (offset = arquivo real; `Cache-Control: no-store`); 404 se expirado/cancelado |
 | PATCH | `/api/uploads/:id` | Continua o envio. Exige `Content-Type: application/offset+octet-stream`, `Content-Length` > 0 (chunked → 411) e `Upload-Offset` igual ao atual (409 `UPLOAD_OFFSET_MISMATCH`, header com offset real); exceder total → 413; escrita concorrente → 423; 204 + novo offset. Ao completar: rename p/ `.incoming`, status `PROCESSING`, job `IMPORT` |
 | GET | `/api/uploads` | Página das próprias sessões (ou todas, com `admin.overview`); `?status=PENDING\|UPLOADING\|PROCESSING\|COMPLETED\|FAILED\|CANCELLED` |
-| GET | `/api/uploads/:id` | DTO (`owned`, progresso, `mode`, `processing:{inboxFileId,mediaItemId,error}`, sem caminhos do servidor) |
+| GET | `/api/uploads/:id` | DTO (`owned`, progresso, `mode`, `duplicate`, `processing:{inboxFileId,inboxStatus,mediaItemId,error}`, sem caminhos do servidor). `HEAD`, `PATCH` e `reprocess` do dono exigem acesso atual à biblioteca (404) |
 | DELETE | `/api/uploads/:id` | Termina/cancela (dono; 204; 409 se já recebido) |
 | POST | `/api/uploads/:id/reprocess` | (`media.upload`, dono) Reenvia o job `IMPORT` de um FAILED/PROCESSING; 202 |
 
@@ -160,4 +177,4 @@ Não existem (planejados no ROADMAP): WebSocket/eventos em tempo real, HLS/trans
 
 ## Notas de teste (integração)
 
-O roteiro acima é exercitado por `scripts/integration.mjs`, incluindo: OPTIONS/POST/PATCH/HEAD/DELETE tus (offsets, chunked 411, excedente 413, 423, queda e retomada), retomada via tus-js-client real, duplicata por checksum → Inbox, item corrompido mantido, worker parado → fila persistente, scans idempotentes, legendas sidecar, commit in-place × organizado, Range 200/206/416 + traversal, progresso/histórico, `nextEpisode`, RBAC cruzado (User/Guest/Content Manager/Administrator), lockout de login, limpeza de jobs/temporários, montagem ausente e upgrade desde a migração inicial. Última execução registrada (28/12/2026, árvore 0.2.0-beta.1): **154 verificações, 0 falhas** (ver TASKS.md; registro anterior da linha 0.1: 137).
+O roteiro acima é exercitado por `scripts/integration.mjs`, incluindo: OPTIONS/POST/PATCH/HEAD/DELETE tus (offsets, chunked 411, excedente 413, 423, queda e retomada), retomada via tus-js-client real, duplicata por checksum → Inbox, item corrompido mantido, worker parado → fila persistente, scans idempotentes, legendas sidecar, commit in-place × organizado, Range 200/206/416 + traversal, progresso/histórico, `nextEpisode`, RBAC cruzado (User/Guest/Content Manager/Administrator), lockout de login, limpeza de jobs/temporários, montagem ausente e upgrade desde a migração inicial. Última execução registrada (28/12/2026, árvore 0.2.0-beta.2, PostgreSQL/Redis descartáveis): **183 verificações, 0 falhas** (inclui Não classificados, instalação sem local, recriação após upgrade, mover/lote/transferir e duplicados).

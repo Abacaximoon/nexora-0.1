@@ -33,6 +33,9 @@ export function toPreferences(
     coverSize: preference?.coverSize ?? 'medium',
     uiVariant: preference?.uiVariant ?? serverDefault,
     uiVariantOverride: preference?.uiVariant ?? null,
+    defaultLibraryId: preference?.defaultLibraryId ?? null,
+    hideEmptySystemLibrary: preference?.hideEmptySystemLibrary ?? false,
+    duplicatePolicy: preference?.duplicatePolicy ?? 'REVIEW',
   };
 }
 

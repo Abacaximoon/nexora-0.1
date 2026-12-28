@@ -35,6 +35,7 @@ describe('PATCH: tamanho e reserva de espaço', () => {
       {} as never,
       {} as never,
       { uploadsDir: dir, uploadReserveBytes: RESERVE, uploadExpiryDays: 1 } as never,
+      {} as never,
     );
     const freeBytes = vi.fn(async () => free.shift() ?? 0);
     Object.assign(uploads, { freeBytes });

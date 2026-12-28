@@ -50,10 +50,32 @@ const json = (value: unknown) => value as Prisma.InputJsonValue;
 async function findOrCreateItem(tx: Tx, libraryId: string, identity: CatalogIdentity, probe: ProbeResult) {
   const type = identity.kind === 'episode' ? 'SERIES' : identity.mediaType;
   const sortTitle = normalizeSearchText(identity.title);
-  const candidates = await tx.mediaItem.findMany({
-    where: { libraryId, type, sortTitle },
-    orderBy: { createdAt: 'asc' },
-  });
+  const merge = identity.kind === 'movie' ? identity.merge : undefined;
+  const duration = probe.durationSeconds;
+  const candidates =
+    merge === 'never'
+      ? []
+      : merge === 'duration'
+        ? // Sem ano, o título não basta: versão real tem a mesma duração (2%, mínimo 2 s).
+          duration
+          ? await tx.mediaItem.findMany({
+              where: {
+                libraryId,
+                type,
+                sortTitle,
+                versions: {
+                  some: {
+                    durationSeconds: {
+                      gte: duration - Math.max(2, duration * 0.02),
+                      lte: duration + Math.max(2, duration * 0.02),
+                    },
+                  },
+                },
+              },
+              orderBy: { createdAt: 'asc' },
+            })
+          : []
+        : await tx.mediaItem.findMany({ where: { libraryId, type, sortTitle }, orderBy: { createdAt: 'asc' } });
   // Ano ausente de um lado não impede o reaproveitamento; anos diferentes separam obras.
   const existing =
     candidates.find((item) => item.year === identity.year) ??

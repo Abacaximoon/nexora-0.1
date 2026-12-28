@@ -2,7 +2,7 @@ import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
 import { ensureUploadDirs, resolveUpload, uploadFiles } from '@nexora/catalog';
 import type { InboxStatus, Prisma, UploadSession } from '@nexora/database';
 import { isVideoFile, parseByteCount, parseUploadMetadata } from '@nexora/media';
-import type { Page, SessionUser } from '@nexora/shared';
+import { DUPLICATE_POLICIES, type Page, type SessionUser } from '@nexora/shared';
 import type { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import { open, rename, rm, stat, statfs, writeFile } from 'node:fs/promises';
@@ -12,6 +12,7 @@ import { ENV, type AppEnv } from '../core/env';
 import { AppError, badRequest, conflict, notFound } from '../core/errors';
 import { PrismaService } from '../core/prisma.service';
 import { QueueService } from '../core/queue.service';
+import { DestinationService } from '../libraries/destination.service';
 
 const SPACE_CHECK_BLOCK = 8 * 1024 * 1024;
 const IDLE_TIMEOUT_MS = 120_000;
@@ -36,6 +37,8 @@ export interface UploadDto {
   libraryId: string | null;
   libraryName: string | null;
   mode: 'auto' | 'inbox';
+  /** O worker descartou o envio por já existir o mesmo conteúdo (política SKIP). */
+  duplicate: boolean;
   processing: {
     inboxFileId: string | null;
     inboxStatus: InboxStatus | null;
@@ -48,7 +51,7 @@ export interface UploadDto {
 }
 
 function toDto(row: UploadRow, user: SessionUser): UploadDto {
-  const metadata = row.metadata as { mediaItemId?: string } | null;
+  const metadata = row.metadata as { mediaItemId?: string; duplicate?: unknown } | null;
   const inboxFileId = row.inboxFile?.id ?? null;
   const mediaItemId = row.inboxFile?.mediaItemId ?? metadata?.mediaItemId ?? null;
   const error = row.error ?? row.inboxFile?.error ?? null;
@@ -65,6 +68,7 @@ function toDto(row: UploadRow, user: SessionUser): UploadDto {
     libraryId: row.libraryId,
     libraryName: row.library?.name ?? null,
     mode: row.mode === 'AUTO' ? 'auto' : 'inbox',
+    duplicate: metadata?.duplicate === true,
     processing:
       inboxFileId || mediaItemId || error
         ? { inboxFileId, inboxStatus: row.inboxFile?.status ?? null, mediaItemId, error }
@@ -94,6 +98,7 @@ export class UploadsService implements OnModuleInit {
     private readonly queue: QueueService,
     private readonly audit: AuditService,
     @Inject(ENV) private readonly env: AppEnv,
+    private readonly destinations: DestinationService,
   ) {}
 
   onModuleInit(): Promise<void> {
@@ -147,7 +152,8 @@ export class UploadsService implements OnModuleInit {
     const metadata = parseUploadMetadata(Array.isArray(raw) ? raw.join(',') : raw);
     if (!metadata) throw badRequest('INVALID_METADATA', 'Upload-Metadata inválido.');
 
-    const { filename = '', filetype, libraryId, relativePath, fingerprint } = metadata;
+    const { filename = '', filetype, relativePath, fingerprint } = metadata;
+    let libraryId = metadata.libraryId || undefined;
     if (
       !filename.trim() ||
       Buffer.byteLength(filename) > 255 ||
@@ -161,19 +167,27 @@ export class UploadsService implements OnModuleInit {
     if (relativePath && /[\u0000-\u001f]/.test(relativePath)) {
       throw badRequest('INVALID_METADATA', 'relativePath inválido.');
     }
-    const mode = metadata.mode || (libraryId ? 'auto' : 'inbox');
-    if (mode !== 'auto' && mode !== 'inbox') throw badRequest('INVALID_METADATA', 'mode deve ser auto ou inbox.');
-    if (mode === 'auto' && !libraryId) {
-      throw badRequest('LIBRARY_REQUIRED', 'O modo automático exige uma biblioteca.');
+    let mode = metadata.mode || undefined;
+    if (mode && mode !== 'auto' && mode !== 'inbox') {
+      throw badRequest('INVALID_METADATA', 'mode deve ser auto ou inbox.');
+    }
+    const duplicatePolicy = metadata.duplicatePolicy || user.preferences.duplicatePolicy;
+    if (!(DUPLICATE_POLICIES as readonly string[]).includes(duplicatePolicy)) {
+      throw badRequest('INVALID_METADATA', 'duplicatePolicy deve ser REVIEW ou SKIP.');
     }
     if (libraryId) {
-      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(libraryId);
-      const library =
-        isUuid &&
-        (await this.prisma.library.findFirst({ where: { id: libraryId, ...visibleLibraries(user) } }));
-      if (!library) throw notFound('Biblioteca não encontrada.');
+      // Destino explícito: recusado sem acesso, nunca trocado por outro.
+      if (!(await this.canReach(libraryId, user))) throw notFound('Biblioteca não encontrada.');
+      mode ??= 'auto';
+    } else if (mode !== 'inbox') {
+      libraryId = await this.defaultDestination(user);
+      if (!libraryId && mode === 'auto') {
+        throw badRequest('LIBRARY_REQUIRED', 'Nenhuma biblioteca autorizada para o modo automático.');
+      }
+      mode = libraryId ? 'auto' : 'inbox';
     }
     await this.assertSpace(length);
+    if (libraryId && mode === 'auto') await this.destinations.prepare(libraryId, length);
 
     const id = randomUUID();
     await writeFile(this.file(uploadFiles.partial(id)), '', { flag: 'wx' });
@@ -182,14 +196,14 @@ export class UploadsService implements OnModuleInit {
         data: {
           id,
           userId: user.id,
-          libraryId: libraryId || null,
+          libraryId: libraryId ?? null,
           fileName: filename,
           tempPath: uploadFiles.partial(id),
           totalBytes: BigInt(length),
           mode: mode === 'auto' ? 'AUTO' : 'INBOX',
           mimeType: filetype?.slice(0, 100) || null,
           relativePath: relativePath || null,
-          metadata: fingerprint ? { fingerprint: fingerprint.slice(0, 300) } : {},
+          metadata: { duplicatePolicy, ...(fingerprint ? { fingerprint: fingerprint.slice(0, 300) } : {}) },
           expiresAt: this.expiry(),
         },
       });
@@ -198,6 +212,26 @@ export class UploadsService implements OnModuleInit {
       throw error;
     }
     return id;
+  }
+
+  private async canReach(libraryId: string, user: SessionUser): Promise<boolean> {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(libraryId)) return false;
+    return Boolean(await this.prisma.library.findFirst({ where: { id: libraryId, ...visibleLibraries(user) } }));
+  }
+
+  /** Padrão do usuário, se ainda autorizado; senão a biblioteca de sistema. */
+  private async defaultDestination(user: SessionUser): Promise<string | undefined> {
+    const preferred = user.preferences.defaultLibraryId;
+    if (preferred && (await this.canReach(preferred, user))) return preferred;
+    const system = await this.destinations.systemLibraryId();
+    return system && (await this.canReach(system, user)) ? system : undefined;
+  }
+
+  /** Um envio retomado só continua enquanto o dono puder ver o destino. */
+  private async assertDestination(upload: UploadRow, user: SessionUser): Promise<void> {
+    if (upload.libraryId && !(await this.canReach(upload.libraryId, user))) {
+      throw notFound('Biblioteca não encontrada.');
+    }
   }
 
   private expiry(): Date {
@@ -231,6 +265,7 @@ export class UploadsService implements OnModuleInit {
 
   async head(id: string, user: SessionUser): Promise<{ offset: number; length: number }> {
     const upload = await this.find(id, user);
+    if (upload.userId === user.id) await this.assertDestination(upload, user);
     // Durante um PATCH o arquivo está mudando: lê sem reconciliar.
     const offset = this.locks.has(id)
       ? ((await sizeOf(this.file(uploadFiles.partial(id)))) ?? Number(upload.totalBytes))
@@ -252,6 +287,7 @@ export class UploadsService implements OnModuleInit {
 
     return this.withLock(id, async () => {
       const upload = await this.find(id, user, true);
+      await this.assertDestination(upload, user);
       const total = Number(upload.totalBytes);
       const current = await this.offsetOf(upload);
       if (offset !== current) {
@@ -377,6 +413,7 @@ export class UploadsService implements OnModuleInit {
 
   async reprocess(id: string, user: SessionUser): Promise<UploadDto> {
     const upload = await this.find(id, user, true);
+    await this.assertDestination(upload, user);
     const retryable = upload.status === 'FAILED' || upload.status === 'PROCESSING';
     if (!retryable || !upload.finalPath || (await sizeOf(this.file(upload.finalPath))) === null) {
       throw conflict('UPLOAD_NOT_REPROCESSABLE', 'Este upload não pode ser reprocessado.');

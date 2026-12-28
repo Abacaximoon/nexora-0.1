@@ -2,6 +2,7 @@ import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@ne
 import type { Prisma } from '@nexora/database';
 import { ADMINISTRATOR_ROLE, DEFAULT_ROLES, PERMISSIONS } from '@nexora/shared';
 import { PrismaService } from '../core/prisma.service';
+import { DestinationService } from '../libraries/destination.service';
 
 /**
  * Idempotente e seguro sob concorrência (ON CONFLICT DO NOTHING). Administrator sempre recebe
@@ -34,7 +35,10 @@ export class RolesBootstrapService implements OnApplicationBootstrap, OnModuleDe
   private readonly logger = new Logger(RolesBootstrapService.name);
   private retry?: NodeJS.Timeout;
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly destinations: DestinationService,
+  ) {}
 
   onApplicationBootstrap(): void {
     void this.run(1000);
@@ -47,6 +51,8 @@ export class RolesBootstrapService implements OnApplicationBootstrap, OnModuleDe
   private async run(delayMs: number): Promise<void> {
     try {
       await this.prisma.$transaction((tx) => ensureRoles(tx), { timeout: 20_000 });
+      // Só tem efeito em instalações já configuradas (inclusive após upgrade).
+      await this.destinations.systemLibraryId();
       this.logger.log('Papéis e permissões verificados.');
     } catch (error) {
       this.logger.warn(

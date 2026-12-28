@@ -47,11 +47,33 @@ export type AccentColor = (typeof ACCENT_COLORS)[number];
 /** Também é o default da coluna `UserPreference.accentColor`. */
 export const DEFAULT_ACCENT_COLOR: AccentColor = ACCENT_COLORS[0];
 
+/** `REVIEW`: duplicado vai para a caixa de entrada; `SKIP`: o envio é descartado como duplicado. */
+export const DUPLICATE_POLICIES = ['REVIEW', 'SKIP'] as const;
+export type DuplicatePolicy = (typeof DUPLICATE_POLICIES)[number];
+
+/** `POST /api/libraries/move`. */
+export interface MoveMediaInput {
+  mediaItemIds: string[];
+  libraryId: string;
+}
+
+/** `PATCH /api/libraries/batch`: omitido mantém, `null` limpa. */
+export interface BatchMetadataInput {
+  mediaItemIds: string[];
+  year?: number | null;
+  contentRating?: string | null;
+  overview?: string | null;
+}
+
 /** Campos omitidos não mudam; `null` volta ao padrão. Ao menos um é obrigatório. */
 export interface UpdatePreferencesInput {
   uiVariant?: UiVariant | null;
   accentColor?: AccentColor | null;
   reduceMotion?: boolean | null;
+  /** null = biblioteca de sistema. */
+  defaultLibraryId?: string | null;
+  hideEmptySystemLibrary?: boolean;
+  duplicatePolicy?: DuplicatePolicy;
 }
 
 /** Próximo episódio disponível, devolvido por `GET /api/episodes/:id/playback`. */
@@ -78,6 +100,10 @@ export interface UserPreferences {
   uiVariant: UiVariant;
   /** Escolha explícita do usuário; null = segue o padrão do servidor. */
   uiVariantOverride: UiVariant | null;
+  /** Destino de envios sem biblioteca; null = biblioteca de sistema. */
+  defaultLibraryId: string | null;
+  hideEmptySystemLibrary: boolean;
+  duplicatePolicy: DuplicatePolicy;
 }
 
 export interface SessionUser {
@@ -110,6 +136,8 @@ export interface LibraryDto {
   metadataLanguage: string;
   autoOrganize: boolean;
   watchEnabled: boolean;
+  /** "Não classificados": protegida contra exclusão, renomeação e troca de tipo ou pastas. */
+  isSystem: boolean;
   folderCount: number;
   itemCount: number;
   folders: LibraryFolderDto[];

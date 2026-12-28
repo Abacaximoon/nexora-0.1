@@ -1,5 +1,36 @@
 # TASKS.md — acompanhamento de implementação
 
+## 0.2.0-beta.2 — envio direto e organização local
+
+- **Diagnóstico:** sem destino, a API escolhia `inbox`; mesmo com destino, o worker exigia `autoOrganize` e identificação com confiança mínima de 80%. Isso podia manter a biblioteca vazia após uploads válidos.
+- **Implementado:** importação automática (cartão → biblioteca aberta → padrão pessoal → Não classificados), painel flutuante, pastas, retomada, revisão manual, tratamento de duplicatas por conteúdo na biblioteca, movimentação e edição em lote nas duas interfaces. Nenhum reprocessamento das pendências da Beta 1.
+- **Proteção:** a biblioteca de sistema só é criada ao configurar o servidor ou ao atualizar uma instalação já configurada. Suas pastas e as pastas gerenciadas não podem ser cadastradas como novos locais de armazenamento, nem por aliases verificados no cadastro. A biblioteca é compartilhada pelos papéis com acesso de envio; não é uma pasta privada por pessoa.
+- **Ambiente:** backup local do código-base `6a4c680`. Compilação e testes em cópia separada para não substituir a DLL usada pela Beta 1 em `8585`. O dono autorizou publicar esta versão no GitHub **privado**: `main` + tag `v0.2.0-beta.2` + pré-release privada **somente de código-fonte** — sem publicar imagem Docker e sem deploy. Nada aqui afirma que o commit, push, tag, release ou alguma execução de CI já ocorreram; as corridas se consultam no GitHub Actions. A regra de avaliação limpa está em `AGENTS.md`.
+
+### Validação local — 28/12/2026
+
+| Verificação | Resultado na árvore integrada |
+|---|---|
+| Versão, lint, typecheck, build | `0.2.0-beta.2` sincronizada; saída 0 em todas as etapas, sem avisos de lint. Build web com aviso de tamanho: principal 847,87 kB e HLS 597,45 kB antes de gzip. |
+| Unitários e scripts | **352 passaram**, sem skips: shared 22, media 59, API 133, worker 11, web 94, scripts 33. FFmpeg e FFprobe disponíveis. |
+| Integração | **186 verificações, 0 falhas**, com PostgreSQL, Redis e FFmpeg em ambiente dedicado. Migração de uma base de teste com dados desde a migração inicial, sem divergência de schema. Inclui acesso, bloqueio das pastas reservadas, interrupção e retomada, rescan, progresso e reprodução após transferência. Não foi usado o banco pessoal. |
+| Navegador | **21/21 em duas execuções**, a segunda após as correções de armazenamento e launcher. Chromium, 19 cenários principais e 2 de configuração rápida em perfis novos e distintos (`8592` e `8593`). Capturas em desktop e celular emulado, teclado, drag-and-drop, painel, falha de rede, retomada, organização, player e permissões. Sem exceções de página; registros de 401 antes da autenticação e da desconexão provocada no teste. |
+| Upload em múltiplos blocos | Repetição adicional do cenário de configuração rápida em outro perfil, com MP4 sintético maior que o bloco de 64 MiB. Três envios automáticos (fora do cartão, sobre o cartão e pelo seletor), 84.074.532 bytes cada, todos completos no banco e em disco, com três checksums distintos. |
+| Reinício | Perfil descartável com ferramentas locais: antes e depois, 1 usuário, 1 biblioteca, 5 obras, 5 arquivos, 6 envios e `needsSetup: false`. |
+| Contratos | Conferidos em `/api/openapi.json` os métodos de movimentação, edição em lote, exclusão de biblioteca e preferências. |
+
+**Limites:** Docker e WSL ausentes; não houve build ou execução de contêineres nem CI externa. Não foram testados arquivo de 50 GB, Firefox, Safari nem dispositivo físico. A movimentação altera o catálogo, não o caminho físico. A ordem dos cartões fica no navegador e a seleção abrange a página atual. Áudio externo identificado pelo scan não é reproduzido. O bloqueio de alias no cadastro não detecta bind mounts nem redirecionamento posterior por alguém com acesso ao disco.
+
+### Avaliação limpa — criada depois dos testes
+
+- **Endereço:** [http://127.0.0.2:8586/setup](http://127.0.0.2:8586/setup), perfil `avaliacao-beta2-01`. Acesso somente local. O navegador abriu a partir de `/`, redirecionou para `/setup` e exibiu “Boas-vindas ao Nexora”. Nenhuma ação no assistente. A leitura de `/api/setup/status` retornou 200; `/api/auth/me` retornou 401, como esperado sem sessão.
+- **Na entrega:** API `0.2.0-beta.2`, saúde `ok`, worker pronto e `needsSetup: true`. Consulta somente leitura confirmou zero usuários, sessões, preferências, configurações do servidor, locais de armazenamento, bibliotecas, obras, arquivos, uploads, entradas da Inbox e histórico. Nenhum arquivo de mídia ou upload no disco. A aplicação inicializa seus papéis e permissões internos, não contas. Não classificados ainda não foi criada.
+- **Instalação:** pasta `nexora-avaliacao-beta2-01`, irmã do repositório, fora de Temp. Os 138 arquivos compilados conferem com a cópia validada. Ferramentas portáteis em `.tmp\tools` e dados em `.tmp\profiles\avaliacao-beta2-01` dentro da instalação. **Não limpar `.tmp`**. Não há inicialização automática ao reiniciar o Windows.
+- **Retomar no PowerShell**, a partir da pasta da instalação: `& .\.tmp\tools\node-v24.23.0-win-x64\node.exe .\scripts\local-beta.mjs start --name avaliacao-beta2-01`. Para consultar, reiniciar ou parar o mesmo perfil, trocar `start` por `status`, `restart` ou `stop`.
+- Perfis E2E e serviços de integração encerrados. A Beta 1 permaneceu na porta `8585`; ela não foi reconfigurada, usada como banco de testes nem substituída.
+
+## Histórico anterior
+
 Consolidado do repositório (pré-v1.0, árvore **`0.2.0-beta.1`**). **Resultados da coluna "Registrado" são das execuções reais de 28/12/2026 no host Windows de desenvolvimento (Node 24.23.0, PostgreSQL 17.6, Redis 8.12.2, FFmpeg/FFprobe 9.1).** A sessão de documentação não reexecutou as suítes (sem Node no ambiente do documentador); os números vêm do registro do desenvolvimento daquela data e foram conferidos contra o código (arquivos, migrações, spec de E2E e contagens de testes onde possível). A fase 0.2 é **desenvolvimento local privado**: sem push, sem CI executada nesta árvore, sem publicação, sem execução em Docker. Linhas marcadas "(histórico 0.1)" registram eventos de 28/12/2026 da linha anterior, mantidos como referência datada.
 
 Legenda: **Concluído** · **Parcial** · **Pendente** · **Bloqueado**

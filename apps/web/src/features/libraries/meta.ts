@@ -1,6 +1,7 @@
 import {
   BookOpen,
   Clapperboard,
+  FileQuestion,
   Film,
   Folder,
   GraduationCap,
@@ -49,7 +50,8 @@ const TYPE_META: Record<LibraryType, { label: string; icon: keyof typeof LIBRARY
 export const libraryTypeLabel = (type: LibraryType) => TYPE_META[type]?.label ?? type;
 export const defaultIconFor = (type: LibraryType): string => TYPE_META[type]?.icon ?? 'folder';
 
-export function libraryIcon(library: Pick<Library, 'icon' | 'type'>): LucideIcon {
+export function libraryIcon(library: Pick<Library, 'icon' | 'type'> & { isSystem?: boolean }): LucideIcon {
+  if (library.isSystem) return FileQuestion;
   const icons: Record<string, { icon: LucideIcon }> = LIBRARY_ICONS;
   return (icons[library.icon ?? ''] ?? icons[defaultIconFor(library.type)])!.icon;
 }

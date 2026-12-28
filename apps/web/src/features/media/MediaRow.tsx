@@ -4,6 +4,7 @@ import { IconButton } from '@/components/ui/button';
 import { MediaCard } from '@/features/libraries/MediaCard';
 import { useCan } from '@/features/auth/session';
 import type { HomeSection } from '@/lib/types';
+import { DraggableMedia } from './DraggableMedia';
 import { detailLink, watchLink } from './logic';
 
 export function MediaRow({ section }: { section: HomeSection }) {
@@ -77,7 +78,9 @@ export function MediaRow({ section }: { section: HomeSection }) {
           const play = continuing && can('playback.watch');
           return (
             <li key={item.id} className={wide ? 'w-64 shrink-0 snap-start sm:w-72' : 'w-36 shrink-0 snap-start sm:w-44'}>
-              <MediaCard item={item} wide={wide} playable={play} to={play ? watchLink(item) : detailLink(item)} />
+              <DraggableMedia item={item}>
+                <MediaCard item={item} wide={wide} playable={play} to={play ? watchLink(item) : detailLink(item)} />
+              </DraggableMedia>
             </li>
           );
         })}

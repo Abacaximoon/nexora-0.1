@@ -11,10 +11,11 @@ export interface ParsedMediaName {
 const EXTENSION = /\.(mkv|mp4|m4v|avi|mov|webm|ts|m2ts|mpg|mpeg|srt|ass|vtt)$/i;
 const RELEASE_TAG =
   /\b(480p|720p|1080p|2160p|4k|bluray|blu ray|brrip|bdrip|web ?dl|webrip|hdtv|dvdrip|remux|x264|x265|h ?264|h ?265|hevc|hdr|aac|dts|dual audio|dublado|legendado)\b.*$/i;
-const SEASON_FOLDER = /^(?:season|temporada|s)\s*(\d{1,2})$/i;
+const SEASON_FOLDER = /^(?:(?:season|temporada|s)\s*(\d{1,2})|(\d{1,2})\s*[ªa°º]?\s*temporada)$/i;
 
 function clean(value: string): string {
   return value
+    .normalize('NFC')
     .replace(/\[[^\]]*\]|\{[^}]*\}/g, ' ')
     .replace(/[._]+/g, ' ')
     .replace(/\s+/g, ' ')
@@ -42,8 +43,8 @@ export function parseMediaName(input: string): ParsedMediaName {
   const file = clean((parts.pop() ?? '').replace(EXTENSION, ''));
 
   const seasonIndex = parts.findIndex((part) => SEASON_FOLDER.test(clean(part)));
-  const folderSeason =
-    seasonIndex >= 0 ? Number(SEASON_FOLDER.exec(clean(parts[seasonIndex]!))![1]) : null;
+  const seasonMatch = seasonIndex >= 0 ? SEASON_FOLDER.exec(clean(parts[seasonIndex]!)) : null;
+  const folderSeason = seasonMatch ? Number(seasonMatch[1] ?? seasonMatch[2]) : null;
   const seriesFolder = seasonIndex > 0 ? parts[seasonIndex - 1] : undefined;
   const folderShow = seriesFolder ? extractYear(clean(seriesFolder)) : null;
 
@@ -72,7 +73,7 @@ export function parseMediaName(input: string): ParsedMediaName {
   if (named) return episode(named, folderSeason, Number(named[1]), folderSeason === null);
 
   if (folderSeason !== null) {
-    const leading = /^(\d{1,3})\b/.exec(file);
+    const leading = /^E?(\d{1,3})\b/i.exec(file);
     if (leading) return episode(leading, folderSeason, Number(leading[1]));
   }
 

@@ -1,6 +1,6 @@
 # Roadmap Nexora (v0.1.0 → v1.0.0)
 
-Fases conforme o briefing original do projeto (itens resumidos aqui). **Sem prazos prometidos.** Status reflete o código da árvore `0.2.0-beta.1` e as execuções de teste registradas em 28/12/2026 (detalhes em [TASKS.md](TASKS.md)). A fase 0.2 é desenvolvimento local privado: **nenhum artefato 0.2 foi publicado** (a tag `v0.1.0` e sua imagem GHCR privada são registros históricos da linha 0.1).
+Fases conforme o briefing original do projeto (itens resumidos aqui). **Sem prazos prometidos.** Status reflete o código da árvore `0.2.0-beta.2`; os registros de execução citados com data (28/12/2026) pertencem às árvores `0.2.0-beta.1` e 0.1 e são mantidos como histórico — as execuções da beta.2 ficam em [TASKS.md](TASKS.md). A fase 0.2 tinha registro local até o dono **autorizar a publicação privada de código-fonte** no GitHub (`main` + tag `v0.2.0-beta.2` + pré-release privada **somente de código-fonte**, sem imagem de contêiner e sem deploy); esta edição não afirma push, tag ou CI concluídos — as corridas se consultam nos GitHub Actions. A tag `v0.1.0` e sua imagem GHCR privada são registros históricos da linha 0.1.
 
 Legenda: **Entregue** · **Parcial** · **Pendente**
 
@@ -25,7 +25,7 @@ Legenda: **Entregue** · **Parcial** · **Pendente**
 - Administração essencial: visão geral real, bibliotecas, armazenamento, usuários/papéis, sessões, logs e jobs.
 - Aceitação verificada (registro 28/12/2026): integração com PostgreSQL/Redis/FFmpeg reais e E2E Playwright. Na linha 0.2.0-beta.1 as suítes foram ampliadas e reexecutadas no mesmo dia: **154 verificações de integração, 0 falhas** e **E2E 11/11 em duas execuções** (a segunda contra servidor recriado do zero). A execução histórica da linha 0.1 registrou 137 verificações e 10/10, com persistência confirmada após reinício de API/worker.
 
-### v0.2.0-beta.1 — linha de desenvolvimento atual (28/12/2026, não publicada)
+### v0.2.0-beta.1 — linha anterior de desenvolvimento (registro 28/12/2026, não publicada)
 
 - **Duas interfaces completas** (Beta cinematográfica e Minimalista) sobre a mesma API, seleção por usuário + padrão do servidor em Administração → Aparência, com `data-ui`/tokens `ui-*` e carregamento sob demanda do bundle da Beta.
 - **Assistente de instalação novo**: modos rápido (4 etapas) e avançado (11 etapas), progresso em %, validação em tempo real, resumo editável e retomada por rascunho (sem senha persistida). Metadados externos e transcodificação seguem não implementados — o assistente informa.
@@ -33,22 +33,35 @@ Legenda: **Entregue** · **Parcial** · **Pendente**
 - Correções da auditoria: player (retry, legendas pós-retry, "Mais"/painel em telas estreitas, progresso serializado, próximo episódio pelo backend), uploads (polling em lote, até 500 itens, aviso de rede), diálogos, acessibilidade, busca (limite 200, Voltar na biblioteca), cache/otimismo, permissões do Content Manager; duas migrações aditivas (`ui_variant`, `default_accent_color`).
 - Docker/Compose consolidados em um único `compose.yaml` com build local e `NEXORA_DATA_PATH` (removidos os 4 arquivos compose antigos e `Dockerfile.download`). **Não executado em Docker nesta fase.**
 
+### v0.2.0-beta.2 — linha de desenvolvimento atual (pré-release privada de código-fonte autorizada; sem imagem, sem deploy)
+
+- **Envio automático por prioridade de destino**: cartão → biblioteca aberta → padrão da conta → **Não classificados**; sem alternativa, Caixa de Entrada; o destino escolhido nunca é substituído em silêncio.
+- **Biblioteca de sistema "Não classificados"**: única e protegida, criada no setup (ou sob primeira necessidade em instalação já configurada, nunca antes), compartilhada com Administrator e papéis que podem enviar.
+- **Fim do limiar de importação**: `mode=auto` não exige `autoOrganize` nem confiança mínima (a 0.8 decide só o selo `MATCHED`/`NEEDS_REVIEW`); `identifyForImport` sempre dá obra própria sem agrupar por acaso.
+- **Duplicados por conteúdo** (mesmo tamanho + SHA-256 na biblioteca) com política por conta: `REVIEW` (conflito na Caixa de Entrada) ou `SKIP` (descartado, "Já existe").
+- **Movimentação lógica** (até 500 obras; nenhum arquivo é copiado/removido), **edição em lote** (ano/classificação/sinopse) e **exclusão de biblioteca com transferência prévia**.
+- **Painel de transferências flutuante** (não modal, minimizável; 1–4 envios simultâneos, ajuste local no navegador), envio de **pasta por arraste**, rejeição antecipada de vazios/incompatíveis e **Configurações de envio** (biblioteca padrão, ocultar sistema vazia, política de duplicados).
+- **Endurecimento de padrão de escuta**: API em `127.0.0.1` fora de contêiner e porta do Compose publicada só em loopback por padrão (`NEXORA_BIND_ADDRESS`); scripts de **ambientes isolados** (perfil Compose limpo e lançador local por perfil; cookies separam por host, não por porta; sem apagar dados).
+- Migração aditiva `20270101000000_system_library_preferences`; E2E ampliado para 19 cenários + 2 opt-in (servidor extra limpo, nunca o de avaliação) e contas sorteadas por execução. **Resultados de execução desta árvore: registrados em `TASKS.md`. Stack ainda não executada em Docker neste host.**
+
 ## v0.3.0 — Upload avançado — Parcial
 
 Entregue:
 
-- Upload **retomável** completo (64 MiB por bloco no cliente, pausa/continuação/cancelamento/reprocessamento, retomada de offset via HEAD, lock por upload, 409/411/413/423/507 tratados).
-- Seleção de arquivos e **central de transferências** persistente com velocidade/ETA e histórico por usuário.
+- Upload **retomável** completo (64 MiB por bloco no cliente, pausa/continuação/cancelamento/reprocessamento, retomada de offset via HEAD, lock por upload, 409/411/413/423/507 tratados; retomada após F5 continua a **mesma** sessão ao reselecionar o mesmo arquivo, sem duplicar).
+- Seleção de arquivos e **painel de transferências** persistente com velocidade, tempo estimado e histórico por usuário; flutuante e não modal na beta.2, com limite de envios simultâneos ajustável no navegador (1–4).
+- **Destino automático de envio** por prioridade (cartão → biblioteca aberta → padrão → Não classificados) com destino explícito nunca substituído e preparação/recusa de espaço antes do envio (beta.2).
+- **Política de duplicados** por conta (`REVIEW`/`SKIP`) verificada por conteúdo (mesmo tamanho + SHA-256) com a biblioteca travada; conflito marcado na Inbox e sobrevivendo a reprocessamentos; `SKIP` remove apenas o temporário do próprio envio após commit (beta.2).
+- **Envio de pasta inteira** por arraste nativo (percorre subdiretórios) e pelo botão "Enviar pasta"; vazios e formatos não suportados são recusados com aviso antes de enviar (beta.2).
 - **Caixa de Entrada**: pré-visualização (Range), edição da sugestão, reprocessar, commit (organizar, manter nome, versão, importação no lugar), ignorar/restaurar (lixeira lógica), flags `canEdit/canDecide/canRestore`.
-- Organização automática na importação (hardlink atômico/cópia+renomeação) com duplicata por checksum SHA-256 direcionada à Inbox.
+- Organização automática na importação (hardlink atômico/cópia+renomeação) com duplicata por checksum SHA-256 direcionada à Inbox; na beta.2 a importação automática **não depende mais de limiar de confiança**.
 
 Pendente/parcial:
 
-- **Parcial** — duplicados: só checksum exato; fingerprint de conteúdo parcial e UI de conflitos ficam pendentes.
-- **Parcial** — retomada após F5 exige reselecionar o arquivo no navegador (estado tus no servidor persiste).
-- **Pendente** — editor em massa.
+- **Parcial** — duplicados: detecção por checksum **exato** (mesmo tamanho + SHA-256); fingerprint de conteúdo parcial fica pendente; a UI de conflitos na Inbox e o estado "Possível duplicata" no painel existem desde a beta.2.
+- **Parcial** — retomada após F5 exige reselecionar o arquivo no navegador (estado tus no servidor persiste; a sessão retomada é a mesma).
+- **Parcial** — editor em massa: desde a beta.2 há seleção múltipla (Shift), **movimentação entre bibliotecas** e **edição em lote** de ano/classificação/sinopse (até 500 obras por operação); outras edições em massa seguem pendentes.
 - **Pendente** — limite de velocidade de upload no servidor.
-- **Pendente** — envio de árvore de pasta inteira pelo SO (a seleção aceita arquivos; o E2E não cobre pasta pelo diálogo nativo).
 
 ## v0.4.0 — Organização e metadados — Parcial
 
@@ -99,7 +112,7 @@ Pendente:
 
 ## v0.9.0 — Estabilização — Parcial
 
-Entregue: suítes reais na árvore 0.2.0-beta.1 — unitários (**~218 passando + 1 skip**: shared 17, media 50+1 skip, api 78, worker 1, web 62, scripts 10), integração fim-a-fim (**154 verificações, 0 falhas**, incluindo upgrade desde a migração inicial e `migrate diff` sem diferença) e E2E Playwright **11/11 em duas execuções** (desktop + celular emulado, Chromium); **lint 0 erros/0 avisos**; typecheck limpo; build do web com chunk principal ~818 kB (aviso do Vite > 500 kB; `hls.js` ~597 kB só sob demanda). Persistência verificada após reinício (linha 0.1) e servidor recriado do zero na segunda execução de E2E. CI escrita (`ci.yml`: quality, e2e, docker validando o compose único sem push, audit), validada estaticamente com actionlint 1.7.12 e **executada com sucesso em 28/12/2026 na linha 0.1** (run 52238077854, commit `5dac6e1`/tag `v0.1.0`); a árvore 0.2 ainda **não rodou na CI** (sem push nesta fase).
+Entregue (registro datado de 28/12/2026, árvore 0.2.0-beta.1): suítes reais — unitários (**~218 passando + 1 skip**: shared 17, media 50+1 skip, api 78, worker 1, web 62, scripts 10), integração fim-a-fim (**154 verificações, 0 falhas**, incluindo upgrade desde a migração inicial e `migrate diff` sem diferença) e E2E Playwright **11/11 em duas execuções** (desktop + celular emulado, Chromium); **lint 0 erros/0 avisos**; typecheck limpo; build do web com chunk principal ~818 kB (aviso do Vite > 500 kB; `hls.js` ~597 kB só sob demanda). Persistência verificada após reinício (linha 0.1) e servidor recriado do zero na segunda execução de E2E. CI escrita (`ci.yml`: quality, e2e, docker validando o compose único sem push, audit), validada estaticamente com actionlint 1.7.12 e **executada com sucesso em 28/12/2026 na linha 0.1** (run 52238077854, commit `5dac6e1`/tag `v0.1.0`); a árvore 0.2 ainda **não rodou na CI** (sem push nesta fase). Na **beta.2** as suítes foram ampliadas (unitários por área nova, E2E com 19 cenários + 2 opt-in em servidor isolado, contas sorteadas); resultados de execução desta árvore ficam registrados em `TASKS.md` — não se afirmam aqui.
 
 Pendente:
 
@@ -119,4 +132,4 @@ Músicas e fotos ficam explicitamente **depois** do ciclo de vídeo (não perten
 
 ## Nota de honestidade
 
-A versão atual nos `package.json` é **`0.2.0-beta.1`** (apresentada como "Nexora 0.2.0 Beta"), em desenvolvimento local privado: **sem push, tag, imagem ou release desta fase**. Registro histórico da linha anterior: em 28/12/2026 a `0.1.0` recebeu a tag `v0.1.0` e uma **imagem privada** no GHCR, sem release pública nem anúncio de estabilidade. Itens **Entregue** têm código + testes registrados (execuções locais de 28/12/2026; CI verde só na linha 0.1); a execução real da stack em Docker/Linux permanece pendente — a cargo do usuário, e o `compose.yaml` único da 0.2 nunca foi construído/subido.
+A versão atual nos `package.json` é **`0.2.0-beta.2`** (apresentada como "Nexora 0.2.0 Beta"). A fase 0.2 tinha registro local privado; o dono **autorizou a publicação privada de código-fonte** no GitHub (`main` + tag `v0.2.0-beta.2` + pré-release privada **somente de código-fonte**, **sem imagem de contêiner e sem deploy**). Até este texto o push/tag não constava feito, e nenhuma corrida de CI da fase é afirmada aqui — consulta-se o GitHub Actions; ainda não há release pública. Registro histórico da linha anterior: em 28/12/2026 a `0.1.0` recebeu a tag `v0.1.0` e uma **imagem privada** no GHCR, sem release pública nem anúncio de estabilidade. Itens **Entregue** têm código + testes registrados onde a data é indicada (execuções locais de 28/12/2026 nas árvores 0.1/0.2.0-beta.1; CI verde só na linha 0.1; resultados da beta.2 em `TASKS.md`); a execução real da stack em Docker/Linux permanece pendente — a cargo do usuário, e o `compose.yaml` único da 0.2 nunca foi construído/subido.

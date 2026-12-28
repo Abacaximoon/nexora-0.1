@@ -1,9 +1,13 @@
+import { existsSync } from 'node:fs';
+import { isIP } from 'node:net';
 import path from 'node:path';
 
 export * from './version';
 
 export interface AppEnv {
   nodeEnv: string;
+  /** Endereco em que a API escuta. */
+  host: string;
   port: number;
   databaseUrl: string;
   redisUrl: string;
@@ -35,7 +39,13 @@ function list(value: string | undefined): string[] {
     .filter(Boolean);
 }
 
-export function loadEnv(source: Record<string, string | undefined> = process.env): AppEnv {
+/** Docker e Podman criam estes arquivos; dentro deles a porta so e acessivel se publicada. */
+const inContainer = (): boolean => existsSync('/.dockerenv') || existsSync('/run/.containerenv');
+
+export function loadEnv(
+  source: Record<string, string | undefined> = process.env,
+  container: boolean = inContainer(),
+): AppEnv {
   const problems: string[] = [];
 
   const integer = (name: string, fallback: number, min: number, max: number): number => {
@@ -71,8 +81,12 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
   const publicUrl = publicRaw ? origin('NEXORA_PUBLIC_URL', publicRaw) : null;
   const mediaRoots = list(source.NEXORA_MEDIA_ROOTS);
 
+  const host = source.NEXORA_HOST?.trim() || (container ? '0.0.0.0' : '127.0.0.1');
+  if (!isIP(host) && host !== 'localhost') problems.push('NEXORA_HOST deve ser um endereço IP ou localhost');
+
   const env: AppEnv = {
     nodeEnv: source.NODE_ENV?.trim() || 'development',
+    host,
     port: integer('NEXORA_PORT', 8585, 1, 65535),
     databaseUrl,
     redisUrl,

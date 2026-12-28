@@ -1,6 +1,5 @@
 import { FilePlus2, FolderPlus, Trash2, UploadCloud } from 'lucide-react';
 import { useRef, useState, useSyncExternalStore, type ChangeEvent } from 'react';
-import { useMatch } from 'react-router-dom';
 import { Button, IconButton } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Field } from '@/components/ui/form';
@@ -10,7 +9,7 @@ import { useToast } from '@/components/ui/toast';
 import { useLibraries } from '@/features/libraries/queries';
 import { formatBytes } from '@/lib/format';
 import { useUploads } from './context';
-import { ACCEPT, candidateKey, fromFileList, type Candidate, type Selection } from './files';
+import { ACCEPT, candidateKey, fromFileList, listNames, type Candidate, type Selection } from './files';
 import type { UploadMode } from './logic';
 
 const NO_LIBRARY = 'none';
@@ -19,12 +18,15 @@ const supportsFolders = typeof HTMLInputElement !== 'undefined' && 'webkitdirect
 
 export function SendDialog({
   selection,
+  initialLibraryId,
   onAdd,
   onRemove,
   onClose,
   onStarted,
 }: {
   selection: Selection;
+  /** Destino sugerido por quem abriu (cartão ou rota), capturado na abertura. */
+  initialLibraryId: string | null;
   onAdd: (files: Candidate[]) => void;
   onRemove: (index: number) => void;
   onClose: () => void;
@@ -33,16 +35,17 @@ export function SendDialog({
   const { manager } = useUploads();
   const toast = useToast();
   const libraries = useLibraries();
-  const current = useMatch('/libraries/:id')?.params.id;
-  const [libraryId, setLibraryId] = useState(current ?? NO_LIBRARY);
-  const [wantAuto, setWantAuto] = useState(true);
+  const [libraryId, setLibraryId] = useState(initialLibraryId ?? NO_LIBRARY);
+  // Este é o caminho de quem quer revisar: organizar automaticamente é uma escolha explícita.
+  const [wantAuto, setWantAuto] = useState(false);
   const [shown, setShown] = useState(PAGE);
   const fileInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
   const concurrency = useSyncExternalStore(manager.subscribe, manager.getConcurrency);
 
   const library = libraries.data?.find((item) => item.id === libraryId);
-  const canAuto = library?.autoOrganize === true;
+  // `autoOrganize` s? muda a nomea??o dos arquivos; qualquer biblioteca aceita `mode=auto`.
+  const canAuto = library !== undefined;
   const mode: UploadMode = wantAuto && canAuto ? 'auto' : 'inbox';
   const total = selection.files.reduce((sum, { file }) => sum + file.size, 0);
   const count = selection.files.length;
@@ -81,7 +84,7 @@ export function SendDialog({
       open
       wide
       onOpenChange={(open) => !open && onClose()}
-      title="Enviar vídeos"
+      title="Envio manual"
       footer={
         <>
           <Button onClick={onClose}>Cancelar</Button>
@@ -112,6 +115,10 @@ export function SendDialog({
           {selection.unsupported > 0 &&
             ` · ${selection.unsupported} ${selection.unsupported === 1 ? 'ignorado' : 'ignorados'} por formato não suportado`}
         </p>
+
+        {!!selection.rejected?.length && (
+          <Notice tone="warning">Não serão enviados: {listNames(selection.rejected)}.</Notice>
+        )}
 
         {count > 0 && (
           <ul aria-label="Arquivos selecionados" className="max-h-56 shrink-0 divide-y divide-line overflow-y-auto rounded-lg border border-line">
@@ -192,11 +199,7 @@ export function SendDialog({
             </label>
           ))}
           {!canAuto && (
-            <p className="text-xs text-muted">
-              {library
-                ? `“${library.name}” está sem organização automática; os arquivos irão para a Caixa de entrada.`
-                : 'Para organizar automaticamente, escolha uma biblioteca com essa opção ativada.'}
-            </p>
+            <p className="text-xs text-muted">Para organizar automaticamente, escolha uma biblioteca.</p>
           )}
         </fieldset>
       </div>

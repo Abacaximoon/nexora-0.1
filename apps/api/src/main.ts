@@ -11,8 +11,8 @@ async function bootstrap(): Promise<void> {
   const env = loadEnv();
   const app = await NestFactory.create<NestExpressApplication>(AppModule.forRoot(env));
   configureApp(app, env);
-  await app.listen(env.port, '0.0.0.0');
-  new Logger('Nexora').log(`${APP_VERSION_NAME} (${APP_VERSION}): API em http://0.0.0.0:${env.port}/api`);
+  await app.listen(env.port, env.host);
+  new Logger('Nexora').log(`${APP_VERSION_NAME} (${APP_VERSION}): API em ${await app.getUrl()}/api`);
 }
 
 bootstrap().catch((error: unknown) => {

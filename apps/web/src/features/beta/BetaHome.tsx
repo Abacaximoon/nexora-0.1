@@ -2,7 +2,8 @@ import { Skeleton } from '@/components/ui/display';
 import { SectionTitle } from '@/components/ui/headers';
 import { EmptyState, ErrorState } from '@/components/ui/states';
 import { useCan, useCurrentUser } from '@/features/auth/session';
-import { LibraryCard } from '@/features/libraries/LibraryCard';
+import { LibraryGrid } from '@/features/libraries/LibraryGrid';
+import { homeLibraries } from '@/features/libraries/logic';
 import { useLibraries } from '@/features/libraries/queries';
 import { MediaRow } from '@/features/media/MediaRow';
 import { useHome } from '@/features/media/queries';
@@ -33,17 +34,13 @@ function HomeSkeleton() {
 }
 
 function LibraryShortcuts({ libraries }: { libraries: Library[] }) {
-  if (!libraries.length) return null;
+  const hideEmpty = useCurrentUser().preferences?.hideEmptySystemLibrary ?? false;
+  const visible = (library: Library) => homeLibraries([library], hideEmpty).length > 0;
+  if (!libraries.some(visible)) return null;
   return (
     <section>
       <SectionTitle>Suas bibliotecas</SectionTitle>
-      <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {libraries.map((library) => (
-          <li key={library.id} className="grid">
-            <LibraryCard library={library} />
-          </li>
-        ))}
-      </ul>
+      <LibraryGrid libraries={libraries} visible={visible} />
     </section>
   );
 }
@@ -80,7 +77,9 @@ export default function BetaHome() {
           libraries.isError ? (
             <ErrorState error={libraries.error} onRetry={() => void libraries.refetch()} />
           ) : (
-            <FirstRun libraries={libraries.data ?? []} />
+            <FirstRun libraries={libraries.data ?? []}>
+              <LibraryShortcuts libraries={libraries.data ?? []} />
+            </FirstRun>
           )
         ) : (
           <>
@@ -88,9 +87,9 @@ export default function BetaHome() {
             {sections.map((section) => (
               <MediaRow key={section.id} section={section} />
             ))}
+            <LibraryShortcuts libraries={libraries.data ?? []} />
           </>
         )}
-        <LibraryShortcuts libraries={libraries.data ?? []} />
       </div>
     );
   }

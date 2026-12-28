@@ -31,7 +31,7 @@ export default function InboxPage() {
   const selected = params.get('item');
 
   const can = useCan();
-  const { openSend } = useUploads();
+  const { openManual } = useUploads();
   const libraries = useLibraries();
   const list = useInboxList({ page, status, libraryId });
   const detail = useInboxItem(selected);
@@ -62,8 +62,8 @@ export default function InboxPage() {
   );
 
   const send = can('media.upload') ? (
-    <Button variant="primary" onClick={openSend}>
-      Enviar vídeos
+    <Button variant="primary" onClick={() => openManual(libraryId || undefined)} aria-haspopup="dialog">
+      Envio manual
     </Button>
   ) : undefined;
 

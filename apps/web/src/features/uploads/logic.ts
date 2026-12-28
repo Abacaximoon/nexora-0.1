@@ -13,6 +13,7 @@ export type Phase =
   | 'completed'
   | 'awaiting'
   | 'ignored'
+  | 'duplicate'
   | 'failed'
   | 'cancelled';
 
@@ -40,6 +41,8 @@ export interface Transfer {
   /** `false`: envio de outro usuário, somente leitura. */
   owned: boolean;
   inboxStatus?: InboxStatus | null;
+  /** O servidor reconheceu o conteúdo como já existente. */
+  duplicate?: boolean;
   error?: string;
   failure?: Failure;
   inboxFileId?: string | null;
@@ -54,22 +57,27 @@ export const PHASE_LABEL: Record<Phase, string> = {
   completed: 'Concluído',
   awaiting: 'Aguardando organização',
   ignored: 'Ignorado',
+  duplicate: 'Já existe (não adicionado)',
   failed: 'Falha',
   cancelled: 'Cancelado',
 };
 
 export const isFinished = (phase: Phase) =>
-  phase === 'completed' || phase === 'awaiting' || phase === 'ignored' || phase === 'cancelled';
+  phase === 'completed' || phase === 'awaiting' || phase === 'ignored' || phase === 'duplicate' || phase === 'cancelled';
 
 /** O envio incompleto de outra pessoa pode estar em andamento: não é uma pausa daqui. */
-export const statusLabel = (item: Pick<Transfer, 'phase' | 'owned'>) =>
-  !item.owned && item.phase === 'paused' ? 'Envio incompleto' : PHASE_LABEL[item.phase];
+export const statusLabel = (item: Pick<Transfer, 'phase' | 'owned' | 'duplicate'>) => {
+  if (!item.owned && item.phase === 'paused') return 'Envio incompleto';
+  if (item.duplicate && item.phase === 'awaiting') return 'Possível duplicata — revisar';
+  return PHASE_LABEL[item.phase];
+};
 
 /** O que a interface pode oferecer; nada que o servidor recusaria. */
 export function actionsFor(item: Pick<Transfer, 'phase' | 'owned' | 'hasFile' | 'mediaItemId' | 'inboxFileId'>) {
   const { phase, owned } = item;
   const paused = owned && phase === 'paused';
-  const inbox = item.inboxFileId && (phase === 'awaiting' || phase === 'ignored') ? item.inboxFileId : null;
+  const skipped = phase === 'ignored' || phase === 'duplicate';
+  const inbox = item.inboxFileId && (phase === 'awaiting' || skipped) ? item.inboxFileId : null;
   return {
     pause: owned && (phase === 'uploading' || phase === 'queued'),
     resume: paused && item.hasFile,
@@ -78,12 +86,16 @@ export function actionsFor(item: Pick<Transfer, 'phase' | 'owned' | 'hasFile' | 
     cancel: owned && (phase === 'uploading' || phase === 'queued' || phase === 'paused' || phase === 'failed'),
     // Só tira da lista local: não chama o servidor.
     remove: isFinished(phase) || phase === 'failed',
-    media: phase === 'completed' ? (item.mediaItemId ?? null) : null,
-    inbox: inbox ? `/inbox?${phase === 'ignored' ? 'status=IGNORED&' : ''}item=${inbox}` : null,
+    media: phase === 'completed' || phase === 'duplicate' ? (item.mediaItemId ?? null) : null,
+    inbox: inbox ? `/inbox?${skipped ? 'status=IGNORED&' : ''}item=${inbox}` : null,
   };
 }
 
 export const isActivity = (phase: Phase) => phase === 'queued' || phase === 'uploading' || phase === 'processing';
+
+/** `duplicate` é um campo novo e opcional da API (no envio ou no processamento). */
+const isDuplicate = (dto: UploadDto) =>
+  Boolean((dto as { duplicate?: boolean }).duplicate ?? (dto.processing as { duplicate?: boolean } | null)?.duplicate);
 
 export function phaseOf(dto: UploadDto): Phase {
   switch (dto.status) {
@@ -100,6 +112,8 @@ export function phaseOf(dto: UploadDto): Phase {
       const result = dto.processing;
       // O status do item manda: uma duplicata fica aberta mesmo já tendo o id da mídia existente.
       const inbox = result?.inboxStatus;
+      // Pulada pelo servidor: nada novo entrou no acervo. Importada depois, conta como concluída.
+      if (isDuplicate(dto) && (!inbox || inbox === 'IGNORED')) return 'duplicate';
       if (inbox === 'IGNORED') return 'ignored';
       return inbox && inbox !== 'IMPORTED' ? 'awaiting' : 'completed';
     }
@@ -113,6 +127,7 @@ export function serverState(dto: UploadDto): Partial<Transfer> {
     serverId: dto.id,
     owned: dto.owned,
     inboxStatus: dto.processing?.inboxStatus ?? null,
+    duplicate: isDuplicate(dto),
     name: dto.fileName,
     size: dto.sizeBytes,
     sent: dto.status === 'PENDING' || dto.status === 'UPLOADING' ? dto.receivedBytes : dto.sizeBytes,

@@ -4,7 +4,14 @@ import type { Request } from 'express';
 import { CurrentUser, RequirePermissions } from '../auth/decorators';
 import type { AuthContext } from '../core/request';
 import { LibrariesService } from './libraries.service';
-import { CreateLibraryDto, ItemsQueryDto, UpdateLibraryDto } from './library.dto';
+import {
+  BatchMetadataDto,
+  CreateLibraryDto,
+  ItemsQueryDto,
+  MoveMediaDto,
+  RemoveLibraryQueryDto,
+  UpdateLibraryDto,
+} from './library.dto';
 
 @ApiTags('libraries')
 @ApiCookieAuth()
@@ -40,6 +47,20 @@ export class LibrariesController {
   }
 
   @RequirePermissions('library.view', 'library.manage')
+  @Post('move')
+  @HttpCode(200)
+  move(@Body() body: MoveMediaDto, @CurrentUser() auth: AuthContext, @Req() request: Request) {
+    return this.libraries.move(body, auth.user, request.ip);
+  }
+
+  // Precisa vir antes de @Patch(':id').
+  @RequirePermissions('library.view', 'media.edit_metadata')
+  @Patch('batch')
+  editBatch(@Body() body: BatchMetadataDto, @CurrentUser() auth: AuthContext, @Req() request: Request) {
+    return this.libraries.editBatch(body, auth.user, request.ip);
+  }
+
+  @RequirePermissions('library.view', 'library.manage')
   @Patch(':id')
   update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -53,7 +74,12 @@ export class LibrariesController {
   @RequirePermissions('library.view', 'library.manage')
   @Delete(':id')
   @HttpCode(204)
-  remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() auth: AuthContext, @Req() request: Request) {
-    return this.libraries.remove(id, auth.user, request.ip);
+  remove(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: RemoveLibraryQueryDto,
+    @CurrentUser() auth: AuthContext,
+    @Req() request: Request,
+  ) {
+    return this.libraries.remove(id, auth.user, request.ip, query.transferTo);
   }
 }

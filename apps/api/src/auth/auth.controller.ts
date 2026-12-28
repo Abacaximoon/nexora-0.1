@@ -3,14 +3,18 @@ import { ApiCookieAuth, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestj
 import {
   ACCENT_COLORS,
   DEFAULT_ACCENT_COLOR,
+  DUPLICATE_POLICIES,
   UI_VARIANTS,
   type AccentColor,
+  type DuplicatePolicy,
   type UiVariant,
 } from '@nexora/shared';
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsEmail, IsIn, IsString, MaxLength, MinLength, ValidateIf } from 'class-validator';
+import { IsBoolean, IsEmail, IsIn, IsString, IsUUID, MaxLength, MinLength, ValidateIf } from 'class-validator';
 import type { Request, Response } from 'express';
+import { visibleLibraries } from '../core/access';
 import { AuditService } from '../core/audit.service';
+import { notFound } from '../core/errors';
 import { Optional } from '../core/pagination';
 import { PrismaService } from '../core/prisma.service';
 import { clientMeta, type AuthContext } from '../core/request';
@@ -35,11 +39,20 @@ export class LoginDto {
 const canonicalAccent = ({ value }: { value: unknown }) =>
   ACCENT_COLORS.find((color) => typeof value === 'string' && color.toLowerCase() === value.toLowerCase()) ?? value;
 
+/** Além de uiVariant: sem nenhum campo conhecido o corpo é recusado. */
+const OTHER_PREFERENCES = [
+  'accentColor',
+  'reduceMotion',
+  'defaultLibraryId',
+  'hideEmptySystemLibrary',
+  'duplicatePolicy',
+] as const;
+
 export class UpdatePreferencesDto {
   @ApiPropertyOptional({ enum: UI_VARIANTS, nullable: true, description: 'null volta ao padrão do servidor.' })
   // Sem nenhum campo conhecido o corpo é recusado por aqui.
   @ValidateIf((body: UpdatePreferencesDto, value) =>
-    value === undefined ? body.accentColor === undefined && body.reduceMotion === undefined : value !== null,
+    value === undefined ? OTHER_PREFERENCES.every((field) => body[field] === undefined) : value !== null,
   )
   @IsIn(UI_VARIANTS, { message: 'uiVariant inválido ou nenhuma preferência informada' })
   uiVariant?: UiVariant | null;
@@ -52,6 +65,18 @@ export class UpdatePreferencesDto {
   @ApiPropertyOptional({ type: Boolean, nullable: true, description: 'null volta ao padrão (false).' })
   @ValidateIf((_object, value) => value !== undefined && value !== null) @IsBoolean()
   reduceMotion?: boolean | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'null = biblioteca de sistema.' })
+  @ValidateIf((_object, value) => value !== undefined && value !== null) @IsUUID()
+  defaultLibraryId?: string | null;
+
+  @ApiPropertyOptional({ type: Boolean })
+  @Optional() @IsBoolean()
+  hideEmptySystemLibrary?: boolean;
+
+  @ApiPropertyOptional({ enum: DUPLICATE_POLICIES })
+  @Optional() @IsIn(DUPLICATE_POLICIES)
+  duplicatePolicy?: DuplicatePolicy;
 }
 
 @ApiTags('auth')
@@ -103,12 +128,24 @@ export class AuthController {
   @ApiCookieAuth()
   @Patch('preferences')
   async preferences(@Body() body: UpdatePreferencesDto, @CurrentUser() auth: AuthContext) {
-    const { uiVariant, accentColor, reduceMotion } = body;
+    const { uiVariant, accentColor, reduceMotion, hideEmptySystemLibrary, duplicatePolicy } = body;
+    let { defaultLibraryId } = body;
+    if (defaultLibraryId) {
+      const library = await this.prisma.library.findFirst({
+        where: { id: defaultLibraryId, ...visibleLibraries(auth.user) },
+        select: { isSystem: true },
+      });
+      if (!library) throw notFound('Biblioteca não encontrada.');
+      if (library.isSystem) defaultLibraryId = null;
+    }
     // undefined mantém o valor gravado; null grava o padrão.
     const data = {
       uiVariant,
       accentColor: accentColor === null ? DEFAULT_ACCENT_COLOR : accentColor,
       reduceMotion: reduceMotion === null ? false : reduceMotion,
+      defaultLibraryId,
+      hideEmptySystemLibrary,
+      duplicatePolicy,
     };
     const row = await this.prisma.userPreference.upsert({
       where: { userId: auth.user.id },

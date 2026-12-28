@@ -1,4 +1,5 @@
 export * from './availability';
+export * from './duplicates';
 export * from './import';
 export * from './inbox';
 export * from './jobs';

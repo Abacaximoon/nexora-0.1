@@ -32,6 +32,7 @@ import { ENV, type AppEnv } from '../core/env';
 import { badRequest, conflict, forbidden, notFound } from '../core/errors';
 import { PrismaService } from '../core/prisma.service';
 import { QueueService } from '../core/queue.service';
+import { DestinationService } from '../libraries/destination.service';
 import { StorageService } from '../storage/storage.service';
 import { fileUnavailable, sendFile } from '../stream/send-file';
 import type { CommitInboxDto, InboxQueryDto, SuggestionDto } from './inbox.dto';
@@ -76,6 +77,7 @@ export class InboxService {
     private readonly queue: QueueService,
     private readonly audit: AuditService,
     @Inject(ENV) private readonly env: AppEnv,
+    private readonly destinations: DestinationService,
   ) {}
 
   /** Uploads: só o dono ou o Administrator. Arquivos do armazenamento: editores com acesso. */
@@ -323,6 +325,7 @@ export class InboxService {
       };
 
       const inPlace = !organize && (await this.isInsideLibrary(row, library.id));
+      if (!inPlace) await this.destinations.ensureFolder(library.id);
       const register = async (): Promise<Registration> => {
         if (inPlace) {
           const location = row.storageLocation!;

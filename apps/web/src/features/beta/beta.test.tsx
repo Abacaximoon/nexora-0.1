@@ -67,13 +67,8 @@ describe('lógica da Beta', () => {
   });
 
   it('só lista pendências confirmadas', () => {
-    expect(pendingSetup({ media: 0 }).map((item) => item.id)).toEqual(['media']);
-    expect(pendingSetup({ locations: 0, libraries: 0, media: 0, inbox: 2 }).map((item) => item.id)).toEqual([
-      'storage',
-      'library',
-      'media',
-      'inbox',
-    ]);
+    expect(pendingSetup({})).toEqual([]);
+    expect(pendingSetup({ locations: 0, inbox: 2 }).map((item) => item.id)).toEqual(['storage', 'inbox']);
   });
 
   it('abre a busca por "/" ou Ctrl+K, mas não enquanto se digita', () => {
@@ -118,7 +113,7 @@ function renderHome(sections: HomeSection[], permissions: string[]) {
     <QueryClientProvider client={client}>
       <ToastProvider>
         <TooltipProvider>
-          <UploadContext.Provider value={{ manager: null as never, openSend, openCenter: vi.fn() }}>
+          <UploadContext.Provider value={{ manager: null as never, openSend, openCenter: vi.fn(), openFiles: vi.fn(), openFolder: vi.fn() }}>
             <MemoryRouter>
               <BetaHome />
             </MemoryRouter>

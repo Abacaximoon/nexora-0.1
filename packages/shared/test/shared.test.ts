@@ -34,6 +34,11 @@ describe('parser de nomes', () => {
     ['Temporada 03/Episódio 07.mkv', { kind: 'episode', title: '', season: 3, episode: 7 }],
     ['Show/Season 1/03 - Piloto.mkv', { kind: 'episode', title: 'Show', season: 1, episode: 3 }],
     ['Video 1920x1080.mp4', { kind: 'unknown', season: null, episode: null }],
+    ['Filme (2025)', { kind: 'movie', title: 'Filme', year: 2025 }],
+    ['Serie - 1x03.mkv', { kind: 'episode', title: 'Serie', season: 1, episode: 3 }],
+    ['Show/Temporada 1/E03.mkv', { kind: 'episode', title: 'Show', season: 1, episode: 3 }],
+    ['Show/2ª Temporada/Episodio 04.mkv', { kind: 'episode', title: 'Show', season: 2, episode: 4 }],
+    ['Show/Temporada 01/Episo\u0301dio 05.mkv', { kind: 'episode', title: 'Show', season: 1, episode: 5 }],
   ])('%s', (input, expected) => {
     expect(parseMediaName(input)).toMatchObject(expected);
   });

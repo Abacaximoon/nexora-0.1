@@ -42,28 +42,20 @@ export function isSearchShortcut(event: KeyboardEvent): boolean {
 }
 
 export interface PendingItem {
-  id: 'storage' | 'library' | 'media' | 'inbox';
+  id: 'storage' | 'inbox';
   label: string;
-  to?: string;
+  to: string;
 }
 
-/** Só pendências verificadas em respostas reais; `undefined` = não consultado ou ainda carregando. */
-export function pendingSetup(state: {
-  locations?: number;
-  libraries?: number;
-  media: number;
-  inbox?: number;
-}): PendingItem[] {
+/**
+ * Só o que pede uma ação, confirmado por respostas reais (`undefined` = não consultado).
+ * Acervo vazio e falta de bibliotecas não são pendências: a biblioteca do sistema já recebe envios.
+ */
+export function pendingSetup(state: { locations?: number; inbox?: number }): PendingItem[] {
   const pending: PendingItem[] = [];
   if (state.locations === 0) pending.push({ id: 'storage', label: 'Nenhum diretório de armazenamento cadastrado', to: '/admin/storage' });
-  if (state.libraries === 0) pending.push({ id: 'library', label: 'Nenhuma biblioteca criada', to: '/admin/libraries' });
-  if (state.media === 0) pending.push({ id: 'media', label: 'Nenhuma mídia no acervo' });
   if (state.inbox) {
-    pending.push({
-      id: 'inbox',
-      label: `${state.inbox} ${state.inbox === 1 ? 'arquivo aguarda' : 'arquivos aguardam'} revisão na Caixa de entrada`,
-      to: '/inbox',
-    });
+    pending.push({ id: 'inbox', label: `Caixa de entrada: ${state.inbox} ${state.inbox === 1 ? 'arquivo' : 'arquivos'}`, to: '/inbox' });
   }
   return pending;
 }

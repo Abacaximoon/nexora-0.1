@@ -2,15 +2,17 @@ import { Check } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { buttonClass } from '@/components/ui/button';
 import { Card } from '@/components/ui/display';
-import { Switch } from '@/components/ui/form';
+import { Field, Switch } from '@/components/ui/form';
 import { PageHeader, SectionTitle } from '@/components/ui/headers';
+import { Select } from '@/components/ui/select';
 import { Notice } from '@/components/ui/states';
 import { VersionLabel } from '@/components/brand/VersionLabel';
 import { useCan, useCurrentUser, useSetupStatus } from '@/features/auth/session';
+import { useLibraries } from '@/features/libraries/queries';
 import { useUpdatePreferences } from '@/features/ui/queries';
 import { VariantPicker } from '@/features/ui/VariantPicker';
 import { useDocumentTitle } from '@/lib/hooks';
-import { ACCENT_COLORS, type AccentColor } from '@/lib/types';
+import { ACCENT_COLORS, type AccentColor, type DuplicatePolicy } from '@/lib/types';
 import { cn, getErrorMessage } from '@/lib/utils';
 import { DEV_NOTICE } from '@/lib/version';
 
@@ -20,6 +22,60 @@ const ACCENT_NAMES: Record<AccentColor, string> = {
   '#5F6CFF': 'Índigo',
   '#32D296': 'Verde',
 };
+
+const SYSTEM_VALUE = 'system';
+
+function LibraryPreferences({ save }: { save: ReturnType<typeof useUpdatePreferences> }) {
+  const { defaultLibraryId, hideEmptySystemLibrary, duplicatePolicy } = useCurrentUser().preferences;
+  const libraries = useLibraries();
+  const systemName = libraries.data?.find((library) => library.isSystem)?.name ?? 'Não classificados';
+  const others = libraries.data?.filter((library) => !library.isSystem) ?? [];
+
+  return (
+    <section>
+      <SectionTitle>Bibliotecas</SectionTitle>
+      <Card className="flex flex-col gap-4">
+        {libraries.isError && <Notice tone="danger">{getErrorMessage(libraries.error)}</Notice>}
+        <Field label="Biblioteca padrão" hint="Destino usado quando nenhuma biblioteca é escolhida.">
+          {(control) => (
+            <Select
+              {...control}
+              aria-label="Biblioteca padrão"
+              disabled={!libraries.data || save.isPending}
+              value={others.some((library) => library.id === defaultLibraryId) ? defaultLibraryId! : SYSTEM_VALUE}
+              onChange={(value) => save.mutate({ defaultLibraryId: value === SYSTEM_VALUE ? null : value })}
+              options={[
+                { value: SYSTEM_VALUE, label: `${systemName} (sistema)` },
+                ...others.map((library) => ({ value: library.id, label: library.name })),
+              ]}
+            />
+          )}
+        </Field>
+        <Field label="Arquivos duplicados" hint="O que fazer quando um envio repete um arquivo que já existe.">
+          {(control) => (
+            <Select
+              {...control}
+              aria-label="Arquivos duplicados"
+              disabled={save.isPending}
+              value={duplicatePolicy ?? 'REVIEW'}
+              onChange={(value) => save.mutate({ duplicatePolicy: value as DuplicatePolicy })}
+              options={[
+                { value: 'REVIEW', label: 'Enviar para revisão' },
+                { value: 'SKIP', label: 'Ignorar duplicados' },
+              ]}
+            />
+          )}
+        </Field>
+        <Switch
+          label={`Ocultar ${systemName} na Home quando vazia`}
+          description="A biblioteca continua disponível no menu."
+          checked={hideEmptySystemLibrary ?? false}
+          onChange={(value) => save.mutate({ hideEmptySystemLibrary: value })}
+        />
+      </Card>
+    </section>
+  );
+}
 
 export function SettingsPage() {
   useDocumentTitle('Configurações');
@@ -87,6 +143,7 @@ export function SettingsPage() {
           )}
         </div>
       </section>
+      {can('library.view') && <LibraryPreferences save={save} />}
       <section>
         <SectionTitle>Sobre</SectionTitle>
         <Card className="flex flex-col gap-3">

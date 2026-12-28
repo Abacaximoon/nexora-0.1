@@ -88,7 +88,7 @@ export function MediaCard({ item, to, aspect, wide = false, size = 'md', playabl
   return (
     <article className="ui-card min-w-0">
       {to ? (
-        <Link to={to} className="group block rounded-md">
+        <Link to={to} draggable={false} className="group block rounded-md">
           {content}
         </Link>
       ) : (

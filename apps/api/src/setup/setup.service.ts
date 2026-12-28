@@ -12,6 +12,7 @@ import { PrismaService } from '../core/prisma.service';
 import type { ClientMeta } from '../core/request';
 import { APP_VERSION, APP_VERSION_NAME } from '../core/version';
 import { folderOverlap, foldersOverlap, insertLibrary, type NewLibrary } from '../libraries/library.writer';
+import { ensureSystemLibrary } from '../libraries/system-library';
 import { statusOf, type DirectoryInfo } from '@nexora/media';
 import { isWithin } from '@nexora/media';
 import { StorageService, type PlannedFolder } from '../storage/storage.service';
@@ -135,6 +136,9 @@ export class SetupService {
           await insertLibrary(tx, library.data, folders, library.roleIds ?? [adminRole.id]);
         }
 
+        // Depois das escolhidas: pode usar um local recém-cadastrado ou uma raiz permitida.
+        await ensureSystemLibrary(tx, this.storage.guard, created);
+
         const session = await this.sessions.create(user.id, meta, tx);
         await tx.auditLog.create({
           data: auditData({
@@ -145,8 +149,14 @@ export class SetupService {
           }),
         });
         // Só agora, com tudo aceito pelo banco e sob o lock do setup.
-        for (const { folder } of libraries) {
-          if (folder) await this.storage.createFolder(folder, created);
+        const chosen: string[] = [];
+        try {
+          for (const { folder } of libraries) {
+            if (folder) await this.storage.createFolder(folder, chosen);
+          }
+        } finally {
+          // Depois da pasta de sistema, que pode estar dentro de uma delas e precisa sair antes.
+          created.push(...chosen);
         }
         return { user: toSessionUser(user, asUiVariant(input.uiVariant)), ...session };
       },

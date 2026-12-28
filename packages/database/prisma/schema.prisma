@@ -12,6 +12,11 @@ enum UiVariant {
   BETA
 }
 
+enum DuplicatePolicy {
+  REVIEW
+  SKIP
+}
+
 enum LibraryType {
   MOVIE
   SERIES
@@ -232,7 +237,12 @@ model UserPreference {
   coverSize    String  @default("medium")
   /// NULL = segue o padrão do servidor (ServerSetting "ui.defaultVariant").
   uiVariant    UiVariant?
+  /// NULL = biblioteca de sistema ("Não classificados").
+  defaultLibraryId       String?         @db.Uuid
+  hideEmptySystemLibrary Boolean         @default(false)
+  duplicatePolicy        DuplicatePolicy @default(REVIEW)
   user         User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  defaultLibrary         Library?        @relation(fields: [defaultLibraryId], references: [id], onDelete: SetNull)
 }
 
 model ServerSetting {
@@ -269,6 +279,8 @@ model Library {
   metadataLanguage String          @default("pt-BR")
   autoOrganize     Boolean         @default(false)
   watchEnabled     Boolean         @default(true)
+  /// Só uma linha pode ser true (índice único parcial criado na migração).
+  isSystem         Boolean         @default(false)
   createdAt        DateTime        @default(now())
   updatedAt        DateTime        @updatedAt
   folders          LibraryFolder[]
@@ -276,6 +288,7 @@ model Library {
   items            MediaItem[]
   uploads          UploadSession[]
   inboxFiles       InboxFile[]
+  preferredBy      UserPreference[]
 }
 
 model LibraryFolder {

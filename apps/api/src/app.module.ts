@@ -21,6 +21,7 @@ import { PrismaService } from './core/prisma.service';
 import { QueueService } from './core/queue.service';
 import { RedisService } from './core/redis.service';
 import { createValidationPipe } from './core/validation';
+import { DestinationService } from './libraries/destination.service';
 import { LibrariesController } from './libraries/libraries.controller';
 import { LibrariesService } from './libraries/libraries.service';
 import { InboxController } from './inbox/inbox.controller';
@@ -74,6 +75,7 @@ export class AppModule {
         AuthService,
         RolesBootstrapService,
         StorageService,
+        DestinationService,
         LibrariesService,
         SetupService,
         UsersService,

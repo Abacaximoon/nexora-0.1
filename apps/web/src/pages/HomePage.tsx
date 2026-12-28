@@ -5,11 +5,13 @@ import { Skeleton } from '@/components/ui/display';
 import { PageHeader, SectionTitle } from '@/components/ui/headers';
 import { EmptyState, ErrorState } from '@/components/ui/states';
 import { useCan, useCurrentUser } from '@/features/auth/session';
-import { LibraryCard } from '@/features/libraries/LibraryCard';
+import { LibraryGrid } from '@/features/libraries/LibraryGrid';
+import { homeLibraries } from '@/features/libraries/logic';
 import { useLibraries } from '@/features/libraries/queries';
 import { MediaRow } from '@/features/media/MediaRow';
 import { useHome } from '@/features/media/queries';
 import { useDocumentTitle } from '@/lib/hooks';
+import type { Library } from '@/lib/types';
 import { StaleNotice } from '@/features/media/StaleNotice';
 
 function greeting(hour: number) {
@@ -36,10 +38,11 @@ function RowsSkeleton() {
   );
 }
 
-/** Exibido enquanto não há mídias: mostra as bibliotecas ou orienta a criá-las. */
+/** Cartões das bibliotecas (sempre no início) ou orientação para criá-las. */
 function Libraries() {
   const can = useCan();
   const libraries = useLibraries();
+  const hideEmpty = useCurrentUser().preferences?.hideEmptySystemLibrary ?? false;
   const canManage = can('library.manage');
 
   if (libraries.isPending) return <Skeleton className="h-44" />;
@@ -65,16 +68,23 @@ function Libraries() {
       />
     );
   }
+  const visible = (library: Library) => homeLibraries([library], hideEmpty).length > 0;
+  if (!libraries.data.some(visible)) return null;
   return (
     <section>
-      <SectionTitle>Suas bibliotecas</SectionTitle>
-      <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {libraries.data.map((library) => (
-          <li key={library.id} className="grid">
-            <LibraryCard library={library} />
-          </li>
-        ))}
-      </ul>
+      <SectionTitle
+        actions={
+          canManage && (
+            <Link to="/admin/libraries" className={buttonClass('ghost', 'sm')}>
+              <Plus aria-hidden className="size-4" />
+              Nova biblioteca
+            </Link>
+          )
+        }
+      >
+        Suas bibliotecas
+      </SectionTitle>
+      <LibraryGrid libraries={libraries.data} visible={visible} />
     </section>
   );
 }
@@ -94,14 +104,13 @@ export function HomePage() {
     content = <ErrorState error={home.error} onRetry={() => void home.refetch()} />;
   } else {
     const sections = home.data.sections.filter((section) => section.items.length > 0);
-    content = sections.length ? (
+    content = (
       <div className="flex flex-col gap-8">
         {sections.map((section) => (
           <MediaRow key={section.id} section={section} />
         ))}
+        <Libraries />
       </div>
-    ) : (
-      <Libraries />
     );
   }
 

@@ -2,7 +2,36 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), aderente a [SemVer](https://semver.org/lang/pt-BR/) quando o projeto começar a publicar versões.
 
-**Importante:** em 28/12/2026 a linha 0.1 recebeu seu primeiro versionamento e publicação de artefato: push em `Abacaximoon/nexora-0.1` (`main` commit `5dac6e1`, tag `v0.1.0`) e imagem **privada** no GHCR. A versão atual dos `package.json` é **`0.2.0-beta.1`** (fase de desenvolvimento local privado): desta árvore **não houve push, tag, imagem nem release** — e ainda não há release pública nem versão estável anunciada.
+**Importante:** em 28/12/2026 a linha 0.1 recebeu seu primeiro versionamento e publicação de artefato: push em `Abacaximoon/nexora-0.1` (`main` commit `5dac6e1`, tag `v0.1.0`) e imagem **privada** no GHCR. A versão atual dos `package.json` é **`0.2.0-beta.2`**: até o registro desta entrada, **não houve push, tag, imagem nem release desta árvore**. O dono **autorizou o envio ao repositório privado no GitHub** — `main`, tag `v0.2.0-beta.2` e pré-release privada **somente de código-fonte** (sem imagem de contêiner e sem deploy); a execução e os resultados de CI dessa fase se consultam nos GitHub Actions, não aqui. Ainda não há release pública nem versão estável anunciada.
+
+## [0.2.0-beta.2] - pré-release privada de código-fonte (autorizada; sem imagem, sem deploy)
+
+Desenvolvimento local (a stack desta árvore segue sem execução em Docker neste host); no momento desta redação o push/tag ainda não havia sido executado, e esta entrada não afirma que ele ou alguma corrida de CI já ocorreram (consultar os GitHub Actions). Escopo autorizado: **código-fonte** no repositório privado (`main` + tag `v0.2.0-beta.2` + pré-release privada de código-fonte), **sem imagem Docker e sem deploy**. As suítes foram ampliadas nesta árvore (unitários, integração e E2E com 19 cenários + 2 opt-in); **os resultados de execução ficam registrados em `TASKS.md`** e não são afirmados aqui.
+
+### Adicionado
+
+- **Biblioteca de sistema "Não classificados"**: única, protegida contra exclusão, renomeação, troca de tipo e de pastas, com pastas reservadas de prefixo `.nexora-` (invisíveis ao scan de outras bibliotecas e vetadas como pasta manual). Criada **no setup** (depois das bibliotecas escolhidas) ou, em instalação existente (upgrade), **somente quando a configuração já terminou** — nunca antes do setup. É **compartilhada**: recebem acesso o Administrator e todos os papéis com permissão de envio (sincronizado na criação/edição de papel); Guest/Kids ficam de fora. Pode ser ocultada do catálogo por usuário quando vazia.
+- **Envio automático por prioridade de destino**: soltar no **cartão** de uma biblioteca usa o cartão; fora dele, a **biblioteca aberta**; em seguida, a **biblioteca padrão** da conta; por fim, **Não classificados**. Sem nenhuma disponível, o arquivo vai para a Caixa de Entrada. O destino apontado pelo usuário nunca é substituído em silêncio — biblioteca sem acesso aborta o envio. O servidor replica a cadeia (padrão → sistema) para clientes que não indicam destino, cria a pasta gerenciada que faltar e recusa 507 quando o destino não comporta o arquivo; destino offline não impede o envio (o item aguarda reprocessamento na Caixa de Entrada).
+- **Preferências de envio** em `PATCH /api/auth/preferences`: `defaultLibraryId` (`null` = biblioteca de sistema), `duplicatePolicy` (`REVIEW`/`SKIP`) e `hideEmptySystemLibrary`; migração aditiva `20270101000000_system_library_preferences`.
+- **Duplicados por conteúdo na biblioteca (`SKIP`/`REVIEW`)**: antes de importar, procura arquivos de mesmo tamanho na biblioteca e confirma por SHA-256 (hashes obsoletos são recalculados; catálogo travado). `REVIEW` marca **"Possível duplicata"** como conflito na Caixa de Entrada, preservado em reprocessamentos, para decisão do usuário; `SKIP` descarta o envio como **"Já existe (não adicionado)"**, ligando-o à obra existente e removendo apenas o temporário do próprio upload após confirmação no banco. O scan também aponta conteúdo idêntico que aponta para a mesma obra/episódio.
+- **Movimentação lógica de obras** (`POST /api/libraries/move`, até 500 por operação): muda apenas a biblioteca da obra — ids, versões, arquivos, legendas e histórico permanecem; nada é copiado nem removido do disco, e o scan passa a reconciliar obras cujos arquivos ficaram em pastas de outras bibliotecas. Na interface: menu "Mover" e arrastar obras sobre o cartão.
+- **Edição em massa** de ano, classificação e sinopse (`PATCH /api/libraries/batch`, até 500 obras).
+- **Excluir biblioteca não vazia com transferência prévia** (`?transferTo=`): obras e pendências da Caixa de Entrada mudam de biblioteca antes da exclusão; só biblioteca vazia sai sem destino; a de sistema nunca é excluída.
+- **Painel de transferências flutuante e não modal**: é possível minimizá-lo e navegar durante os envios. O navegador guarda o limite de envios simultâneos (1–4, padrão 2). O painel mostra o resultado e permite abrir a Caixa de Entrada ou a obra.
+- **Envio de pasta por arraste nativo** (o drop percorre diretórios) e botão "Enviar pasta"; arquivos vazios ou de formato não suportado são recusados **antes** de enviar, com os nomes avisados.
+- **Escuta em loopback por padrão**: fora de contêiner a API sobe em `127.0.0.1` (`NEXORA_HOST`, vazio por padrão; dentro de contêiner detectado usa `0.0.0.0`), e o Compose publica a porta em `127.0.0.1` por padrão (`NEXORA_BIND_ADDRESS` libera a rede).
+- **Ambientes isolados** (lidos do código, ainda sem execução em Docker neste host): perfil Compose limpo exclusivo por versão/execução (`scripts/compose-fresh.mjs` — projeto, volumes, pasta de dados e segredos próprios, porta diferente de 8585, nunca lê o `.env` do repositório e nada remove) e lançador local por perfil (`scripts/local-beta.mjs` — portas reservadas protegidas, host só em `127.x.x.x`, porque o cookie separa por **host**, não por porta, e mídias próprias sem apagar dados de instalações anteriores).
+
+### Alterado
+
+- **Fim do limiar de importação**: no modo automático o worker não exige mais `autoOrganize` nem confiança ≥ 0.8 — `identifyForImport` sempre dá destino (nome limpo do arquivo ou "Vídeo sem título" como obra própria, nunca agrupada por acaso; filmes sem ano só viram nova versão com duração equivalente; séries sempre por temporada). A confiança ≥ 0.8 agora só distingue `MATCHED` de `NEEDS_REVIEW` na Caixa de Entrada; `autoOrganize` passou a ser apenas a política de nomes.
+- **Diálogo de envio virou "Envio manual"**: por padrão os arquivos vão para a Caixa de Entrada; organizar automaticamente é escolha explícita, válida para qualquer biblioteca acessível.
+- Lista de transferências cobre até 500 envios no servidor (páginas de 100) e persiste 200 no navegador; a API passou a sinalizar o envio duplicado no DTO.
+
+### Corrigido
+
+- Acesso revogado ou biblioteca removida **durante** o processamento não perde o arquivo: o worker reconfere a permissão na transação final e encaminha o item para a Caixa de Entrada com explicação, em vez de importar onde o usuário já não vê.
+- Itens ignorados/possíveis duplicatas na central ganharam estado próprio ("Já existe (não adicionado)", "Ignorado" com ligação), sem travar em "Processando".
 
 ## [0.2.0-beta.1] - não publicado
 

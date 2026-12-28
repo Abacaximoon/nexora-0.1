@@ -36,8 +36,14 @@ export interface UiSettings {
 export const ACCENT_COLORS = ['#397BFF', '#895CFF', '#5F6CFF', '#32D296'] as const;
 export type AccentColor = (typeof ACCENT_COLORS)[number];
 
+export type DuplicatePolicy = 'REVIEW' | 'SKIP';
+
 /** Corpo de PATCH /api/auth/preferences: omitido mantém, `null` volta ao padrão. */
 export interface PreferencesPatch {
+  /** `null` usa a biblioteca do sistema. */
+  defaultLibraryId?: string | null;
+  hideEmptySystemLibrary?: boolean;
+  duplicatePolicy?: DuplicatePolicy;
   uiVariant?: UiVariant | null;
   accentColor?: AccentColor | null;
   reduceMotion?: boolean | null;
@@ -108,6 +114,9 @@ export interface SessionUser {
     accentColor: string;
     reduceMotion: boolean;
     coverSize: string;
+    defaultLibraryId: string | null;
+    hideEmptySystemLibrary: boolean;
+    duplicatePolicy: DuplicatePolicy;
     /** Interface efetiva. */
     uiVariant: UiVariant;
     /** Escolha do usuário; null segue o padrão do servidor. */
@@ -165,6 +174,8 @@ export interface Library {
   id: string;
   name: string;
   slug: string;
+  /** Biblioteca do sistema (ex.: não classificados): não pode ser editada nem removida. */
+  isSystem: boolean;
   description: string | null;
   type: LibraryType;
   icon: string | null;

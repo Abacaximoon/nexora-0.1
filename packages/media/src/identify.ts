@@ -6,6 +6,11 @@ export interface MovieIdentity {
   mediaType: MediaType;
   title: string;
   year: number | null;
+  /**
+   * Quando um envio se junta a uma obra de mesmo título como nova versão. Ausente: sempre;
+   * 'duration': só com duração equivalente; 'never': sempre cria uma obra própria.
+   */
+  merge?: 'duration' | 'never';
 }
 
 export interface EpisodeIdentity {
@@ -82,4 +87,38 @@ export function identify(relativePath: string, libraryType: LibraryType): Identi
     confidence: parsed.year ? 0.9 : 0.6,
     identity: { kind: 'movie', mediaType: movieTypeFor(libraryType), title: parsed.title, year: parsed.year },
   };
+}
+
+function cleanName(value: string): string {
+  const cleaned = value
+    .normalize('NFC')
+    .replace(/\[[^\]]*\]|\{[^}]*\}/g, ' ')
+    .replace(/[._]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 200);
+  return /[\p{L}\p{N}]/u.test(cleaned) ? cleaned : '';
+}
+
+/**
+ * Identidade para a importação automática: nunca devolve null. Sem padrão confiável, o nome limpo
+ * do arquivo vira o título de uma obra própria (nunca agrupada com outra por acaso).
+ */
+export function identifyForImport(relativePath: string, libraryType: LibraryType): Identity {
+  const { parsed, identity } = identify(relativePath, libraryType);
+  if (identity?.kind === 'episode') return identity;
+
+  const parts = relativePath.split(/[\\/]/).filter(Boolean);
+  const stem = cleanName((parts.pop() ?? '').replace(/\.[a-z0-9]{1,8}$/i, ''));
+  const mediaType = movieTypeFor(libraryType);
+  const personal = libraryType === 'PERSONAL';
+
+  if (identity && !personal) return identity.year === null ? { ...identity, merge: 'duration' } : identity;
+  if (!personal && parsed.kind === 'movie' && parsed.title) {
+    return { kind: 'movie', mediaType, title: parsed.title, year: parsed.year, merge: 'duration' };
+  }
+  // "Temporada 01/Episodio 03" sem nome de série: a pasta evita títulos repetidos sem contexto.
+  const folder = parsed.kind === 'episode' && !parsed.title ? cleanName(parts.pop() ?? '') : '';
+  const title = [folder, stem].filter(Boolean).join(' - ') || 'Vídeo sem título';
+  return { kind: 'movie', mediaType, title, year: null, merge: 'never' };
 }

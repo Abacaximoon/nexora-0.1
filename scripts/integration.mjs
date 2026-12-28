@@ -6,7 +6,7 @@ import { PrismaClient } from '@prisma/client';
 import Redis from 'ioredis';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
@@ -144,7 +144,7 @@ const stop = (child) =>
     child.kill();
   });
 
-const api = start('apps/api/dist/main.js');
+let api = start('apps/api/dist/main.js');
 let worker;
 
 async function call(method, path, { body, cookie, headers = {}, raw } = {}) {
@@ -227,6 +227,10 @@ try {
   await until('API', async () => (await call('GET', '/api/health')).status === 200);
   worker = start('apps/worker/dist/main.js');
 
+  await until('papéis', async () => (await db.role.count()) > 0);
+  await sleep(1000);
+  check('nenhuma biblioteca antes do setup', (await db.library.count()) === 0 && !existsSync(join(media, '.nexora-unclassified')));
+
   const setup = await call('POST', '/api/setup', {
     body: {
       language: 'pt-BR',
@@ -255,7 +259,11 @@ try {
   check('tamanho acima do máximo', (await create(10 ** 10, { filename: 'a.mp4' })).status === 413);
   check('nome com caminho', (await create(10, { filename: '../a.mp4' })).body.error.code === 'INVALID_FILE_NAME');
   check('extensão não suportada', (await create(10, { filename: 'a.exe' })).status === 415);
-  check('auto sem biblioteca', (await create(10, { filename: 'a.mp4', mode: 'auto' })).status === 400);
+  const unclassified = libs['Não classificados'];
+  check('setup cria Não classificados uma vez, em pasta reservada', unclassified?.isSystem === true && unclassified.folderCount === 1 && unclassified.folders[0].path.endsWith('.nexora-unclassified') && (await db.library.count({ where: { isSystem: true } })) === 1, unclassified);
+  const implicit = await create(10, { filename: 'a.mp4', mode: 'auto' });
+  check('auto sem biblioteca usa Não classificados', implicit.status === 201 && (await call('GET', implicit.headers.get('location'), { cookie: admin })).body.libraryId === unclassified.id, implicit.body);
+  await call('DELETE', implicit.headers.get('location'), { cookie: admin, headers: TUS });
 
   // Sem Content-Length o Node envia em chunked.
   const emptyUrl = (await create(10, { filename: 'chunk.mp4' })).headers.get('location');
@@ -667,7 +675,7 @@ try {
   // ---------- uploads e caixa de entrada de terceiros ----------
   const manager = await login('manager@teste.local', 'Content Manager');
   const theirs = makeVideo(join(sources, 'do-usuario.mp4'));
-  const theirUrl = await sendWhole(theirs, { filename: 'do-usuario.mp4' }, user);
+  const theirUrl = await sendWhole(theirs, { filename: 'do-usuario.mp4', mode: 'inbox' }, user);
   const theirInbox = (await settled(theirUrl, user)).processing.inboxFileId;
   const itemUrl = `/api/inbox/${theirInbox}`;
   const access = { libraryId: libs.Filmes.id, title: 'Do Usuário' };
@@ -726,7 +734,138 @@ try {
   const actual = { movies: await db.mediaItem.count({ where: { type: 'MOVIE' } }), series: await db.mediaItem.count({ where: { type: 'SERIES' } }), episodes: await db.episode.count() };
   check('visão geral com números reais', r.body.metrics.movies === 3 && actual.movies === 3 && r.body.metrics.series === actual.series && r.body.metrics.episodes === actual.episodes && r.body.metrics.activeUploads === 2 && r.body.metrics.pendingJobs === 0 && r.body.metrics.storageUsedByMediaBytes > movie.length, [r.body.metrics, actual]);
   r = await call('GET', '/api/openapi.json');
-  check('OpenAPI inclui novos endpoints', ['/api/uploads', '/api/inbox/{id}/restore', '/api/inbox/{id}/commit', '/api/stream/files/{fileId}', '/api/home', '/api/admin/jobs'].every((p) => r.body.paths[p]), Object.keys(r.body.paths ?? {}));
+  check('OpenAPI inclui novos endpoints', ['/api/libraries/move', '/api/libraries/batch', '/api/uploads', '/api/inbox/{id}/restore', '/api/inbox/{id}/commit', '/api/stream/files/{fileId}', '/api/home', '/api/admin/jobs'].every((p) => r.body.paths[p]), Object.keys(r.body.paths ?? {}));
+  // ---------- Não classificados: envio sem destino, ACL e duplicados ----------
+  const libraryList = async (cookie) => (await call('GET', '/api/libraries', { cookie })).body;
+  check('quem envia vê a biblioteca de sistema; convidado não', (await libraryList(user)).some((l) => l.isSystem) && !(await libraryList(admin)).every((l) => !l.isSystem));
+  const guest2 = await login('guest2@teste.local', 'Guest');
+  check('convidado sem Não classificados', !(await libraryList(guest2)).some((l) => l.isSystem));
+
+  const personal = makeVideo(join(sources, 'ferias na praia.mp4'));
+  url = await sendWhole(personal, { filename: 'ferias na praia.mp4' }, user);
+  state = await settled(url, user);
+  check('envio sem destino é importado em Não classificados', state.status === 'COMPLETED' && state.libraryId === unclassified.id && state.duplicate === false && !!state.processing?.mediaItemId && !state.processing.inboxFileId, state);
+  const personalId = state.processing.mediaItemId;
+  let detail = (await call('GET', `/api/media/${personalId}`, { cookie: user })).body;
+  const personalPlay = (await call('GET', `/api/media/${personalId}/playback`, { cookie: user })).body;
+  r = await call('GET', personalPlay.streamUrl, { cookie: user });
+  check('e reproduz para quem enviou', r.status === 200 && sha(r.buffer) === sha(personal), r.status);
+  check('convidado não alcança a obra', (await call('GET', `/api/media/${personalId}`, { cookie: guest2 })).status === 404 && (await call('GET', personalPlay.streamUrl, { cookie: guest2 })).status === 404);
+
+  url = await sendWhole(personal, { filename: 'ferias copia.mp4' }, user);
+  state = await settled(url, user);
+  check('REVIEW: duplicado vai para a caixa de entrada', state.duplicate === false && !!state.processing?.inboxFileId, state);
+
+  r = await call('PATCH', '/api/auth/preferences', { cookie: user, body: { duplicatePolicy: 'SKIP', hideEmptySystemLibrary: true } });
+  const prefs = (await call('GET', '/api/auth/me', { cookie: user })).body.user.preferences;
+  check('preferências de envio persistem', r.status === 200 && prefs.duplicatePolicy === 'SKIP' && prefs.hideEmptySystemLibrary === true && prefs.defaultLibraryId === null, prefs);
+  url = await sendWhole(personal, { filename: 'ferias outra copia.mp4' }, user);
+  state = await settled(url, user);
+  check('SKIP: descartado como duplicado', state.status === 'COMPLETED' && state.duplicate === true && !state.processing.inboxFileId && state.processing.mediaItemId === personalId, state);
+
+  r = await call('PATCH', '/api/auth/preferences', { cookie: user, body: { defaultLibraryId: libs.Filmes.id } });
+  check('padrão sem acesso: 404', r.status === 404, r.body);
+  await call('PATCH', '/api/auth/preferences', { cookie: admin, body: { defaultLibraryId: libs.Filmes.id } });
+  url = (await create(10, { filename: 'p.mp4' })).headers.get('location');
+  check('envio sem destino segue o padrão do usuário', (await call('GET', url, { cookie: admin })).body.libraryId === libs.Filmes.id);
+  await call('DELETE', url, { cookie: admin, headers: TUS });
+  await call('PATCH', '/api/auth/preferences', { cookie: admin, body: { defaultLibraryId: null } });
+
+  r = await call('DELETE', `/api/libraries/${unclassified.id}`, { cookie: admin });
+  const rename = await call('PATCH', `/api/libraries/${unclassified.id}`, { cookie: admin, body: { name: 'Outro' } });
+  const same = await call('PATCH', `/api/libraries/${unclassified.id}`, { cookie: admin, body: { name: unclassified.name, type: 'MIXED', roleIds: unclassified.roleIds } });
+  check('biblioteca de sistema é protegida', r.status === 409 && rename.body.error.code === 'LIBRARY_PROTECTED' && same.status === 200, [r.body, rename.body, same.body]);
+  r = await call('POST', '/api/libraries', { cookie: admin, body: { name: 'Invasora', type: 'MIXED', folders: [{ storageLocationId: disk.id, path: '.nexora-unclassified' }] } });
+  check('pasta reservada é recusada', r.status === 409 && r.body.error.code === 'LIBRARY_FOLDER_RESERVED', r.body);
+  const reservedDir = join(media, '.nexora-unclassified');
+  const aliasDir = join(media, 'atalho-reservado');
+  symlinkSync(reservedDir, aliasDir, 'junction');
+  for (const [label, target] of [['direta', reservedDir], ['por alias', aliasDir]]) {
+    const res = await call('POST', '/api/storage/locations', { cookie: admin, body: { name: `Reservado ${label}`, path: target } });
+    check(`pasta reservada como local (${label}): 409`, res.status === 409 && res.body.error.code === 'STORAGE_PATH_RESERVED', res.body);
+  }
+  r = await call('POST', '/api/libraries', { cookie: admin, body: { name: 'Invasora por alias', type: 'MIXED', folders: [{ storageLocationId: disk.id, path: 'atalho-reservado' }] } });
+  check('pasta reservada por alias é recusada', r.status === 409 && r.body.error.code === 'LIBRARY_FOLDER_RESERVED', r.body);
+  rmSync(aliasDir, { recursive: false, force: true });
+
+  // ---------- mover, editar em lote e transferir ----------
+  const filesOf = async (id) => (await call('GET', `/api/media/${id}`, { cookie: admin })).body.versions.map((v) => v.file.id);
+  const rowsOf = () => db.mediaFile.findMany({ where: { version: { mediaItemId: personalId } }, select: { id: true, relativePath: true, versionId: true } });
+  const beforeRows = await rowsOf();
+  await call('PUT', '/api/progress', { cookie: admin, body: { playableType: 'MEDIA_ITEM', playableId: personalId, positionSeconds: 5, durationSeconds: 20 } });
+  check('mover exige library.manage', (await call('POST', '/api/libraries/move', { cookie: user, body: { mediaItemIds: [personalId], libraryId: unclassified.id } })).status === 403);
+  r = await call('POST', '/api/libraries/move', { cookie: admin, body: { mediaItemIds: [personalId], libraryId: libs.Filmes.id } });
+  check('mover obra', r.status === 200 && r.body.moved === 1, r.body);
+  check('movida: mesmos arquivos e caminhos', JSON.stringify(await rowsOf()) === JSON.stringify(beforeRows) && (await filesOf(personalId)).length === beforeRows.length);
+  check('movida: acesso segue o destino', (await call('GET', `/api/media/${personalId}`, { cookie: user })).status === 404);
+  await scan(unclassified.id);
+  await scan(libs.Filmes.id);
+  detail = (await call('GET', `/api/media/${personalId}`, { cookie: admin })).body;
+  check('rescan preserva obra movida e progresso', detail.libraryId === libs.Filmes.id && detail.availability === 'AVAILABLE' && detail.progress?.positionSeconds === 5 && (await db.mediaFile.count({ where: { relativePath: beforeRows[0].relativePath } })) === 1, detail);
+  check('biblioteca incompatível: 409', (await call('POST', '/api/libraries/move', { cookie: admin, body: { mediaItemIds: [personalId], libraryId: libs['Séries'].id } })).body.error.code === 'LIBRARY_TYPE_MISMATCH');
+
+  r = await call('PATCH', '/api/libraries/batch', { cookie: admin, body: { mediaItemIds: [personalId], year: 2001, contentRating: 'L', overview: null } });
+  detail = (await call('GET', `/api/media/${personalId}`, { cookie: admin })).body;
+  check('editar em lote', r.status === 200 && r.body.updated === 1 && detail.year === 2001 && detail.contentRating === 'L' && detail.lockedFields.includes('year'), [r.body, detail]);
+  check('lote exige edit_metadata', (await call('PATCH', '/api/libraries/batch', { cookie: user, body: { mediaItemIds: [personalId], year: 2000 } })).status === 403);
+
+  const temporary = (await call('POST', '/api/libraries', { cookie: admin, body: { name: 'Temporaria', type: 'MIXED' } })).body;
+  const extra = makeVideo(join(sources, 'aniversario da vila.mp4'));
+  url = await sendWhole(extra, { filename: 'aniversario da vila.mp4', libraryId: temporary.id });
+  state = await settled(url);
+  check('biblioteca sem pastas e sem autoOrganize recebe o envio', state.status === 'COMPLETED' && state.libraryId === temporary.id && !!state.processing?.mediaItemId && !state.processing.inboxFileId, state);
+  const extraId = state.processing.mediaItemId;
+  r = await call('DELETE', `/api/libraries/${temporary.id}`, { cookie: admin });
+  check('não vazia sem transferTo: 409', r.body.error.code === 'LIBRARY_NOT_EMPTY', r.body);
+  r = await call('DELETE', `/api/libraries/${temporary.id}?transferTo=${libs.Filmes.id}`, { cookie: admin });
+  await scan(libs.Filmes.id);
+  const extraPlay = (await call('GET', `/api/media/${extraId}/playback`, { cookie: admin })).body;
+  check('excluir transferindo mantém a obra reproduzível', r.status === 204 && (await db.library.count({ where: { id: temporary.id } })) === 0 && (await call('GET', extraPlay.streamUrl, { cookie: admin })).buffer.equals(extra), r.body);
+
+  // ---------- upgrade de instalação configurada ----------
+  let duplicated = false;
+  try {
+    await db.library.create({ data: { name: 'x', slug: 'x-sistema', type: 'MIXED', isSystem: true } });
+  } catch {
+    duplicated = true;
+  }
+  check('índice garante uma única biblioteca de sistema', duplicated);
+  await stop(api);
+  await db.mediaItem.updateMany({ where: { libraryId: unclassified.id }, data: { libraryId: libs.Filmes.id } });
+  await db.library.delete({ where: { id: unclassified.id } });
+  api = start('apps/api/dist/main.js');
+  await until('API', async () => (await call('GET', '/api/health')).status === 200);
+  await until('recriação', async () => (await db.library.count({ where: { isSystem: true } })) === 1);
+  await stop(api);
+  api = start('apps/api/dist/main.js');
+  await until('API', async () => (await call('GET', '/api/health')).status === 200);
+  await sleep(1500);
+  const after = (await libraryList(admin)).filter((l) => l.isSystem);
+  check('após upgrade: recriada uma vez, reutilizando local e pasta', after.length === 1 && after[0].folderCount === 1 && (await db.storageLocation.count()) === 1, after);
+
+  // ---------- instalação nova sem local nem biblioteca ----------
+  await stop(worker);
+  await stop(api);
+  await wipeDatabase();
+  migrate(['migrate', 'deploy', '--schema', join(prismaDir, 'schema.prisma')]);
+  await redis.flushdb();
+  const freshMedia = join(work, 'media-nova');
+  const freshUploads = join(work, 'uploads-novos');
+  for (const dir of [freshMedia, freshUploads]) mkdirSync(dir, { recursive: true });
+  Object.assign(env, { NEXORA_MEDIA_ROOTS: freshMedia, NEXORA_UPLOADS_DIR: freshUploads });
+  api = start('apps/api/dist/main.js');
+  await until('API', async () => (await call('GET', '/api/health')).status === 200);
+  worker = start('apps/worker/dist/main.js');
+  const quick = await call('POST', '/api/setup', { body: { language: 'pt-BR', serverName: 'Nova', admin: { name: 'Admin', email: 'novo@teste.local', password: `t1-${randomBytes(18).toString('base64url')}` } } });
+  admin = quick.headers.get('set-cookie').split(';')[0];
+  const only = await libraryList(admin);
+  check('setup rápido: só Não classificados, já com pasta', quick.status === 201 && only.length === 1 && only[0].isSystem && only[0].folderCount === 1, only);
+  const first2 = makeVideo(join(sources, 'primeiro envio.mp4'));
+  url = await sendWhole(first2, { filename: 'primeiro envio.mp4' });
+  state = await settled(url);
+  const firstPlay = (await call('GET', `/api/media/${state.processing?.mediaItemId}/playback`, { cookie: admin })).body;
+  check('instalação nova recebe e reproduz', state.status === 'COMPLETED' && (await call('GET', firstPlay.streamUrl, { cookie: admin })).buffer.equals(first2), state);
+
   check('logs sem erros 500', !/\[Exceptions\]|ERROR .*Exceptions/.test(logs), logs.split('\n').filter((l) => /Exceptions/.test(l)).slice(0, 5));
 } catch (error) {
   failures.push('execução interrompida');

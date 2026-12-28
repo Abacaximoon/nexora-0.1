@@ -5,6 +5,7 @@ import { NexoraLogo } from '@/components/brand/NexoraLogo';
 import { SkeletonList } from '@/components/ui/display';
 import { useSetupStatus } from '@/features/auth/session';
 import { useLibraries } from '@/features/libraries/queries';
+import { MediaDropDock } from '@/features/media/MediaDropDock';
 import { useIsBeta } from '@/features/ui/variant';
 import { HeaderButtons } from '@/features/uploads/HeaderButtons';
 import { useStoredBoolean } from '@/lib/hooks';
@@ -98,6 +99,7 @@ export function AppShell() {
         </main>
       </div>
       <MobileNav />
+      <MediaDropDock />
       <ScrollRestoration />
     </div>
   );

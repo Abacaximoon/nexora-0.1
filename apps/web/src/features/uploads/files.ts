@@ -46,7 +46,13 @@ export interface Selection {
   files: Candidate[];
   /** Arquivos ignorados por formato não suportado (lixo do sistema não conta). */
   unsupported: number;
+  /** Nomes recusados (formato ou arquivo vazio), para avisar o usuário. */
+  rejected?: string[];
 }
+
+/** "a, b, c e mais 2": nomes legíveis sem estourar o aviso. */
+export const listNames = (names: string[], limit = 4) =>
+  names.length > limit ? `${names.slice(0, limit).join(', ')} e mais ${names.length - limit}` : names.join(', ');
 
 export const candidateKey = ({ file, relativePath }: Candidate) =>
   `${relativePath || file.name}:${file.size}:${file.lastModified}`;
@@ -56,11 +62,18 @@ export function addToSelection(current: Selection, incoming: Candidate[]): Selec
   const seen = new Set(current.files.map(candidateKey));
   const files = [...current.files];
   let unsupported = current.unsupported;
+  const rejected = [...(current.rejected ?? [])];
   for (const candidate of incoming) {
     const relativePath = candidate.relativePath?.replace(/^\/+/, '') || undefined;
     if (isJunk(relativePath ?? candidate.file.name)) continue;
     if (!isSupportedVideo(candidate.file.name)) {
       unsupported += 1;
+      rejected.push(`${relativePath ?? candidate.file.name} (formato não suportado)`);
+      continue;
+    }
+    // O servidor recusa envios sem conteúdo.
+    if (candidate.file.size === 0) {
+      rejected.push(`${relativePath ?? candidate.file.name} (arquivo vazio)`);
       continue;
     }
     const next = { file: candidate.file, relativePath };
@@ -69,7 +82,7 @@ export function addToSelection(current: Selection, incoming: Candidate[]): Selec
     seen.add(key);
     files.push(next);
   }
-  return { files, unsupported };
+  return { files, unsupported, rejected };
 }
 
 export const fromFileList = (list: FileList | File[]): Candidate[] =>
@@ -86,7 +99,7 @@ export interface EntryLike {
   };
 }
 
-async function walk(entry: EntryLike, output: Candidate[], failures: { count: number }): Promise<void> {
+async function walk(entry: EntryLike, output: Candidate[], failures: string[]): Promise<void> {
   const path = entry.fullPath.replace(/^\/+/, '');
   if (isJunk(path)) return;
   try {
@@ -104,19 +117,25 @@ async function walk(entry: EntryLike, output: Candidate[], failures: { count: nu
       }
     }
   } catch {
-    failures.count += 1;
+    failures.push(path);
   }
 }
 
-export async function collectEntries(entries: EntryLike[]): Promise<{ files: Candidate[]; unreadable: number }> {
+export interface Collected {
+  files: Candidate[];
+  unreadable: number;
+  unreadableNames: string[];
+}
+
+export async function collectEntries(entries: EntryLike[]): Promise<Collected> {
   const files: Candidate[] = [];
-  const failures = { count: 0 };
+  const failures: string[] = [];
   for (const entry of entries) await walk(entry, files, failures);
-  return { files, unreadable: failures.count };
+  return { files, unreadable: failures.length, unreadableNames: failures };
 }
 
 /** Precisa ser chamado de forma síncrona dentro do `drop`: o DataTransfer expira depois. */
-export function collectDrop(data: DataTransfer): Promise<{ files: Candidate[]; unreadable: number }> {
+export function collectDrop(data: DataTransfer): Promise<Collected> {
   const entries: EntryLike[] = [];
   const loose: File[] = [];
   for (const item of Array.from(data.items ?? [])) {
@@ -130,7 +149,7 @@ export function collectDrop(data: DataTransfer): Promise<{ files: Candidate[]; u
   }
   if (!entries.length && !loose.length) loose.push(...Array.from(data.files));
   return collectEntries(entries).then((result) => ({
+    ...result,
     files: [...result.files, ...fromFileList(loose)],
-    unreadable: result.unreadable,
   }));
 }

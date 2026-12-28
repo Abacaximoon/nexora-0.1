@@ -8,6 +8,10 @@
 .env
 .env.*
 .tmp
+**/.tmp
+**/nexora-e2e*
+*.zip
+*.rdb
 media
 data
 test-results

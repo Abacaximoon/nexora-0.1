@@ -1,0 +1,88 @@
+/* Destinos de arraste: só contorno e sombra, sem camada por cima (o alvo continua clicável). */
+[data-upload-drag] {
+  outline: 2px dashed var(--color-brand);
+  outline-offset: 2px;
+}
+[data-upload-drag='over'] {
+  outline: 3px solid var(--accent);
+  box-shadow: 0 0 0 7px color-mix(in srgb, var(--accent) 28%, transparent);
+  animation: upload-target 0.9s ease-in-out infinite alternate;
+}
+@keyframes upload-target {
+  to {
+    box-shadow: 0 0 0 11px color-mix(in srgb, var(--accent) 12%, transparent);
+  }
+}
+
+.upload-drop-hint {
+  position: fixed;
+  z-index: 80;
+  top: calc(0.75rem + env(safe-area-inset-top));
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: max-content;
+  max-width: calc(100vw - 1.5rem);
+  padding: 0.75rem 1.25rem;
+  pointer-events: none;
+  border: 2px dashed var(--color-brand);
+  border-radius: var(--radius-xl);
+  background: var(--color-bg-soft);
+  box-shadow: var(--shadow-overlay);
+}
+.upload-drop-hint[data-denied] {
+  border-color: var(--color-danger);
+}
+
+/* Painel flutuante: acima da navegação inferior e abaixo dos diálogos (z 55). */
+.ui-upload-panel {
+  position: fixed;
+  z-index: 45;
+  right: 0.5rem;
+  bottom: calc(4.25rem + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  width: min(26rem, calc(100vw - 1rem));
+  max-height: min(60dvh, calc(100dvh - 9rem));
+  overflow: hidden;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-overlay);
+}
+/* A barra inferior da Beta é flutuante e mais alta. */
+@media (max-width: 767px) {
+  :root[data-ui='beta'] .ui-upload-panel {
+    bottom: calc(5.25rem + env(safe-area-inset-bottom));
+    max-height: min(60dvh, calc(100dvh - 10rem));
+  }
+}
+@media (min-width: 768px) {
+  .ui-upload-panel {
+    right: 1rem;
+    bottom: 1rem;
+    max-height: min(70dvh, 40rem);
+  }
+}
+/* Espaço para rolar o conteúdo e o foco para fora de baixo do painel. */
+html:has(.ui-upload-panel) {
+  scroll-padding-bottom: calc(var(--upload-panel-height, 4rem) + 5rem);
+}
+html:has(.ui-upload-panel) body {
+  padding-bottom: var(--upload-panel-height, 4rem);
+}
+/* Com o painel aberto, os avisos sobem para não cobrir seus botões. */
+html:has(.ui-upload-panel) ol:has(> .ui-toast) {
+  top: 3.5rem;
+  bottom: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-upload-drag='over'] {
+    animation: none;
+  }
+}
+:root[data-reduce-motion='true'] [data-upload-drag='over'] {
+  animation: none;
+}

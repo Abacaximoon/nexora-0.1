@@ -25,6 +25,7 @@ export function toLibraryDto(library: LibraryRow, viewer: SessionUser): LibraryD
     metadataLanguage: library.metadataLanguage,
     autoOrganize: library.autoOrganize,
     watchEnabled: library.watchEnabled,
+    isSystem: library.isSystem,
     folderCount: library.folders.length,
     itemCount: library._count.items,
     folders: library.folders.map((folder) => ({

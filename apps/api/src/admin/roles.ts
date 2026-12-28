@@ -10,6 +10,7 @@ import { conflict, notFound } from '../core/errors';
 import { PrismaService } from '../core/prisma.service';
 import type { AuthContext } from '../core/request';
 import { Trim } from '../core/validation';
+import { syncSystemAccess } from '../libraries/system-library';
 import { assertWithinActor } from './access-rules';
 
 const Optional = () => ValidateIf((_object, value) => value !== undefined);
@@ -109,6 +110,7 @@ export class RolesService {
       },
       include: roleInclude,
     });
+    await syncSystemAccess(this.prisma, role.id, false, input.permissions.includes('media.upload'));
     await this.audit.record({
       action: 'role.created',
       userId: actor.id,
@@ -144,6 +146,8 @@ export class RolesService {
       },
       include: roleInclude,
     });
+    const uploads = (dto: { permissions: string[] }) => dto.permissions.includes('media.upload');
+    await syncSystemAccess(this.prisma, id, uploads(toRoleDto(current)), uploads(toRoleDto(role)));
     await this.audit.record({
       action: 'role.updated',
       userId: actor.id,

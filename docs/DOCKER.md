@@ -1,11 +1,12 @@
 # Docker
 
-A instalação compila a imagem **localmente** (`nexora:0.2.0-beta.1`) a partir do código, com o
+A instalação compila a imagem **localmente** (`nexora:0.2.0-beta.2`) a partir do código, com o
 `compose.yaml` da raiz, via `docker compose` ou Dockge. Não depende de GHCR nem de imagem privada.
-São 4 serviços (`nexora`, `nexora-worker`, `postgres`, `redis`); só a porta 8585 é publicada.
+São 4 serviços (`nexora`, `nexora-worker`, `postgres`, `redis`); só a porta 8585 é publicada — e,
+por padrão, **apenas no próprio servidor** (loopback).
 
-**Estado:** o `compose.yaml` e o Dockerfile desta versão **ainda não foram executados em Docker**
-(build, subida, healthchecks, PUID/PGID e tamanho da imagem não medidos).
+**Estado:** a stack completa desta versão ainda não foi validada em Docker/Dockge neste host.
+O CI verifica a imagem em separado; esse teste não simula uma atualização com os dados do servidor.
 
 ## Requisitos
 
@@ -20,22 +21,49 @@ São 4 serviços (`nexora`, `nexora-worker`, `postgres`, `redis`); só a porta 8
    Obrigatórios: `POSTGRES_PASSWORD` e `REDIS_PASSWORD`, distintos, aleatórios e em hexadecimal.
 3. Opcionais: `NEXORA_DATA_PATH` (padrão `./data`), `NEXORA_PORT` (8585), `PUID`/`PGID` (1000), `TZ`.
 4. Suba: `docker compose up -d --build`.
-5. Acesse `http://SEU_HOST:8585`. A primeira pessoa a concluir o assistente vira administradora:
-   faça o setup **antes** de expor o servidor a redes não confiáveis.
+5. Acesse `http://127.0.0.1:8585` no próprio servidor. A primeira pessoa a concluir o assistente
+   vira administradora. Mantenha `NEXORA_BIND_ADDRESS` no padrão local na avaliação privada.
 
 Para parar sem perder dados: **Stop** na stack (ou `docker compose down`). `docker compose down -v`
 apaga os volumes nomeados, inclusive o banco (não apaga `NEXORA_DATA_PATH`).
 
+## O botão Update do Dockge instala a Beta 2?
+
+**Não por si só.** O Update busca as imagens indicadas no Compose atual e, se a stack estiver
+ativa, reaplica a configuração. Não baixa o código do Git nem troca o arquivo Compose pela versão
+da pré-release. Uma referência a `:v0.1.0` continua nessa versão. A `v0.2.0-beta.2` é uma
+pré-release privada de **código-fonte**, sem imagem nova no GHCR.
+
+1. Antes de alterar a stack, confira no editor as entradas `image:`, `build:`, `ports:` e
+   `volumes:`. Guarde o Compose e o `.env` atuais em local privado. Faça e verifique o
+   [backup](#backup-ainda-sem-rotina-no-produto). Não exclua a stack nem os volumes.
+2. Baixe o código **completo** da tag `v0.2.0-beta.2` em uma pasta separada. Para atualizar
+   uma instalação existente, mantenha a identidade do projeto, o banco, as credenciais e as
+   montagens originais. Não use os lançadores de avaliação limpa para isso.
+3. Compare o `compose.yaml` novo com o da stack antes da troca. Na 0.1, leia a seção abaixo
+   **antes** de iniciar a nova versão. O endereço padrão da Beta 2 é local: se o acesso era
+   feito por outro computador, revise `NEXORA_BIND_ADDRESS` e as regras de acesso.
+4. Com a configuração revisada e as escritas paradas, disponibilize o código da tag no contexto
+   de build da stack. Use o procedimento de build do passo 4 da instalação. API e worker devem
+   usar a mesma imagem. A API aplica as migrações na inicialização.
+5. Confirme `version: 0.2.0-beta.2` e `status: ok` em `/api/health`, confira o worker, o
+   catálogo, a reprodução e as pendências. Se aparecer o assistente inicial numa instalação já
+   configurada, **não crie outra conta**: pare e confira o projeto e o volume do PostgreSQL.
+   Se precisar voltar, valide a restauração do backup em um ambiente separado antes da troca.
+
 ## Atualizando de uma instalação 0.1.0
 
-O projeto Compose continua `nexora`: `config`, `postgres-data` e `redis-data` são reaproveitados e
-as migrações são aditivas. **Uploads, cache, transcode e backups deixaram de ser volumes nomeados**
+Com o mesmo projeto Compose e os mesmos nomes de volume, `config`, `postgres-data` e `redis-data`
+podem ser reaproveitados. As migrações são aditivas. **Uploads, cache, transcode e backups deixaram de ser volumes nomeados**
 e passam a ficar em `NEXORA_DATA_PATH`. Antes de subir a nova versão, com a stack parada, copie o
-conteúdo do volume `nexora_uploads` (e de `nexora_backups`, se usado) para
-`<NEXORA_DATA_PATH>/uploads`; sem isso, envios pendentes e itens da Caixa de Entrada ficam sem
-arquivo. Se a biblioteca usava `NEXORA_MEDIA_PATH`, mova-a para `<NEXORA_DATA_PATH>/media` (dentro
-do contêiner continua `/media`). Instalações que usavam `/HD/nexora` só precisam de
-`NEXORA_DATA_PATH=/HD/nexora`. Faça backup do banco antes.
+conteúdo do volume `nexora_uploads` para `<NEXORA_DATA_PATH>/uploads` e, se usado, o de
+`nexora_backups` para `<NEXORA_DATA_PATH>/backups`. Sem copiar os uploads, envios pendentes e itens da Caixa de Entrada ficam sem
+arquivo. Se a biblioteca usava `NEXORA_MEDIA_PATH`, preserve a montagem existente em `/media`
+ou copie os arquivos para `<NEXORA_DATA_PATH>/media` sem remover os originais.
+Por exemplo, `NEXORA_DATA_PATH=/HD/nexora` espera os vídeos em `/HD/nexora/media`,
+não diretamente em `/HD/nexora`. Na
+primeira subida após o setup a biblioteca de sistema **Não classificados** é criada sozinha em
+pasta reservada (sem mover mídia existente), e nada em instalações anteriores é apagado.
 
 ## Endereços e primeiros passos
 
@@ -46,10 +74,14 @@ do contêiner continua `/media`). Instalações que usavam `/HD/nexora` só prec
 | `/api/openapi.json` | Documento OpenAPI |
 | `/api/health` | Health pública (`ok`/`degraded`/`error`; 503 só sem banco) |
 
-Após o setup: envie vídeos por **Enviar vídeos** (o modo automático organiza e importa quando a
-identificação é segura; senão o arquivo espera na **Caixa de Entrada**) ou grave os arquivos na
-pasta da biblioteca e clique em **Escanear** em Administração → Gerenciar bibliotecas. Revise os
-pendentes em `/inbox` e clique em **Salvar na biblioteca**.
+Após o setup: envie vídeos arrastando para o **cartão** de uma biblioteca ou pelo botão de envio —
+o destino segue a prioridade cartão → biblioteca aberta → biblioteca padrão da conta →
+**Não classificados**, e o modo automático organiza e importa sem exigir confiança mínima (casos
+de conflito podem ir para a **Caixa de Entrada**; conteúdo repetido na biblioteca vira conflito "Possível
+duplicata" ou é descartado, conforme a preferência da conta). O **Envio manual** manda direto para a
+Caixa de Entrada quando você quer revisar antes. Ou grave os arquivos na pasta da biblioteca e
+clique em **Escanear** em Administração → Gerenciar bibliotecas. Revise os pendentes em `/inbox` e
+clique em **Salvar na biblioteca**.
 
 ## Volumes
 
@@ -59,7 +91,9 @@ pendentes em `/inbox` e clique em **Salvar na biblioteca**.
 | `/config`, `postgres-data`, `redis-data` | Volumes nomeados do Docker |
 
 Garanta que `NEXORA_DATA_PATH` esteja no disco certo: se um HD estiver desmontado, o Docker cria
-pastas vazias no caminho.
+pastas vazias no caminho. Sob as raízes de mídia, pastas de nome `.nexora-...` são gerenciadas
+(biblioteca de sistema e pastas de organização): os scans das demais bibliotecas as ignoram e o
+produto não permite usá-las como pasta manual — não as edite à mão.
 
 ## Permissões
 
@@ -97,7 +131,10 @@ Execute **uma** instância da API: as travas de upload e da caixa de entrada fic
 | `.trash` | Itens ignorados na caixa de entrada | **Nunca apagados automaticamente**; limpe manualmente |
 
 `/uploads` e `/media` são montagens diferentes, então importar **copia** o arquivo e depois remove
-o original: durante a cópia é preciso espaço para os dois.
+o original: durante a cópia é preciso espaço para os dois. Se o conteúdo já existir na biblioteca
+de destino, a política da conta decide: **revisar** mantém o arquivo em `.incoming` com conflito
+marcado na Caixa de Entrada; **descartar** remove apenas o temporário daquele envio, e só depois de
+confirmado no banco.
 
 Atrás de um proxy reverso, libere corpos grandes (ex.: nginx `client_max_body_size 0;`,
 `proxy_request_buffering off;`) e aumente os timeouts.
@@ -136,4 +173,4 @@ tabela `Backup` são preparados para o futuro). Para proteger dados manualmente,
 - Sem exclusão de obras nem lixeira de mídia; `.trash` de uploads é limpo manualmente.
 - Conversão SRT→VTT acontece em memória, com teto de 10 MiB por legenda.
 - Em destinos sem hardlink (exFAT, alguns SMB), a publicação usa renomeação com trava.
-- O build e a subida desta versão em Docker/Dockge **não foram testados** — valide no seu ambiente.
+- A atualização da stack com volumes de uma versão anterior **não foi testada em Docker/Dockge**.

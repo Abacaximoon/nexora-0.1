@@ -1,65 +1,59 @@
-import { test as base, expect, type Locator, type Page } from '@playwright/test';
-import { appendFileSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { copyFileSync, utimesSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import {
+  account,
+  cancelTransfer,
+  choose,
+  E2E_ROOT,
+  EPISODE_1,
+  EPISODE_2,
+  escapeRegExp,
+  expectDone,
+  expectUploadRoles,
+  findMedia,
+  getJson,
+  holdUploads,
+  libraries,
+  library,
+  libraryCard,
+  login,
+  logout,
+  media,
+  mediaId,
+  mediaLibraryId,
+  MOVIE_FILE,
+  nativeDrop,
+  noSendDialog,
+  openTransfers,
+  originHeader,
+  patchPreferences,
+  preferences,
+  seedInbox,
+  settledUpload,
+  shot,
+  SYSTEM_NAME,
+  systemLibrary,
+  test,
+  transferPanel,
+  transferRow,
+  uniqueVideo,
+  uploadInto,
+  uploadsNamed,
+  VERSION_NAME,
+} from './helpers';
 
-const ADMIN = { name: 'Admin E2E', email: 'admin@e2e.local', password: 'NexoraE2E#2026' };
-const USER = { name: 'Usuário E2E', email: 'user@e2e.local', password: 'UsuarioE2E#2026' };
-const MOVIE_FILE = 'Filme.Teste.2025.1080p.mp4';
-const EPISODE_1 = 'Serie.Teste.S01E01.1080p.mkv';
-const EPISODE_2 = 'Serie.Teste.S01E02.1080p.mkv';
+const ADMIN = account('admin', 'Admin E2E');
+const USER = account('user', 'Usuário E2E');
+const GUEST = account('guest', 'Convidado E2E');
 const EDITED_TITLE = 'Filme Editado E2E';
 const INBOX_TITLE = 'Filme da Inbox E2E';
-const VERSION_NAME = 'Nexora 0.2.0 Beta';
-/** Só pastas de teste: o E2E grava arquivos na raiz de mídia do servidor. */
-const E2E_ROOT = /[\\/]nexora-e2e[^\\/]*[\\/]media$/;
-const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Raiz informada pelo próprio servidor antes do setup (depois ele deixa de expô-la). */
 let mediaRoot = '';
 
-const MEDIA_DIR = process.env.E2E_MEDIA_DIR ?? path.join(tmpdir(), 'opencode', 'nexora-test-media');
-const EVIDENCE = path.join('test-results', 'e2e');
-const media = (name: string) => path.join(MEDIA_DIR, name);
-
 /** Sessão do administrador reaproveitada entre os testes (evita o limite de logins). */
 let adminCookies: Awaited<ReturnType<Page['context']>>['cookies'] extends () => Promise<infer C> ? C : never = [];
-
-const test = base.extend<{ watchPage: void }>({
-  watchPage: [
-    async ({ page }, use, info) => {
-      mkdirSync(EVIDENCE, { recursive: true });
-      const log = (line: string) => appendFileSync(path.join(EVIDENCE, 'console.log'), `[${info.title}] ${line}\n`);
-      const crashes: string[] = [];
-      page.on('pageerror', (error) => {
-        crashes.push(error.message);
-        log(`pageerror: ${error.message}`);
-      });
-      page.on('console', (message) => message.type() === 'error' && log(`console: ${message.text()} ${message.location().url}`));
-      page.on('response', (response) => response.status() >= 400 && log(`HTTP ${response.status()} ${response.url()}`));
-      await use();
-      // 4xx esperados ficam só no registro; exceção não tratada na página reprova.
-      expect(crashes, 'erros de JavaScript na página').toEqual([]);
-    },
-    { auto: true },
-  ],
-});
-
-async function shot(page: Page, name: string) {
-  // Espera o fade de entrada das páginas, senão a captura sai esmaecida.
-  await page.waitForFunction(() =>
-    Array.from(document.querySelectorAll('main div[style*="opacity"]')).every((element) => getComputedStyle(element).opacity === '1'),
-  );
-  await page.screenshot({ path: path.join(EVIDENCE, `${name}.png`) });
-}
-
-async function login(page: Page, account: { email: string; password: string }) {
-  await page.goto('/login');
-  await page.getByLabel('E-mail').fill(account.email);
-  await page.getByLabel('Senha', { exact: true }).fill(account.password);
-  await page.getByRole('button', { name: 'Entrar' }).click();
-  await expect(page.getByRole('heading', { level: 1 })).toContainText(/Bom dia|Boa tarde|Boa noite/);
-}
 
 async function asAdmin(page: Page) {
   if (adminCookies.length) {
@@ -72,87 +66,7 @@ async function asAdmin(page: Page) {
   }
 }
 
-async function logout(page: Page, name: string) {
-  await page.getByRole('button', { name: `Menu da conta de ${name}` }).first().click();
-  await page.getByRole('menuitem', { name: 'Sair' }).click();
-  await expect(page).toHaveURL(/\/login/);
-}
-
-async function choose(page: Page, combobox: Locator, option: string) {
-  await combobox.click();
-  await page.getByRole('option', { name: option, exact: true }).click();
-}
-
-interface LibraryDto {
-  id: string;
-  name: string;
-  roleIds: string[];
-  autoOrganize: boolean;
-  folders: { path: string }[];
-}
-
-async function libraries(page: Page): Promise<LibraryDto[]> {
-  const response = await page.request.get('/api/libraries');
-  expect(response.ok()).toBeTruthy();
-  const body = (await response.json()) as LibraryDto[] | { libraries?: LibraryDto[]; items?: LibraryDto[] };
-  return Array.isArray(body) ? body : (body.libraries ?? body.items ?? []);
-}
-
-async function library(page: Page, name: string): Promise<LibraryDto> {
-  const found = (await libraries(page)).find((entry) => entry.name === name);
-  expect(found, `biblioteca ${name}`).toBeTruthy();
-  return found!;
-}
-
-async function mediaId(page: Page, title: string): Promise<string> {
-  const response = await page.request.get(`/api/search?q=${encodeURIComponent(title)}`);
-  const { items } = (await response.json()) as { items: { id: string; title: string }[] };
-  const found = items.find((item) => item.title === title);
-  expect(found, `mídia ${title}`).toBeTruthy();
-  return found!.id;
-}
-
-/** Envia pela interface, em modo automático, e devolve a central de transferências aberta. */
-async function upload(page: Page, files: string[], libraryName: string) {
-  await page.getByRole('banner').getByRole('button', { name: 'Enviar vídeos' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Enviar vídeos' });
-  await dialog.locator('input[type="file"][accept]').setInputFiles(files);
-  await choose(page, dialog.getByRole('combobox', { name: 'Biblioteca de destino' }), libraryName);
-  await expect(dialog.getByRole('radio', { name: /Organizar automaticamente/ })).toBeChecked();
-  await dialog.getByRole('button', { name: 'Iniciar envio' }).click();
-  const center = page.getByRole('dialog', { name: 'Transferências' });
-  await expect(center).toBeVisible();
-  return center;
-}
-
-const transferRow = (center: Locator, file: string) => center.getByRole('listitem').filter({ hasText: file });
-
-/** Cópia temporária com outro nome (o conteúdo continua sendo um vídeo real). */
-async function withCopy(source: string, name: string, run: (file: string) => Promise<void>) {
-  const directory = mkdtempSync(path.join(tmpdir(), 'nexora-e2e-'));
-  try {
-    const target = path.join(directory, name);
-    copyFileSync(media(source), target);
-    await run(target);
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-}
-
 const html = (page: Page) => page.locator('html');
-
-interface Preferences {
-  uiVariant: 'MINIMAL' | 'BETA';
-  uiVariantOverride: 'MINIMAL' | 'BETA' | null;
-  accentColor: string;
-  reduceMotion: boolean;
-}
-
-async function preferences(page: Page): Promise<Preferences> {
-  const response = await page.request.get('/api/auth/me');
-  expect(response.ok()).toBeTruthy();
-  return ((await response.json()) as { user: { preferences: Preferences } }).user.preferences;
-}
 
 /** Aciona um controle de Configurações pelo teclado e espera o servidor gravar. */
 async function savePreference(page: Page, control: Locator) {
@@ -161,6 +75,14 @@ async function savePreference(page: Page, control: Locator) {
   );
   await control.focus();
   await page.keyboard.press('Space');
+  expect((await saved).ok()).toBeTruthy();
+}
+
+async function chooseSetting(page: Page, label: string, option: string | RegExp) {
+  const saved = page.waitForResponse(
+    (response) => response.url().endsWith('/api/auth/preferences') && response.request().method() === 'PATCH',
+  );
+  await choose(page, page.getByRole('combobox', { name: label }), option);
   expect((await saved).ok()).toBeTruthy();
 }
 
@@ -304,10 +226,13 @@ test.describe.serial('Nexora de ponta a ponta', () => {
     await expect(page).not.toHaveURL(/setup/);
     await page.goto('/setup');
     await expect(page).not.toHaveURL(/setup/);
-    expect((await libraries(page)).map((entry) => [entry.name, entry.autoOrganize]).sort()).toEqual([
+    const created = await libraries(page);
+    expect(created.filter((entry) => !entry.isSystem).map((entry) => [entry.name, entry.autoOrganize]).sort()).toEqual([
       ['Filmes', true],
       ['Séries', true],
     ]);
+    expect((await systemLibrary(page)).itemCount).toBe(0);
+    await expectUploadRoles(page);
     await expect(html(page)).toHaveAttribute('data-ui', 'minimal');
     await expect(page.getByText(VERSION_NAME).filter({ visible: true }).first()).toBeVisible();
     adminCookies = await page.context().cookies();
@@ -316,9 +241,9 @@ test.describe.serial('Nexora de ponta a ponta', () => {
 
   test('2. upload de filme, edição, favoritos e minha lista', async ({ page }) => {
     await asAdmin(page);
-    const center = await upload(page, [media(MOVIE_FILE)], 'Filmes');
-    const row = transferRow(center, MOVIE_FILE);
-    await expect(row).toContainText('Concluído', { timeout: 60_000 });
+    await uploadInto(page, (await library(page, 'Filmes')).id, media(MOVIE_FILE));
+    const row = transferRow(page, MOVIE_FILE);
+    await expectDone(page, MOVIE_FILE);
     await shot(page, '03-central-transferencias');
     await row.getByRole('link', { name: 'Abrir' }).click();
 
@@ -391,11 +316,9 @@ test.describe.serial('Nexora de ponta a ponta', () => {
 
   test('4. série: dois episódios', async ({ page }) => {
     await asAdmin(page);
-    const center = await upload(page, [media(EPISODE_1), media(EPISODE_2)], 'Séries');
-    for (const file of [EPISODE_1, EPISODE_2]) {
-      await expect(transferRow(center, file)).toContainText('Concluído', { timeout: 60_000 });
-    }
-    await transferRow(center, EPISODE_1).getByRole('link', { name: 'Abrir' }).click();
+    await uploadInto(page, (await library(page, 'Séries')).id, [media(EPISODE_1), media(EPISODE_2)]);
+    for (const file of [EPISODE_1, EPISODE_2]) await expectDone(page, file);
+    await transferRow(page, EPISODE_1).getByRole('link', { name: 'Abrir' }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Serie Teste');
     const episodes = page.getByRole('region', { name: 'Episódios' });
     await expect(episodes.getByRole('heading', { level: 2 })).toHaveText('Temporada 1');
@@ -419,15 +342,21 @@ test.describe.serial('Nexora de ponta a ponta', () => {
     await expect(page.getByRole('button', { name: 'Próximo episódio' })).toHaveCount(0);
   });
 
-  test('5. caixa de entrada: revisar e salvar na biblioteca', async ({ page }) => {
+  test('5. caixa de entrada: revisar e salvar na biblioteca', async ({ page, workdir }) => {
     await asAdmin(page);
     const name = 'Filme.Sem.Ano.1080p.mp4';
-    await withCopy(MOVIE_FILE, name, async (file) => {
-      const center = await upload(page, [file], 'Filmes');
-      const row = transferRow(center, name);
-      await expect(row).toContainText('Aguardando organização', { timeout: 60_000 });
-      await row.getByRole('link', { name: 'Abrir na Caixa de entrada' }).click();
-    });
+    await page.goto('/inbox');
+    await noSendDialog(page);
+    await page.getByRole('main').getByRole('button', { name: /^(Envio manual|Enviar vídeos)$/ }).first().click();
+    const send = page.getByRole('dialog', { name: 'Envio manual' });
+    await send.locator('input[type="file"][accept]').setInputFiles(uniqueVideo(MOVIE_FILE, workdir, name));
+    await choose(page, send.getByRole('combobox', { name: 'Biblioteca de destino' }), 'Filmes');
+    await send.getByRole('radio', { name: /Enviar para a Caixa de entrada/ }).check();
+    await send.getByRole('button', { name: 'Iniciar envio' }).click();
+    const row = transferRow(page, name);
+    await expect(row).toContainText('Aguardando organização', { timeout: 60_000 });
+    expect((await settledUpload(page, name)).mode).toBe('inbox');
+    await row.getByRole('link', { name: 'Abrir na Caixa de entrada' }).click();
     await expect(page).toHaveURL(/\/inbox\?item=/);
     const panel = page.getByRole('region', { name: 'Detalhes do item' });
     await expect(panel.getByRole('heading', { name })).toBeVisible();
@@ -450,15 +379,11 @@ test.describe.serial('Nexora de ponta a ponta', () => {
     await expect(page.getByRole('heading', { level: 3, name: INBOX_TITLE })).toBeVisible();
   });
 
-  test('6. caixa de entrada: ignorar e restaurar', async ({ page }) => {
+  test('6. caixa de entrada: ignorar e restaurar', async ({ page, workdir }) => {
     await asAdmin(page);
     const name = 'Sem.Identificacao.1080p.mp4';
-    await withCopy(MOVIE_FILE, name, async (file) => {
-      const center = await upload(page, [file], 'Filmes');
-      const row = transferRow(center, name);
-      await expect(row).toContainText('Aguardando organização', { timeout: 60_000 });
-      await row.getByRole('link', { name: 'Abrir na Caixa de entrada' }).click();
-    });
+    const item = await seedInbox(page, uniqueVideo(MOVIE_FILE, workdir, name), (await library(page, 'Filmes')).id);
+    await page.goto(`/inbox?item=${item}`);
     const panel = page.getByRole('region', { name: 'Detalhes do item' });
     await panel.getByRole('button', { name: 'Ignorar / mover para lixeira' }).click();
     await page.getByRole('dialog', { name: 'Ignorar este item?' }).getByRole('button', { name: 'Ignorar item' }).click();
@@ -485,7 +410,7 @@ test.describe.serial('Nexora de ponta a ponta', () => {
     await page.goto('/admin');
     const numbers = page.getByRole('region', { name: 'Números do acervo' });
     for (const [label, minimum] of [
-      ['Bibliotecas', 2],
+      ['Bibliotecas', 3],
       ['Filmes', 1],
       ['Séries', 1],
       ['Capacidade total', 1],
@@ -577,7 +502,7 @@ test.describe.serial('Nexora de ponta a ponta', () => {
     await shot(page, '18-minimalista-de-volta');
   });
 
-  test('10. usuário comum, acesso às bibliotecas e permissões', async ({ page }) => {
+  test('10. usuário comum, acesso às bibliotecas e permissões', async ({ page, playwright }) => {
     await asAdmin(page);
     await page.goto('/admin/users');
     await page.getByRole('button', { name: 'Novo usuário' }).click();
@@ -602,6 +527,44 @@ test.describe.serial('Nexora de ponta a ponta', () => {
       expect((await library(page, name)).roleIds).toHaveLength(2);
     }
 
+    // A biblioteca do sistema já nasce liberada a quem envia, sem edição manual.
+    await expectUploadRoles(page);
+    const system = await systemLibrary(page);
+
+    await page.goto('/admin/users');
+    await page.getByRole('button', { name: 'Novo usuário' }).click();
+    const guestForm = page.getByRole('dialog', { name: 'Novo usuário' });
+    await guestForm.getByLabel('Nome', { exact: true }).fill(GUEST.name);
+    await guestForm.getByLabel('E-mail').fill(GUEST.email);
+    await guestForm.getByLabel('Senha', { exact: true }).fill(GUEST.password);
+    await choose(page, guestForm.getByRole('combobox', { name: 'Papel' }), 'Guest');
+    await guestForm.getByRole('button', { name: 'Salvar' }).click();
+    await expect(guestForm).toBeHidden();
+
+    // Convidado (sem media.upload) em sessão própria: não vê o sistema, não envia e não move.
+    const origin = originHeader(page);
+    const guest = await playwright.request.newContext({ baseURL: origin.Origin, extraHTTPHeaders: origin });
+    expect((await guest.post('/api/auth/login', { data: { email: GUEST.email, password: GUEST.password } })).ok()).toBeTruthy();
+    expect((await getJson<{ id: string }[]>(guest, '/api/libraries')).map((entry) => entry.id)).not.toContain(system.id);
+    expect((await guest.get(`/api/libraries/${system.id}`)).status()).toBe(404);
+    const refused = await guest.post('/api/uploads', { headers: { 'Tus-Resumable': '1.0.0', 'Upload-Length': '1' } });
+    expect(refused.status()).toBe(403);
+    const moved = await guest.post('/api/libraries/move', {
+      data: { mediaItemIds: [await mediaId(page, EDITED_TITLE)], libraryId: system.id },
+    });
+    expect(moved.status()).toBe(403);
+    await guest.dispose();
+
+    // Nem o administrador remove ou renomeia a biblioteca do sistema.
+    for (const response of [
+      await page.request.delete(`/api/libraries/${system.id}`, { headers: origin }),
+      await page.request.patch(`/api/libraries/${system.id}`, { headers: origin, data: { name: 'Renomeada' } }),
+    ]) {
+      expect(response.status()).toBeGreaterThanOrEqual(400);
+      expect(response.status()).toBeLessThan(500);
+    }
+    expect((await systemLibrary(page)).id).toBe(system.id);
+
     await logout(page, ADMIN.name);
     adminCookies = [];
     await expect(page.getByText(VERSION_NAME)).toBeVisible();
@@ -609,6 +572,7 @@ test.describe.serial('Nexora de ponta a ponta', () => {
     const nav = page.getByRole('navigation', { name: 'Principal' });
     await expect(nav.getByRole('link', { name: 'Filmes', exact: true })).toBeVisible();
     await expect(nav.getByRole('link', { name: 'Séries', exact: true })).toBeVisible();
+    await expect(nav.getByRole('link', { name: SYSTEM_NAME, exact: true })).toBeVisible();
     for (const item of ['Visão geral', 'Gerenciar bibliotecas', 'Processamento', 'Usuários e papéis']) {
       await expect(nav.getByRole('link', { name: item })).toHaveCount(0);
     }
@@ -616,6 +580,17 @@ test.describe.serial('Nexora de ponta a ponta', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Filmes');
     await expect(page.getByRole('heading', { level: 3, name: EDITED_TITLE })).toBeVisible();
     await shot(page, '19-usuario-biblioteca');
+
+    // Sem library.manage nem media.edit_metadata: não há seleção, e a API recusa mover e editar em lote.
+    await expect(page.getByRole('checkbox', { name: /^Selecionar/ })).toHaveCount(0);
+    const mediaItemIds = [await mediaId(page, EDITED_TITLE)];
+    const target = await systemLibrary(page);
+    for (const response of [
+      await page.request.post('/api/libraries/move', { headers: originHeader(page), data: { mediaItemIds, libraryId: target.id } }),
+      await page.request.patch('/api/libraries/batch', { headers: originHeader(page), data: { mediaItemIds, year: 1999 } }),
+    ]) {
+      expect(response.status()).toBe(403);
+    }
 
     await page.goto('/admin');
     await expect(page.getByRole('heading', { name: '403 · Acesso negado' })).toBeVisible();
@@ -626,7 +601,6 @@ test.describe.serial('Nexora de ponta a ponta', () => {
     await login(page, ADMIN);
     adminCookies = await page.context().cookies();
   });
-});
 
 test.describe('celular', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
@@ -670,5 +644,266 @@ test.describe('celular', () => {
       await shot(page, file);
     }
     await chooseInterface(page, 'Minimalista');
+  });
+});
+
+  test('12. cartões, ordem, biblioteca do sistema protegida e preferências de envio', async ({ page }) => {
+    await asAdmin(page);
+    const [films, series, system] = [await library(page, 'Filmes'), await library(page, 'Séries'), await systemLibrary(page)];
+    // As obras anteriores deixam a Home em fileiras; os cartões precisam continuar disponíveis.
+    await expect(libraryCard(page, films.id)).toBeVisible();
+    await expect(libraryCard(page, system.id)).toContainText('Sistema');
+    await expect(libraryCard(page, system.id)).toContainText('0 itens');
+
+    await page.getByRole('button', { name: `Ações de ${SYSTEM_NAME}` }).press('Enter');
+    await expect(page.getByRole('menuitem', { name: /Editar/ })).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.getByRole('menuitem', { name: /Excluir/ })).toHaveAttribute('aria-disabled', 'true');
+    await page.keyboard.press('Escape');
+
+    const order = () =>
+      page
+        .getByRole('main')
+        .locator('[data-upload-library-id]')
+        .evaluateAll((cards) => cards.map((card) => card.getAttribute('data-upload-library-id')));
+    await page.getByRole('button', { name: 'Ações de Séries' }).press('Enter');
+    await page.getByRole('menuitem', { name: 'Mover para antes' }).click();
+    await expect.poll(order).toEqual([series.id, films.id, system.id]);
+    await page.reload();
+    await expect.poll(order).toEqual([series.id, films.id, system.id]);
+
+    await page.goto('/settings');
+    const hide = page.getByRole('switch', { name: /Ocultar Não classificados/ });
+    if (!(await hide.isChecked())) await savePreference(page, hide);
+    await chooseSetting(page, 'Biblioteca padrão', /^Filmes/);
+    await chooseSetting(page, 'Arquivos duplicados', 'Ignorar duplicados');
+    expect(await preferences(page)).toMatchObject({ hideEmptySystemLibrary: true, defaultLibraryId: films.id, duplicatePolicy: 'SKIP' });
+    await page.goto('/');
+    await expect(libraryCard(page, films.id)).toBeVisible();
+    await expect(libraryCard(page, system.id)).toHaveCount(0);
+
+    await page.goto('/settings');
+    await savePreference(page, hide);
+    await chooseSetting(page, 'Arquivos duplicados', 'Enviar para revisão');
+    expect(await preferences(page)).toMatchObject({ hideEmptySystemLibrary: false, duplicatePolicy: 'REVIEW' });
+    await page.goto('/');
+    await expect(libraryCard(page, system.id)).toBeVisible();
+    await shot(page, '21-cartoes-bibliotecas');
+  });
+
+  test('13. arraste nativo: no cartão e fora dele (biblioteca padrão), sem modal', async ({ page, workdir }) => {
+    await asAdmin(page);
+    const [films, series] = [await library(page, 'Filmes'), await library(page, 'Séries')];
+    // Padrão diferente do cartão: prova que o cartão tem prioridade.
+    await patchPreferences(page, { defaultLibraryId: series.id });
+    await page.reload();
+    await nativeDrop(page, libraryCard(page, films.id), [uniqueVideo(MOVIE_FILE, workdir, 'Filme.Arrastado.2024.1080p.mp4')]);
+    await noSendDialog(page);
+    await expectDone(page, 'Filme.Arrastado.2024.1080p.mp4');
+    expect(await settledUpload(page, 'Filme.Arrastado.2024.1080p.mp4')).toMatchObject({ libraryId: films.id, mode: 'auto' });
+
+    await patchPreferences(page, { defaultLibraryId: films.id });
+    await page.goto('/');
+    await nativeDrop(page, page.getByRole('heading', { level: 1 }), [
+      uniqueVideo(MOVIE_FILE, workdir, 'Filme.Padrao.2023.1080p.mp4'),
+    ]);
+    await noSendDialog(page);
+    expect(await settledUpload(page, 'Filme.Padrao.2023.1080p.mp4')).toMatchObject({ libraryId: films.id, mode: 'auto' });
+    await patchPreferences(page, { defaultLibraryId: null });
+  });
+
+  test('14. pastas viram série e temporada (arraste e botão "Enviar pasta")', async ({ page, workdir }) => {
+    await asAdmin(page);
+    const series = await library(page, 'Séries');
+    const show = path.join(workdir, 'arraste', 'Serie Pasta');
+    for (const name of ['01 - Alfa.mkv', '02 - Bravo.mkv']) {
+      uniqueVideo(EPISODE_1, show, path.join('Temporada 02', name));
+    }
+    await nativeDrop(page, libraryCard(page, series.id), [show]);
+    await noSendDialog(page);
+    for (const name of ['01 - Alfa.mkv', '02 - Bravo.mkv']) await expectDone(page, name);
+    await expect(transferRow(page, '01 - Alfa.mkv')).toContainText('Serie Pasta/Temporada 02/01 - Alfa.mkv');
+
+    const chosen = path.join(workdir, 'seletor', 'Serie Pasta');
+    uniqueVideo(EPISODE_1, chosen, path.join('Temporada 03', '01 - Charlie.mkv'));
+    await uploadInto(page, series.id, chosen, 'Enviar pasta');
+    await expectDone(page, '01 - Charlie.mkv');
+
+    expect(await findMedia(page, 'Serie Pasta')).toHaveLength(1);
+    const id = await mediaId(page, 'Serie Pasta');
+    for (const [season, episodes] of [
+      [2, 2],
+      [3, 1],
+    ] as const) {
+      await page.goto(`/media/${id}?season=${season}`);
+      const region = page.getByRole('region', { name: 'Episódios' });
+      await expect(region.getByRole('heading', { level: 2 })).toHaveText(`Temporada ${season}`);
+      await expect(region.getByRole('link', { name: /^Assistir episódio \d+:/ })).toHaveCount(episodes);
+    }
+    await shot(page, '22-serie-por-pasta');
+  });
+
+  test('15. múltiplos envios: navegar, minimizar e excluir um durante a transferência', async ({ page, workdir }) => {
+    await asAdmin(page);
+    const films = await library(page, 'Filmes');
+    const names = ['Lote.Um.2021.mp4', 'Lote.Dois.2021.mp4', 'Lote.Tres.2021.mp4'];
+    const { release } = await holdUploads(page);
+    await uploadInto(page, films.id, names.map((name) => uniqueVideo(MOVIE_FILE, workdir, name)));
+    await expect(transferRow(page, names[0]!)).toContainText('Enviando');
+    await expect(transferRow(page, names[1]!)).toContainText('Enviando');
+    await expect(transferRow(page, names[2]!)).toContainText('Na fila');
+
+    // Navegação interna: a página não recarrega e a fila continua.
+    await page.evaluate(() => Object.assign(window, { e2eSamePage: true }));
+    const nav = page.getByRole('navigation', { name: 'Principal' });
+    await nav.getByRole('link', { name: 'Séries', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Séries');
+    for (const name of names) await expect(transferRow(page, name)).toBeVisible();
+
+    await transferPanel(page).getByRole('button', { name: /^Minimizar/ }).click();
+    await expect(transferRow(page, names[0]!)).toBeHidden();
+    await nav.getByRole('link', { name: 'Caixa de entrada' }).click();
+    await openTransfers(page);
+    await expect(transferRow(page, names[0]!)).toBeVisible();
+    await shot(page, '23-painel-transferencias');
+
+    await cancelTransfer(page, names[0]!);
+    release();
+
+    for (const name of names.slice(1)) await expectDone(page, name);
+    expect((await uploadsNamed(page, names[0]!))[0]?.status).toBe('CANCELLED');
+    expect(await findMedia(page, 'Lote Um')).toHaveLength(0);
+    expect(await page.evaluate(() => (window as { e2eSamePage?: boolean }).e2eSamePage)).toBe(true);
+  });
+
+  test('16. arquivos incompatíveis não são enviados', async ({ page, workdir }) => {
+    await asAdmin(page);
+    const films = await library(page, 'Filmes');
+    const text = path.join(workdir, 'anotacoes.txt');
+    writeFileSync(text, 'fixture sintética: não é vídeo');
+    const created: string[] = [];
+    page.on('request', (request) => {
+      if (request.method() !== 'POST' || !request.url().endsWith('/api/uploads')) return;
+      created.push(request.headers()['upload-metadata'] ?? '');
+    });
+
+    await nativeDrop(page, libraryCard(page, films.id), [text]);
+    await expect(page.getByText(/não suportad|ignorad/i).filter({ visible: true }).first()).toBeVisible();
+    await noSendDialog(page);
+    expect(created).toHaveLength(0);
+
+    const video = uniqueVideo(MOVIE_FILE, workdir, 'Filme.Misto.2020.mp4');
+    await nativeDrop(page, libraryCard(page, films.id), [text, video]);
+    await expectDone(page, 'Filme.Misto.2020.mp4');
+    expect(created).toHaveLength(1);
+    await expect(transferRow(page, 'anotacoes.txt')).toHaveCount(0);
+  });
+
+  test('17. duplicados: revisar ou ignorar conforme a preferência', async ({ page, workdir }) => {
+    await asAdmin(page);
+    const films = await library(page, 'Filmes');
+    const original = uniqueVideo(MOVIE_FILE, workdir, 'Original.2019.mp4');
+    const [review, skip] = ['Copia.2019.mp4', 'Outra.Copia.2019.mp4'].map((name) => path.join(workdir, name)) as [string, string];
+    copyFileSync(original, review);
+    copyFileSync(original, skip);
+    await patchPreferences(page, { duplicatePolicy: 'REVIEW' });
+    await uploadInto(page, films.id, original);
+    await expectDone(page, 'Original.2019.mp4');
+
+    await uploadInto(page, films.id, review);
+    await expect(transferRow(page, 'Copia.2019.mp4').first()).toContainText('Aguardando organização', { timeout: 60_000 });
+    expect((await settledUpload(page, 'Copia.2019.mp4')).processing?.inboxFileId).toBeTruthy();
+
+    await patchPreferences(page, { duplicatePolicy: 'SKIP' });
+    const before = (await library(page, 'Filmes')).itemCount;
+    await uploadInto(page, films.id, skip);
+    await settledUpload(page, 'Outra.Copia.2019.mp4');
+    await expect(transferRow(page, 'Outra.Copia.2019.mp4')).toContainText('Já existe (não adicionado)', { timeout: 60_000 });
+    const inbox = await getJson<{ items: { fileName: string; status: string }[] }>(page.request, '/api/inbox?limit=100');
+    expect(
+      inbox.items.filter((item) => item.fileName === 'Outra.Copia.2019.mp4' && !['IMPORTED', 'IGNORED'].includes(item.status)),
+    ).toEqual([]);
+    expect((await library(page, 'Filmes')).itemCount).toBe(before);
+    expect(await findMedia(page, 'Outra Copia')).toHaveLength(0);
+    await patchPreferences(page, { duplicatePolicy: 'REVIEW' });
+  });
+
+  test('18. mover obras (menu e arraste) e editar em lote', async ({ page }) => {
+    await asAdmin(page);
+    const [films, system] = [await library(page, 'Filmes'), await systemLibrary(page)];
+    const one = await mediaId(page, 'Lote Dois');
+    const two = await mediaId(page, 'Lote Tres');
+
+    await page.goto(`/libraries/${films.id}`);
+    await page.getByTestId(`media-${one}`).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Mover para…' }).click();
+    await page.getByRole('radio', { name: new RegExp(SYSTEM_NAME) }).check();
+    await page.getByRole('button', { name: 'Mover', exact: true }).click();
+    await expect.poll(() => mediaLibraryId(page, one)).toBe(system.id);
+    await expect(page.getByTestId(`media-${one}`)).toHaveCount(0);
+
+    // Arraste de obra (não é envio de arquivo): o destino aparece durante o arraste.
+    await page.goto(`/libraries/${system.id}`);
+    const posts: string[] = [];
+    page.on('request', (request) => request.method() === 'POST' && request.url().endsWith('/api/uploads') && posts.push(request.url()));
+    const source = page.getByTestId(`media-${one}`);
+    const box = (await source.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 30, box.y + box.height / 2 + 30, { steps: 5 });
+    const target = page.getByRole('region', { name: 'Soltar para mover' }).locator(`[data-upload-library-id="${films.id}"]`);
+    await target.hover();
+    await target.hover();
+    await page.mouse.up();
+    await expect.poll(() => mediaLibraryId(page, one)).toBe(films.id);
+    expect(posts).toEqual([]);
+
+    await page.goto(`/libraries/${films.id}`);
+    await page.getByRole('checkbox', { name: 'Selecionar Lote Dois' }).check();
+    await page.getByRole('checkbox', { name: 'Selecionar Lote Tres' }).check();
+    await page.getByRole('button', { name: 'Editar em lote' }).click();
+    const dialog = page.getByRole('dialog', { name: /^Editar/ });
+    await dialog.getByRole('checkbox', { name: 'Alterar ano' }).check();
+    await dialog.getByRole('textbox', { name: 'Ano' }).fill('2001');
+    await dialog.getByRole('button', { name: 'Aplicar' }).click();
+    await expect(dialog).toBeHidden();
+    for (const id of [one, two]) {
+      await expect.poll(async () => (await getJson<{ year: number }>(page.request, `/api/media/${id}`)).year).toBe(2001);
+    }
+  });
+
+  test('19. excluir biblioteca com obras transfere para Não classificados', async ({ page, workdir }) => {
+    await asAdmin(page);
+    const [films, system] = [await library(page, 'Filmes'), await systemLibrary(page)];
+    const name = 'Temporária E2E';
+    const created = await page.request.post('/api/libraries', {
+      headers: originHeader(page),
+      data: {
+        name,
+        type: 'MOVIE',
+        autoOrganize: true,
+        watchEnabled: false,
+        folders: [{ storageLocationId: films.folders[0]!.storageLocationId, path: 'temporaria' }],
+      },
+    });
+    expect(created.status()).toBe(201);
+    const { id } = (await created.json()) as { id: string };
+    await uploadInto(page, id, uniqueVideo(MOVIE_FILE, workdir, 'Obra.Transferida.2018.mp4'));
+    await expectDone(page, 'Obra.Transferida.2018.mp4');
+    const moved = await mediaId(page, 'Obra Transferida');
+    await patchPreferences(page, { defaultLibraryId: id });
+
+    await page.goto('/');
+    await page.getByRole('button', { name: `Ações de ${name}` }).press('Enter');
+    await page.getByRole('menuitem', { name: /Excluir/ }).click();
+    const dialog = page.getByRole('dialog', { name: 'Excluir biblioteca?' });
+    await expect(dialog.getByRole('combobox', { name: 'Transferir itens para' })).toContainText(SYSTEM_NAME);
+    await dialog.getByRole('button', { name: 'Excluir biblioteca' }).click();
+    await expect(dialog).toBeHidden();
+
+    await expect.poll(async () => (await libraries(page)).some((entry) => entry.id === id)).toBe(false);
+    expect(await mediaLibraryId(page, moved)).toBe(system.id);
+    expect((await preferences(page)).defaultLibraryId).toBeNull();
+    await expect(libraryCard(page, system.id)).toContainText('1 item');
+    await shot(page, '24-transferidos-para-sistema');
   });
 });

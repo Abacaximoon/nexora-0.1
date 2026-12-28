@@ -1,10 +1,11 @@
 name: Publicar imagem atual no GHCR
 
-# Publica ghcr.io/abacaximoon/nexora:<tag> e :latest no pacote PRIVADO já existente, somente manual:
+# Publica ghcr.io/abacaximoon/nexora-private:<tag> e :latest num pacote PRIVADO novo, somente manual:
 #   Actions > "Publicar imagem atual no GHCR" > Run workflow (branch main), informar a tag e
 #   marcar "confirm".
 # A tag precisa ser igual à versão do package.json, estar em main e ter o CI verde. ":latest" passa a
-# apontar para a tag publicada por último, mesmo que ela seja mais antiga. Nada altera visibilidade.
+# apontar para a tag publicada por último, mesmo que ela seja mais antiga. Nada altera visibilidade:
+# antes do push o pacote precisa ser privado ou não existir; depois, é confirmado como privado.
 on:
   workflow_dispatch:
     inputs:
@@ -29,8 +30,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  GHCR_PACKAGE: nexora
-  IMAGE: ghcr.io/abacaximoon/nexora
+  GHCR_PACKAGE: nexora-private
+  IMAGE: ghcr.io/abacaximoon/nexora-private
   # O input nunca é interpolado em scripts: chega ao shell só como variável.
   TAG: ${{ inputs.tag }}
 

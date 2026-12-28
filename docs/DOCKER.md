@@ -5,8 +5,7 @@ A instalação compila a imagem **localmente** (`nexora:0.2.0-beta.3`) a partir 
 São 4 serviços (`nexora`, `nexora-worker`, `postgres`, `redis`); só a porta 8585 é publicada — e,
 por padrão, **apenas no próprio servidor** (loopback).
 
-**Estado:** a stack completa desta versão ainda não foi validada em Docker/Dockge neste host.
-O CI verifica a imagem em separado; esse teste não simula uma atualização com os dados do servidor.
+**Estado:** o **build da imagem foi validado na CI da Beta 3** ([run 52357405215](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52357405215), sem publicar a imagem), mas a stack completa desta versão **nunca foi executada em Docker/Dockge neste host**. O teste de CI não simula uma atualização com os dados do servidor.
 
 ## Requisitos
 

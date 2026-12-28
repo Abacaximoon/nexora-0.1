@@ -14,8 +14,21 @@
 | Integração real | **186 verificações, 0 falhas**, em PostgreSQL, Redis e FFmpeg dedicados, incluindo migração desde a inicial com dados, ausência de divergência com o schema e cobertura de acesso, pastas reservadas, uploads, movimentação e reprodução após transferência. |
 | Navegador | **21/21** no Chromium, em dois perfis novos e separados (`8594` e `8595`): 19 cenários principais e 2 de configuração rápida. O cenário 18 agora confere que o clique direito não seleciona a obra. Sem exceções de página no console. |
 | Contexto Docker | O teste de `.dockerignore` simula a transferência de contexto e o `tsc`; não substitui o build real da imagem na CI. |
+| CI no GitHub | [Run 52357405215](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52357405215) concluída com sucesso: lint/tipos/testes/integração, E2E, build da imagem sem publicação e auditoria. |
 
-**Limites:** Docker e WSL continuam indisponíveis neste host; o build real, o Compose e o botão direito no Linux são confirmados pelos jobs da CI no GitHub Actions. Arquivo de 50 GB, Firefox, Safari e dispositivo físico não foram testados. Movimentação lógica preserva os arquivos nos caminhos físicos; ordem dos cartões é local e seleção abrange a página atual. Áudio externo não é reproduzido.
+**Limites:** Docker e WSL continuam indisponíveis neste host; o build real da imagem foi validado pela CI, mas não houve execução local da stack nem teste de atualização em Docker/Dockge com dados reais. Arquivo de 50 GB, Firefox, Safari e dispositivo físico não foram testados. Movimentação lógica preserva os arquivos nos caminhos físicos; ordem dos cartões é local e seleção abrange a página atual. Áudio externo não é reproduzido.
+
+### Publicação da Beta 3
+
+- Commit `395915afedacfa6fdc2c2a1338df3ad3a53f5647` enviado para `main` no repositório privado.
+- Tag anotada `v0.2.0-beta.3` e [pré-release privada de código-fonte](https://github.com/Abacaximoon/nexora-0.1/releases/tag/v0.2.0-beta.3), sem assets e sem imagem Docker. A tag `v0.2.0-beta.2` foi preservada.
+
+### Avaliação limpa — criada depois dos testes
+
+- **Endereço:** [http://127.0.0.3:8587/setup](http://127.0.0.3:8587/setup), perfil `avaliacao-beta3-01`, instalação `nexora-avaliacao-beta3-01` fora de Temp. O navegador abriu `/`, redirecionou para `/setup` e exibiu “Boas-vindas ao Nexora”, sem concluir o assistente.
+- **Na entrega:** API `0.2.0-beta.3`, saúde `ok`, worker pronto e `needsSetup: true`. Leitura somente no banco confirmou zero usuários, sessões, preferências, configurações, locais, bibliotecas, obras, arquivos, uploads, entradas da Inbox e histórico. Nenhuma mídia ou upload no disco. Os 138 arquivos compilados conferem com a cópia validada. Logs sem erros.
+- **Retomar no PowerShell**, na pasta da instalação: `& .\.tmp\tools\node-v24.23.0-win-x64\node.exe .\scripts\local-beta.mjs start --name avaliacao-beta3-01`. Troque `start` por `status`, `restart` ou `stop` para gerenciar o mesmo perfil. Os dados ficam em `.tmp\profiles\avaliacao-beta3-01`; não limpar `.tmp`. Não há inicialização automática ao reiniciar o Windows.
+- A avaliação anterior da Beta 2 foi parada com os dados preservados; a Beta 1 continuou intocada na porta `8585`. Perfis E2E e serviços de integração foram encerrados.
 
 ## Histórico — 0.2.0-beta.2 (envio direto e organização local)
 

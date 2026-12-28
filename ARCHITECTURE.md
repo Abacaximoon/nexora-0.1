@@ -1,6 +1,6 @@
 # Arquitetura do Nexora
 
-Documento do estado **real** do código (pré-v1.0; árvore `0.2.0-beta.3` — pré-release privada de código-fonte, sem imagem e sem deploy —, desenvolvimento local; validação local desta árvore registrada em `TASKS.md`). Onde algo ainda não existe, está dito como tal.
+Documento do estado **real** do código (pré-v1.0; árvore `0.2.0-beta.3`, **publicada** como pré-release privada de código-fonte — commit `395915a` na `main`, tag `v0.2.0-beta.3`, [release](https://github.com/Abacaximoon/nexora-0.1/releases/tag/v0.2.0-beta.3) sem assets, sem imagem GHCR e sem deploy; CI verde em todos os trabalhos, incluído o build da imagem sem publicar, [run 52357405215](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52357405215); validação local registrada em `TASKS.md`). Onde algo ainda não existe, está dito como tal.
 
 ## Visão geral
 

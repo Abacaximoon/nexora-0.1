@@ -2,7 +2,7 @@
 
 > **Projeto em desenvolvimento — Nexora 0.2.0 Beta** (versão técnica `0.2.0-beta.3`).
 > Esta é uma versão de desenvolvimento do Nexora. Algumas funcionalidades podem apresentar instabilidades ou sofrer alterações.
-> **A Beta 3 é uma pré-release privada de código-fonte.** Não inclui imagem Docker. O botão **Update** do Dockge não baixa o código da nova versão. Se você já usa o Nexora, leia o [guia de atualização](docs/DOCKER.md#o-botão-update-do-dockge-instala-a-beta-3) antes de trocar o Compose.
+> **A Beta 3 é uma pré-release privada de código-fonte** ([v0.2.0-beta.3](https://github.com/Abacaximoon/nexora-0.1/releases/tag/v0.2.0-beta.3), sem assets e sem imagem GHCR); commit na `main` do repositório privado, e a CI passou em todos os trabalhos ([run 52357405215](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52357405215)), incluindo o build da imagem Docker sem publicar. Não há deploy automático. O botão **Update** do Dockge não baixa o código da nova versão. Se você já usa o Nexora, leia o [guia de atualização](docs/DOCKER.md#o-botão-update-do-dockge-instala-a-beta-3) antes de trocar o Compose.
 
 O Nexora é um servidor pessoal de filmes, séries e vídeos. Você guarda os arquivos no seu próprio servidor e usa o navegador para organizar a biblioteca, assistir e continuar de onde parou. A partir da 0.2 há **duas interfaces completas** compartilhando a mesma API: **Beta** (nova, cinematográfica, animada) e **Minimalista** (visual original), escolhidas por usuário ou pelo padrão do servidor.
 
@@ -33,7 +33,7 @@ O Nexora é um servidor pessoal de filmes, séries e vídeos. Você guarda os ar
 3. `docker compose up -d --build`. Acesse `http://127.0.0.1:8585` no próprio servidor. Mantenha o endereço local padrão durante a configuração e a avaliação privada.
 4. Conclua o **assistente de instalação** (boas-vindas; modo rápido com 4 etapas ou avançado com 11). A primeira pessoa a terminar vira administradora.
 
-Os arquivos ficam sob `NEXORA_DATA_PATH` (padrão `./data`: `media`, `uploads`, `cache`, `transcode`, `backups`). Atualizando de uma instalação 0.1.0, leia o passo a passo em [docs/DOCKER.md](docs/DOCKER.md) (volumes antigos precisam ser copiados antes). **A stack 0.2 ainda não foi executada em Docker** — valide no seu ambiente.
+Os arquivos ficam sob `NEXORA_DATA_PATH` (padrão `./data`: `media`, `uploads`, `cache`, `transcode`, `backups`). Atualizando de uma instalação 0.1.0, leia o passo a passo em [docs/DOCKER.md](docs/DOCKER.md) (volumes antigos precisam ser copiados antes). **O build da imagem passou na CI da Beta 3, mas a subida real da stack em Docker nunca foi testada** — valide no seu ambiente.
 
 ## Rodar sem Docker (desenvolvimento) — exemplo
 
@@ -52,7 +52,7 @@ npm run dev -w @nexora/web                    # Vite em http://localhost:5173 (p
 - Sem backup/restauração automatizado (rotina manual em [docs/DOCKER.md](docs/DOCKER.md)), sem salas sincronizadas/WebSocket (o frontend faz polling), sem controle parental, 2FA, notificações e apps de TV.
 - **Execute uma única instância da API**: as travas de upload e da Caixa de Entrada são em memória.
 - Retomar upload após recarregar a página exige reselecionar o mesmo arquivo (a sessão retomada é a mesma, sem duplicar o envio).
-- A atualização da stack em Docker/Dockge com dados de uma instalação anterior **não foi validada**. Consulte os [testes locais](TASKS.md) e os [resultados da CI](https://github.com/Abacaximoon/nexora-0.1/actions).
+- A atualização da stack em Docker/Dockge com dados de uma instalação anterior **não foi validada**. O build da imagem passou na CI da Beta 3 ([run 52357405215](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52357405215)); a subida da stack e o upgrade real com volumes da 0.1 seguem sem teste. Consulte os [testes locais](TASKS.md).
 - Testes E2E cobrem Chromium (desktop e celular emulado); Safari/Firefox, aparelho real, leitor de tela e zoom 200% não foram validados.
 - O projeto é privado e ainda não tem licença de distribuição pública.
 

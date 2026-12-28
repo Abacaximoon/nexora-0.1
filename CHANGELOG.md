@@ -6,7 +6,7 @@ O Nexora permanece em desenvolvimento, sem versão estável. A imagem privada da
 
 ## [0.2.0-beta.3] - pré-release privada de código-fonte
 
-Para atualizar, use o código completo da tag `v0.2.0-beta.3` e siga o [guia de atualização](docs/DOCKER.md). Não há instalação automática nem nova migração de banco em relação à Beta 2.
+Para atualizar, use o código completo da tag `v0.2.0-beta.3` e siga o [guia de atualização](docs/DOCKER.md). Não há instalação automática nem nova migração de banco em relação à Beta 2. A CI passou em todos os trabalhos — lint, tipos, testes/integração, E2E, build da imagem (sem publicar) e auditoria ([run 52357405215](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52357405215)); pré-release privada de código-fonte em [v0.2.0-beta.3](https://github.com/Abacaximoon/nexora-0.1/releases/tag/v0.2.0-beta.3).
 
 ### Corrigido
 

@@ -1,0 +1,12 @@
+{
+  "name": "Nexora",
+  "short_name": "Nexora",
+  "description": "Servidor de mídia pessoal",
+  "lang": "pt-BR",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#08090F",
+  "theme_color": "#08090F",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

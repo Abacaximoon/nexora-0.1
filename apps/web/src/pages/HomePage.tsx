@@ -1,0 +1,113 @@
+import { LibraryBig, Plus } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { buttonClass } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/display';
+import { PageHeader, SectionTitle } from '@/components/ui/headers';
+import { EmptyState, ErrorState } from '@/components/ui/states';
+import { useCan, useCurrentUser } from '@/features/auth/session';
+import { LibraryCard } from '@/features/libraries/LibraryCard';
+import { useLibraries } from '@/features/libraries/queries';
+import { MediaRow } from '@/features/media/MediaRow';
+import { useHome } from '@/features/media/queries';
+import { useDocumentTitle } from '@/lib/hooks';
+
+function greeting(hour: number) {
+  if (hour >= 5 && hour < 12) return 'Bom dia';
+  if (hour >= 12 && hour < 18) return 'Boa tarde';
+  return 'Boa noite';
+}
+
+function RowsSkeleton() {
+  return (
+    <div role="status" className="flex flex-col gap-8">
+      <span className="sr-only">Carregando início</span>
+      {[0, 1].map((row) => (
+        <div key={row}>
+          <Skeleton className="mb-3 h-6 w-48" />
+          <div className="flex gap-4 overflow-hidden">
+            {Array.from({ length: 8 }, (_, index) => (
+              <Skeleton key={index} className="aspect-2/3 w-36 shrink-0 sm:w-44" />
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Exibido enquanto não há mídias: mostra as bibliotecas ou orienta a criá-las. */
+function Libraries() {
+  const can = useCan();
+  const libraries = useLibraries();
+  const canManage = can('admin.access') && can('library.manage');
+
+  if (libraries.isPending) return <Skeleton className="h-44" />;
+  if (libraries.isError) return <ErrorState error={libraries.error} onRetry={() => void libraries.refetch()} />;
+  if (libraries.data.length === 0) {
+    return (
+      <EmptyState
+        icon={<LibraryBig className="size-10" />}
+        title={canManage ? 'Crie sua primeira biblioteca' : 'Aguardando bibliotecas'}
+        description={
+          canManage
+            ? 'Uma biblioteca aponta para pastas do servidor. Nada é movido ou alterado sem você configurar.'
+            : 'Nenhuma biblioteca foi compartilhada com você ainda. O administrador pode liberar o acesso.'
+        }
+        action={
+          canManage && (
+            <Link to="/admin/libraries" className={buttonClass('primary')}>
+              <Plus aria-hidden className="size-4" />
+              Criar biblioteca
+            </Link>
+          )
+        }
+      />
+    );
+  }
+  return (
+    <section>
+      <SectionTitle>Suas bibliotecas</SectionTitle>
+      <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {libraries.data.map((library) => (
+          <li key={library.id} className="grid">
+            <LibraryCard library={library} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export function HomePage() {
+  useDocumentTitle('Início');
+  const user = useCurrentUser();
+  const can = useCan();
+  const home = useHome(can('library.view'));
+
+  let content;
+  if (!can('library.view')) {
+    content = <EmptyState title="Sem acesso a bibliotecas" description="Seu papel não permite ver bibliotecas. Fale com o administrador." />;
+  } else if (home.isPending) {
+    content = <RowsSkeleton />;
+  } else if (!home.data) {
+    content = <ErrorState error={home.error} onRetry={() => void home.refetch()} />;
+  } else {
+    const sections = home.data.sections.filter((section) => section.items.length > 0);
+    content = sections.length ? (
+      <div className="flex flex-col gap-8">
+        {sections.map((section) => (
+          <MediaRow key={section.id} section={section} />
+        ))}
+      </div>
+    ) : (
+      <Libraries />
+    );
+  }
+
+  return (
+    <>
+      <PageHeader title={`${greeting(new Date().getHours())}, ${user.name.split(' ')[0]}`} description="Seu acervo, no seu servidor." />
+      {content}
+    </>
+  );
+}

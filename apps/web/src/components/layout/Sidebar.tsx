@@ -1,0 +1,175 @@
+import { Bookmark, Compass, Heart, History, House, Inbox, PanelLeftClose, PanelLeftOpen, type LucideIcon } from 'lucide-react';
+import { Link, NavLink, useMatch } from 'react-router-dom';
+import { NexoraLogo, NexoraMark } from '@/components/brand/NexoraLogo';
+import { IconButton } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/display';
+import { Tooltip } from '@/components/ui/tooltip';
+import { useCan } from '@/features/auth/session';
+import { libraryIcon } from '@/features/libraries/meta';
+import { useLibraries } from '@/features/libraries/queries';
+import { cn } from '@/lib/utils';
+import { adminHref, visibleAdminPages } from './navigation';
+import { UserMenu } from './UserMenu';
+
+function NavItem({
+  to,
+  label,
+  icon: Icon,
+  collapsed,
+  end,
+  onNavigate,
+}: {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+  collapsed: boolean;
+  end?: boolean;
+  onNavigate?: () => void;
+}) {
+  // className precisa ser string: o Slot do Tooltip não preserva a forma em função do NavLink.
+  const isActive = useMatch({ path: to, end: end ?? false }) !== null;
+  const link = (
+    <NavLink
+      to={to}
+      end={end}
+      onClick={onNavigate}
+      aria-label={collapsed ? label : undefined}
+      className={cn(
+        'relative flex min-h-11 items-center gap-3 rounded-md px-3 text-sm font-medium transition-colors md:min-h-10',
+        collapsed && 'justify-center px-0',
+        isActive
+          ? 'bg-surface text-fg before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-accent'
+          : 'text-muted hover:bg-surface hover:text-fg',
+      )}
+    >
+      <Icon aria-hidden className="size-5 shrink-0" />
+      {!collapsed && <span className="truncate">{label}</span>}
+    </NavLink>
+  );
+  return (
+    <li>
+      {collapsed ? (
+        <Tooltip content={label} side="right">
+          {link}
+        </Tooltip>
+      ) : (
+        link
+      )}
+    </li>
+  );
+}
+
+function SectionLabel({ children, collapsed }: { children: string; collapsed: boolean }) {
+  return collapsed ? (
+    <>
+      <div aria-hidden className="mx-3 my-3 h-px bg-line" />
+      <h2 className="sr-only">{children}</h2>
+    </>
+  ) : (
+    <h2 className="px-3 pt-5 pb-1.5 font-sans text-xs font-medium tracking-normal text-muted">{children}</h2>
+  );
+}
+
+export function NavigationList({ collapsed = false, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
+  const can = useCan();
+  const libraries = useLibraries();
+  const adminPages = visibleAdminPages(can);
+
+  return (
+    <>
+      <ul className="flex flex-col gap-0.5">
+        <NavItem to="/" end label="Início" icon={House} collapsed={collapsed} onNavigate={onNavigate} />
+        {can('library.view') && (
+          <NavItem to="/explore" label="Explorar" icon={Compass} collapsed={collapsed} onNavigate={onNavigate} />
+        )}
+        {can('library.view') && (
+          <NavItem to="/inbox" label="Caixa de entrada" icon={Inbox} collapsed={collapsed} onNavigate={onNavigate} />
+        )}
+      </ul>
+
+      {can('library.view') && (
+        <>
+          <SectionLabel collapsed={collapsed}>Bibliotecas</SectionLabel>
+          {libraries.isPending && <Skeleton className="mx-2 h-9" />}
+          {libraries.isError && (
+            <button type="button" onClick={() => void libraries.refetch()} className="min-h-10 w-full rounded-md px-3 text-left text-xs text-[#ff8a98] hover:bg-surface">
+              {collapsed ? '↻' : 'Falha ao listar. Tentar de novo'}
+              {collapsed && <span className="sr-only">Recarregar bibliotecas</span>}
+            </button>
+          )}
+          {libraries.data?.length === 0 && !collapsed && (
+            <p className="px-3 py-1 text-xs text-muted">Nenhuma biblioteca ainda.</p>
+          )}
+          <ul className="flex flex-col gap-0.5">
+            {libraries.data?.map((library) => (
+              <NavItem
+                key={library.id}
+                to={`/libraries/${library.id}`}
+                label={library.name}
+                icon={libraryIcon(library)}
+                collapsed={collapsed}
+                onNavigate={onNavigate}
+              />
+            ))}
+          </ul>
+        </>
+      )}
+
+      {can('library.view') && (
+        <>
+          <SectionLabel collapsed={collapsed}>Sua coleção</SectionLabel>
+          <ul className="flex flex-col gap-0.5">
+            <NavItem to="/favorites" label="Favoritos" icon={Heart} collapsed={collapsed} onNavigate={onNavigate} />
+            <NavItem to="/list" label="Minha lista" icon={Bookmark} collapsed={collapsed} onNavigate={onNavigate} />
+            <NavItem to="/history" label="Histórico" icon={History} collapsed={collapsed} onNavigate={onNavigate} />
+          </ul>
+        </>
+      )}
+
+      {adminPages.length > 0 && (
+        <>
+          <SectionLabel collapsed={collapsed}>Administração</SectionLabel>
+          <ul className="flex flex-col gap-0.5">
+            {adminPages.map((page) => (
+              <NavItem
+                key={page.key}
+                to={adminHref(page.path)}
+                end={page.path === ''}
+                label={page.label}
+                icon={page.icon}
+                collapsed={collapsed}
+                onNavigate={onNavigate}
+              />
+            ))}
+          </ul>
+        </>
+      )}
+    </>
+  );
+}
+
+export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
+  return (
+    <aside
+      className={cn(
+        'sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-line bg-bg-soft transition-[width] duration-200 md:flex',
+        collapsed ? 'w-18' : 'w-64',
+      )}
+    >
+      <div className={cn('flex shrink-0 items-center gap-2 px-3 py-3', collapsed ? 'flex-col' : 'justify-between')}>
+        <Link to="/" aria-label="Nexora, ir para o início" className="flex min-h-10 items-center rounded-md px-1.5">
+          {collapsed ? <NexoraMark /> : <NexoraLogo />}
+        </Link>
+        <IconButton label={collapsed ? 'Expandir menu' : 'Recolher menu'} aria-expanded={!collapsed} onClick={onToggle}>
+          {collapsed ? <PanelLeftOpen aria-hidden className="size-5" /> : <PanelLeftClose aria-hidden className="size-5" />}
+        </IconButton>
+      </div>
+      <nav aria-label="Principal" className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+        <NavigationList collapsed={collapsed} />
+      </nav>
+      <div className={cn('border-t border-line p-2', collapsed && 'flex justify-center')}>
+        <UserMenu compact={collapsed} />
+      </div>
+    </aside>
+  );
+}

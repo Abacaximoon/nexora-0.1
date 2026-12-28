@@ -1,0 +1,22 @@
+import { Activity, Gauge, HardDrive, Library, MonitorSmartphone, ScrollText, Users } from 'lucide-react';
+
+export type AdminPageKey = 'overview' | 'libraries' | 'storage' | 'users' | 'sessions' | 'logs' | 'jobs';
+
+export const ADMIN_PAGES = [
+  { key: 'overview', path: '', label: 'Visão geral', icon: Gauge, permissions: ['admin.overview'] },
+  { key: 'libraries', path: 'libraries', label: 'Gerenciar bibliotecas', icon: Library, permissions: ['library.manage'] },
+  { key: 'storage', path: 'storage', label: 'Armazenamento', icon: HardDrive, permissions: ['storage.manage'] },
+  { key: 'users', path: 'users', label: 'Usuários e papéis', icon: Users, permissions: ['user.manage', 'role.manage'] },
+  { key: 'jobs', path: 'jobs', label: 'Processamento', icon: Activity, permissions: ['admin.access'] },
+  { key: 'sessions', path: 'sessions', label: 'Sessões', icon: MonitorSmartphone, permissions: ['session.manage'] },
+  { key: 'logs', path: 'logs', label: 'Registros', icon: ScrollText, permissions: ['logs.view'] },
+] satisfies { key: AdminPageKey; path: string; label: string; icon: unknown; permissions: string[] }[];
+
+export function adminHref(path: string) {
+  return path ? `/admin/${path}` : '/admin';
+}
+
+export function visibleAdminPages(can: (permission: string) => boolean) {
+  if (!can('admin.access')) return [];
+  return ADMIN_PAGES.filter((page) => page.permissions.some(can));
+}

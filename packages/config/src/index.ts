@@ -1,0 +1,97 @@
+import path from 'node:path';
+
+export interface AppEnv {
+  nodeEnv: string;
+  port: number;
+  databaseUrl: string;
+  redisUrl: string;
+  mediaRoots: string[];
+  publicUrl: string | null;
+  cookieSecure: boolean;
+  sessionTtlDays: number;
+  corsOrigins: string[];
+  trustProxy: number;
+  uploadsDir: string;
+  maxUploadBytes: number;
+  uploadExpiryDays: number;
+  ffmpegPath: string;
+  ffprobePath: string;
+  workerConcurrency: number;
+  uploadReserveBytes: number;
+  argon2Concurrency: number;
+  requestTimeoutSeconds: number;
+  jobRetentionDays: number;
+}
+
+/** Raiz do repositório (ou /app na imagem): base para caminhos relativos, igual na API e no worker. */
+const PROJECT_ROOT = path.resolve(__dirname, '../../..');
+
+function list(value: string | undefined): string[] {
+  return (value ?? '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+}
+
+export function loadEnv(source: Record<string, string | undefined> = process.env): AppEnv {
+  const problems: string[] = [];
+
+  const integer = (name: string, fallback: number, min: number, max: number): number => {
+    const raw = source[name]?.trim();
+    if (!raw) return fallback;
+    const value = Number(raw);
+    if (!Number.isInteger(value) || value < min || value > max) {
+      problems.push(`${name} deve ser um inteiro entre ${min} e ${max}`);
+      return fallback;
+    }
+    return value;
+  };
+
+  const origin = (name: string, value: string): string => {
+    try {
+      const url = new URL(value);
+      if (url.protocol === 'http:' || url.protocol === 'https:') return url.origin;
+    } catch {
+      // tratado abaixo
+    }
+    problems.push(`${name} contém uma URL inválida (use http:// ou https://)`);
+    return '';
+  };
+
+  const databaseUrl = source.DATABASE_URL?.trim() ?? '';
+  if (!/^postgres(ql)?:\/\//.test(databaseUrl)) {
+    problems.push('DATABASE_URL é obrigatória e deve começar com postgresql://');
+  }
+  const redisUrl = source.REDIS_URL?.trim() || 'redis://localhost:6379';
+  if (!/^rediss?:\/\//.test(redisUrl)) problems.push('REDIS_URL deve começar com redis://');
+
+  const publicRaw = source.NEXORA_PUBLIC_URL?.trim();
+  const publicUrl = publicRaw ? origin('NEXORA_PUBLIC_URL', publicRaw) : null;
+  const mediaRoots = list(source.NEXORA_MEDIA_ROOTS);
+
+  const env: AppEnv = {
+    nodeEnv: source.NODE_ENV?.trim() || 'development',
+    port: integer('NEXORA_PORT', 8585, 1, 65535),
+    databaseUrl,
+    redisUrl,
+    mediaRoots: mediaRoots.length ? mediaRoots : ['/media'],
+    publicUrl,
+    cookieSecure: source.COOKIE_SECURE === 'true' || Boolean(publicUrl?.startsWith('https:')),
+    sessionTtlDays: integer('SESSION_TTL_DAYS', 30, 1, 365),
+    corsOrigins: list(source.CORS_ORIGINS).map((value) => origin('CORS_ORIGINS', value)),
+    trustProxy: integer('TRUST_PROXY', 0, 0, 10),
+    uploadsDir: path.resolve(PROJECT_ROOT, source.NEXORA_UPLOADS_DIR?.trim() || 'data/uploads'),
+    maxUploadBytes: integer('NEXORA_MAX_UPLOAD_BYTES', 200 * 1024 ** 3, 1, Number.MAX_SAFE_INTEGER),
+    uploadExpiryDays: integer('NEXORA_UPLOAD_EXPIRY_DAYS', 7, 1, 90),
+    ffmpegPath: source.FFMPEG_PATH?.trim() || 'ffmpeg',
+    ffprobePath: source.FFPROBE_PATH?.trim() || 'ffprobe',
+    workerConcurrency: integer('WORKER_CONCURRENCY', 2, 1, 8),
+    uploadReserveBytes: integer('NEXORA_UPLOAD_RESERVE_BYTES', 512 * 1024 ** 2, 0, Number.MAX_SAFE_INTEGER),
+    argon2Concurrency: integer('ARGON2_CONCURRENCY', 2, 1, 8),
+    requestTimeoutSeconds: integer('NEXORA_REQUEST_TIMEOUT_SECONDS', 6 * 3600, 60, 7 * 86_400),
+    jobRetentionDays: integer('NEXORA_JOB_RETENTION_DAYS', 30, 1, 3650),
+  };
+
+  if (problems.length) throw new Error(`Configuração inválida:\n- ${problems.join('\n- ')}`);
+  return env;
+}

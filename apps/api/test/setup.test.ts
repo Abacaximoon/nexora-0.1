@@ -1,0 +1,100 @@
+import 'reflect-metadata';
+import { describe, expect, it, vi } from 'vitest';
+import { SetupService } from '../src/setup/setup.service';
+
+/** Simula transação serializada pelo advisory lock, com commit só no sucesso. */
+function fakeDatabase() {
+  const state = { settings: new Set<string>(), users: 0 };
+  const order: string[] = [];
+  let lock: Promise<unknown> = Promise.resolve();
+
+  const client = (draft: { settings: Set<string>; users: number }) => ({
+    serverSetting: {
+      findUnique: async ({ where }: { where: { key: string } }) =>
+        draft.settings.has(where.key) ? { key: where.key } : null,
+      createMany: async ({ data }: { data: { key: string }[] }) => {
+        for (const { key } of data) {
+          if (draft.settings.has(key)) throw new Error('P2002');
+          draft.settings.add(key);
+        }
+      },
+      findMany: async () => [],
+    },
+    user: {
+      count: async () => draft.users,
+      create: async () => {
+        draft.users += 1;
+        return { id: 'u', name: 'A', email: 'a@b.co', preference: null, role: { id: 'r', name: 'Administrator', permissions: [] } };
+      },
+    },
+    permission: { createMany: async () => ({}), findMany: async () => [] },
+    role: {
+      createMany: async () => ({ count: 0 }),
+      findUniqueOrThrow: async () => ({ id: 'r' }),
+    },
+    rolePermission: { createMany: async () => ({}) },
+    auditLog: { create: async () => ({}) },
+    $executeRaw: async () => {
+      order.push('lock');
+    },
+  });
+
+  const prisma = {
+    ...client(state),
+    $transaction: <T>(run: (tx: ReturnType<typeof client>) => Promise<T>): Promise<T> => {
+      const next = lock.then(async () => {
+        const draft = { settings: new Set(state.settings), users: state.users };
+        const result = await run(client(draft));
+        state.settings = draft.settings;
+        state.users = draft.users;
+        return result;
+      });
+      lock = next.catch(() => undefined);
+      return next;
+    },
+  };
+  return { prisma, state, order };
+}
+
+const input = {
+  language: 'pt-BR',
+  serverName: 'Casa',
+  admin: { name: 'Admin', email: 'A@B.co', password: 'frase longa 42' },
+};
+const meta = { ip: null, userAgent: null };
+
+function service(prisma: unknown) {
+  const sessions = { create: vi.fn(async () => ({ token: 't', expiresAt: new Date() })) };
+  return new SetupService(prisma as never, { available: async () => [] } as never, sessions as never);
+}
+
+describe('setup atômico', () => {
+  it('só permite um administrador em requisições concorrentes', async () => {
+    const db = fakeDatabase();
+    const setup = service(db.prisma);
+    const results = await Promise.allSettled([setup.run(input, meta), setup.run(input, meta)]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(results.find((r) => r.status === 'rejected')).toMatchObject({
+      reason: { code: 'SETUP_ALREADY_COMPLETED' },
+    });
+    expect(db.state.users).toBe(1);
+    // Ambas passaram a checagem prévia; a proteção veio da releitura após o lock.
+    expect(db.order).toHaveLength(2);
+  });
+
+  it('nunca roda de novo depois de concluído', async () => {
+    const db = fakeDatabase();
+    await service(db.prisma).run(input, meta);
+    await expect(service(db.prisma).run(input, meta)).rejects.toMatchObject({
+      code: 'SETUP_ALREADY_COMPLETED',
+    });
+  });
+
+  it('recusa senha fraca antes de gravar', async () => {
+    const db = fakeDatabase();
+    await expect(
+      service(db.prisma).run({ ...input, admin: { ...input.admin, password: '123' } }, meta),
+    ).rejects.toMatchObject({ code: 'WEAK_PASSWORD' });
+    expect(db.state.users).toBe(0);
+  });
+});

@@ -1,0 +1,22 @@
+{
+  "name": "@nexora/worker",
+  "version": "0.1.0",
+  "private": true,
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "start": "node --env-file-if-exists=../../.env dist/main.js",
+    "dev": "npm run build && node --env-file-if-exists=../../.env --watch dist/main.js"
+  },
+  "dependencies": {
+    "@nexora/catalog": "0.1.0",
+    "@nexora/config": "0.1.0",
+    "@nexora/database": "0.1.0",
+    "@nexora/media": "0.1.0",
+    "@nexora/shared": "0.1.0",
+    "bullmq": "5.81.6",
+    "ioredis": "^5.11.1"
+  }
+}

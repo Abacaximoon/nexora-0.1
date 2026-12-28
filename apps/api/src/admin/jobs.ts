@@ -1,0 +1,165 @@
+import { Controller, Get, HttpCode, Injectable, Param, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
+import { ApiCookieAuth, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
+import type { ProcessingJob } from '@nexora/database';
+import type { SessionUser } from '@nexora/shared';
+import { IsIn } from 'class-validator';
+import type { Response } from 'express';
+import { CurrentUser, RequirePermissions } from '../auth/decorators';
+import { visibleLibraries } from '../core/access';
+import { AuditService } from '../core/audit.service';
+import { conflict, notFound } from '../core/errors';
+import { Optional, PageQueryDto } from '../core/pagination';
+import { PrismaService } from '../core/prisma.service';
+import { QueueService } from '../core/queue.service';
+import type { AuthContext } from '../core/request';
+
+const STATUSES = ['QUEUED', 'RUNNING', 'COMPLETED', 'FAILED', 'CANCELLED'] as const;
+const TYPES = ['SCAN', 'PROBE', 'METADATA', 'THUMBNAIL', 'SUBTITLE', 'TRANSCODE', 'BACKUP', 'IMPORT', 'CLEANUP'] as const;
+
+export class JobsQueryDto extends PageQueryDto {
+  @ApiPropertyOptional({ enum: STATUSES }) @Optional() @IsIn(STATUSES)
+  status?: (typeof STATUSES)[number];
+
+  @ApiPropertyOptional({ enum: TYPES }) @Optional() @IsIn(TYPES)
+  type?: (typeof TYPES)[number];
+}
+
+const toDto = (job: ProcessingJob) => ({
+  id: job.id,
+  type: job.type,
+  status: job.status,
+  progress: job.progress,
+  error: job.error,
+  attempts: job.attempts,
+  result: job.result,
+  targetId: job.targetId,
+  createdAt: job.createdAt.toISOString(),
+  startedAt: job.startedAt?.toISOString() ?? null,
+  finishedAt: job.finishedAt?.toISOString() ?? null,
+});
+
+@Injectable()
+export class JobsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly queue: QueueService,
+    private readonly audit: AuditService,
+  ) {}
+
+  async scan(libraryId: string, user: SessionUser) {
+    const library = await this.prisma.library.findFirst({
+      where: { id: libraryId, ...visibleLibraries(user) },
+    });
+    if (!library) throw notFound('Biblioteca não encontrada.');
+    const { job, created } = await this.queue.enqueue({ type: 'SCAN', targetId: libraryId, payload: { libraryId } });
+    if (created) {
+      await this.audit.record({
+        action: 'library.scan_requested',
+        userId: user.id,
+        targetType: 'Library',
+        targetId: libraryId,
+      });
+    }
+    return { jobId: job.id, status: job.status, created };
+  }
+
+  async list(query: JobsQueryDto) {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 30;
+    const where = { status: query.status, type: query.type };
+    const [total, rows] = await this.prisma.$transaction([
+      this.prisma.processingJob.count({ where }),
+      this.prisma.processingJob.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+    ]);
+    return { items: rows.map(toDto), page, limit, total, totalPages: Math.ceil(total / limit) };
+  }
+
+  private async find(id: string) {
+    const job = await this.prisma.processingJob.findUnique({ where: { id } });
+    if (!job) throw notFound('Job não encontrado.');
+    return job;
+  }
+
+  async retry(id: string, user: SessionUser) {
+    const job = await this.find(id);
+    if (job.status !== 'FAILED' && job.status !== 'CANCELLED') {
+      throw conflict('JOB_NOT_RETRYABLE', 'Somente jobs com falha ou cancelados podem ser repetidos.');
+    }
+    if (job.type === 'IMPORT' && job.targetId) {
+      const updated = await this.prisma.uploadSession.updateMany({
+        where: { id: job.targetId, status: { in: ['FAILED', 'PROCESSING'] }, finalPath: { not: null } },
+        data: { status: 'PROCESSING', error: null },
+      });
+      if (!updated.count) throw conflict('JOB_NOT_RETRYABLE', 'O upload deste job não pode ser reprocessado.');
+    }
+    const next = await this.queue.enqueue({
+      type: job.type,
+      targetId: job.targetId!,
+      payload: job.payload as object,
+    });
+    await this.audit.record({ action: 'job.retried', userId: user.id, targetType: 'ProcessingJob', targetId: id });
+    return toDto(next.job);
+  }
+
+  async cancel(id: string, user: SessionUser) {
+    const job = await this.find(id);
+    const cancelled = await this.prisma.processingJob.updateMany({
+      where: { id, status: 'QUEUED' },
+      data: { status: 'CANCELLED', dedupeKey: null, finishedAt: new Date() },
+    });
+    if (!cancelled.count) throw conflict('JOB_NOT_CANCELLABLE', 'Somente jobs na fila podem ser cancelados.');
+    await this.queue.remove(id);
+    if (job.type === 'IMPORT' && job.targetId) {
+      await this.prisma.uploadSession.updateMany({
+        where: { id: job.targetId, status: 'PROCESSING' },
+        data: { status: 'FAILED', error: 'Processamento cancelado.' },
+      });
+    }
+    await this.audit.record({ action: 'job.cancelled', userId: user.id, targetType: 'ProcessingJob', targetId: id });
+    return toDto(await this.find(id));
+  }
+}
+
+@ApiTags('jobs')
+@ApiCookieAuth()
+@Controller()
+export class JobsController {
+  constructor(private readonly jobs: JobsService) {}
+
+  @RequirePermissions('library.manage')
+  @Post('libraries/:id/scan')
+  async scan(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() auth: AuthContext,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const { created, ...result } = await this.jobs.scan(id, auth.user);
+    response.status(created ? 202 : 200);
+    return result;
+  }
+
+  @RequirePermissions('admin.access')
+  @Get('admin/jobs')
+  list(@Query() query: JobsQueryDto) {
+    return this.jobs.list(query);
+  }
+
+  @RequirePermissions('admin.access')
+  @Post('admin/jobs/:id/retry')
+  @HttpCode(202)
+  retry(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() auth: AuthContext) {
+    return this.jobs.retry(id, auth.user);
+  }
+
+  @RequirePermissions('admin.access')
+  @Post('admin/jobs/:id/cancel')
+  @HttpCode(200)
+  cancel(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() auth: AuthContext) {
+    return this.jobs.cancel(id, auth.user);
+  }
+}

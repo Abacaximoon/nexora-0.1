@@ -1,0 +1,112 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useToast } from '@/components/ui/toast';
+import { apiFetch } from '@/lib/api';
+import type {
+  EpisodeDetail,
+  HistoryItem,
+  HomeResponse,
+  MediaCardData,
+  MediaDetail,
+  Paged,
+  SearchParams,
+} from '@/lib/types';
+import { getErrorMessage } from '@/lib/utils';
+
+export const mediaKey = (id: string) => ['media', id] as const;
+export const episodeKey = (id: string) => ['episode', id] as const;
+
+/** Depois de qualquer mutação que mude cards, progresso ou metadados. */
+export function invalidateCatalog(client: QueryClient) {
+  return Promise.all(
+    ['home', 'search', 'me', 'media', 'episode', 'libraries'].map((key) =>
+      client.invalidateQueries({ queryKey: [key] }),
+    ),
+  );
+}
+
+export function useHome(enabled: boolean) {
+  return useQuery({
+    queryKey: ['home'],
+    queryFn: ({ signal }) => apiFetch<HomeResponse>('/api/home', { signal }),
+    enabled,
+    staleTime: 0,
+  });
+}
+
+export function useSearch(params: SearchParams) {
+  return useQuery({
+    queryKey: ['search', params],
+    queryFn: ({ signal }) => {
+      const search = new URLSearchParams();
+      for (const [key, value] of Object.entries(params)) {
+        if (value !== undefined && value !== '') search.set(key, String(value));
+      }
+      return apiFetch<Paged<MediaCardData>>(`/api/search?${search}`, { signal });
+    },
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useMediaDetail(id: string | undefined) {
+  return useQuery({
+    queryKey: mediaKey(id ?? ''),
+    queryFn: ({ signal }) => apiFetch<MediaDetail>(`/api/media/${encodeURIComponent(id!)}`, { signal }),
+    enabled: Boolean(id),
+  });
+}
+
+export function useEpisodeDetail(id: string | undefined) {
+  return useQuery({
+    queryKey: episodeKey(id ?? ''),
+    queryFn: ({ signal }) => apiFetch<EpisodeDetail>(`/api/episodes/${encodeURIComponent(id!)}`, { signal }),
+    enabled: Boolean(id),
+  });
+}
+
+export type FlaggedList = 'favorites' | 'watchlist';
+
+export function useFlagged(list: FlaggedList, page: number) {
+  return useQuery({
+    queryKey: ['me', list, page],
+    queryFn: ({ signal }) => apiFetch<Paged<MediaCardData>>(`/api/me/${list}?page=${page}&limit=40`, { signal }),
+    staleTime: 0,
+  });
+}
+
+export function useHistory(page: number) {
+  return useQuery({
+    queryKey: ['me', 'history', page],
+    queryFn: ({ signal }) => apiFetch<Paged<HistoryItem>>(`/api/me/history?page=${page}&limit=30`, { signal }),
+    staleTime: 0,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export type Flag = 'favorite' | 'watchlist';
+
+const FLAG_MESSAGES: Record<Flag, [string, string]> = {
+  favorite: ['Adicionado aos favoritos', 'Removido dos favoritos'],
+  watchlist: ['Adicionado à sua lista', 'Removido da sua lista'],
+};
+
+export function useSetFlag() {
+  const client = useQueryClient();
+  const toast = useToast();
+  return useMutation({
+    mutationFn: ({ id, flag, on }: { id: string; flag: Flag; on: boolean }) =>
+      apiFetch<void>(`/api/media/${encodeURIComponent(id)}/${flag}`, { method: on ? 'PUT' : 'DELETE' }),
+    onMutate: async ({ id, flag, on }) => {
+      await client.cancelQueries({ queryKey: mediaKey(id) });
+      const field = flag === 'favorite' ? 'isFavorite' : 'isInWatchlist';
+      const previous = client.getQueryData<MediaDetail>(mediaKey(id));
+      if (previous) client.setQueryData<MediaDetail>(mediaKey(id), { ...previous, [field]: on });
+      return { previous };
+    },
+    onSuccess: (_data, { flag, on }) => toast.success(FLAG_MESSAGES[flag][on ? 0 : 1]),
+    onError: (error, { id }, context) => {
+      if (context?.previous) client.setQueryData(mediaKey(id), context.previous);
+      toast.error('Não foi possível atualizar', getErrorMessage(error));
+    },
+    onSettled: () => invalidateCatalog(client),
+  });
+}

@@ -1,0 +1,845 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum LibraryType {
+  MOVIE
+  SERIES
+  ANIME
+  CARTOON
+  DOCUMENTARY
+  SHOW
+  COURSE
+  PERSONAL
+  MIXED
+  CUSTOM
+}
+
+enum LibraryLayout {
+  POSTER
+  BACKDROP
+  ADAPTIVE
+}
+
+enum MediaType {
+  MOVIE
+  SERIES
+  DOCUMENTARY
+  SHOW
+  COURSE
+  PERSONAL
+  OTHER
+}
+
+enum Availability {
+  AVAILABLE
+  UNAVAILABLE
+}
+
+enum StorageStatus {
+  READY
+  READ_ONLY
+  MISSING
+  UNAVAILABLE
+}
+
+enum ArtworkType {
+  POSTER
+  BACKDROP
+  LOGO
+  BANNER
+  THUMBNAIL
+  PROFILE
+}
+
+enum CreditRole {
+  ACTOR
+  DIRECTOR
+  WRITER
+  PRODUCER
+  COMPOSER
+  VOICE
+  OTHER
+}
+
+enum PlayableType {
+  MEDIA_ITEM
+  EPISODE
+}
+
+enum UploadStatus {
+  PENDING
+  UPLOADING
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum UploadMode {
+  AUTO
+  INBOX
+}
+
+enum InboxStatus {
+  NEW
+  MATCHED
+  NEEDS_REVIEW
+  IMPORTED
+  IGNORED
+}
+
+enum JobStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum ProcessingJobType {
+  SCAN
+  PROBE
+  METADATA
+  THUMBNAIL
+  SUBTITLE
+  TRANSCODE
+  BACKUP
+  IMPORT
+  CLEANUP
+}
+
+enum TranscodeStatus {
+  STARTING
+  ACTIVE
+  STOPPED
+  FAILED
+}
+
+// ---------- Identidade e acesso ----------
+
+model Role {
+  id            String           @id @default(uuid()) @db.Uuid
+  name          String           @unique
+  description   String?
+  isSystem      Boolean          @default(false)
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  users         User[]
+  permissions   RolePermission[]
+  libraryAccess LibraryAccess[]
+}
+
+model Permission {
+  id          String           @id @default(uuid()) @db.Uuid
+  code        String           @unique
+  description String
+  roles       RolePermission[]
+}
+
+model RolePermission {
+  roleId       String     @db.Uuid
+  permissionId String     @db.Uuid
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@index([permissionId])
+}
+
+model User {
+  id                  String    @id @default(uuid()) @db.Uuid
+  email               String    @unique
+  name                String
+  passwordHash        String
+  roleId              String    @db.Uuid
+  isActive            Boolean   @default(true)
+  avatarPath          String?
+  failedLoginAttempts Int       @default(0)
+  lockedUntil         DateTime?
+  lastLoginAt         DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  role              Role               @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  preference        UserPreference?
+  sessions          Session[]
+  devices           Device[]
+  favorites         Favorite[]
+  watchlist         Watchlist[]
+  ratings           Rating[]
+  progress          PlaybackProgress[]
+  history           PlaybackHistory[]
+  collections       Collection[]
+  uploads           UploadSession[]
+  transcodeSessions TranscodeSession[]
+  watchRooms        WatchRoom[]
+  notifications     Notification[]
+  auditLogs         AuditLog[]
+  backups           Backup[]
+
+  @@index([roleId])
+}
+
+model Device {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  name       String
+  platform   String?
+  createdAt  DateTime  @default(now())
+  lastSeenAt DateTime  @default(now())
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessions   Session[]
+
+  @@index([userId])
+}
+
+model Session {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  deviceId   String?   @db.Uuid
+  tokenHash  String    @unique
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime  @default(now())
+  lastSeenAt DateTime  @default(now())
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  device     Device?   @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([deviceId])
+  @@index([expiresAt])
+}
+
+model UserPreference {
+  userId       String  @id @db.Uuid
+  language     String  @default("pt-BR")
+  theme        String  @default("dark")
+  accentColor  String  @default("#7c5cff")
+  reduceMotion Boolean @default(false)
+  coverSize    String  @default("medium")
+  user         User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model ServerSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+// ---------- Armazenamento e bibliotecas ----------
+
+model StorageLocation {
+  id            String          @id @default(uuid()) @db.Uuid
+  name          String          @unique
+  path          String          @unique
+  status        StorageStatus   @default(UNAVAILABLE)
+  filesystemId  String?
+  lastCheckedAt DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  folders       LibraryFolder[]
+  files         MediaFile[]
+  inboxFiles    InboxFile[]
+}
+
+model Library {
+  id               String          @id @default(uuid()) @db.Uuid
+  name             String
+  slug             String          @unique
+  description      String?
+  type             LibraryType
+  icon             String?
+  layout           LibraryLayout   @default(POSTER)
+  coverAspect      String          @default("2:3")
+  metadataLanguage String          @default("pt-BR")
+  autoOrganize     Boolean         @default(false)
+  watchEnabled     Boolean         @default(true)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  folders          LibraryFolder[]
+  access           LibraryAccess[]
+  items            MediaItem[]
+  uploads          UploadSession[]
+  inboxFiles       InboxFile[]
+}
+
+model LibraryFolder {
+  id                String          @id @default(uuid()) @db.Uuid
+  libraryId         String          @db.Uuid
+  storageLocationId String          @db.Uuid
+  /// Caminho relativo ao local de armazenamento ("" = raiz).
+  relativePath      String          @default("")
+  createdAt         DateTime        @default(now())
+  library           Library         @relation(fields: [libraryId], references: [id], onDelete: Cascade)
+  storageLocation   StorageLocation @relation(fields: [storageLocationId], references: [id], onDelete: Restrict)
+
+  @@unique([libraryId, storageLocationId, relativePath])
+  @@index([storageLocationId])
+}
+
+model LibraryAccess {
+  roleId    String  @db.Uuid
+  libraryId String  @db.Uuid
+  role      Role    @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  library   Library @relation(fields: [libraryId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, libraryId])
+  @@index([libraryId])
+}
+
+// ---------- Catálogo ----------
+
+model MediaItem {
+  id             String       @id @default(uuid()) @db.Uuid
+  libraryId      String       @db.Uuid
+  type           MediaType
+  title          String
+  originalTitle  String?
+  sortTitle      String
+  searchText     String
+  year           Int?
+  overview       String?
+  contentRating  String?
+  runtimeMinutes Int?
+  availability   Availability @default(AVAILABLE)
+  lockedFields   String[]     @default([])
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  library          Library             @relation(fields: [libraryId], references: [id], onDelete: Restrict)
+  movie            Movie?
+  series           Series?
+  versions         MediaVersion[]
+  genres           MediaItemGenre[]
+  tags             MediaItemTag[]
+  categories       MediaItemCategory[]
+  credits          Credit[]
+  artwork          Artwork[]
+  externalMetadata ExternalMetadata[]
+  collectionItems  CollectionItem[]
+  inboxFiles       InboxFile[]
+  favorites        Favorite[]
+  watchlist        Watchlist[]
+  ratings          Rating[]
+
+  @@index([libraryId, sortTitle])
+  @@index([libraryId, createdAt])
+  @@index([libraryId, type])
+  @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin)
+}
+
+model Movie {
+  mediaItemId String    @id @db.Uuid
+  releaseDate DateTime? @db.Date
+  tagline     String?
+  mediaItem   MediaItem @relation(fields: [mediaItemId], references: [id], onDelete: Cascade)
+}
+
+model Series {
+  mediaItemId  String    @id @db.Uuid
+  status       String?
+  firstAirDate DateTime? @db.Date
+  mediaItem    MediaItem @relation(fields: [mediaItemId], references: [id], onDelete: Cascade)
+  seasons      Season[]
+}
+
+model Season {
+  id       String    @id @default(uuid()) @db.Uuid
+  seriesId String    @db.Uuid
+  number   Int
+  title    String?
+  overview String?
+  series   Series    @relation(fields: [seriesId], references: [mediaItemId], onDelete: Cascade)
+  episodes Episode[]
+  artwork  Artwork[]
+
+  @@unique([seriesId, number])
+}
+
+model Episode {
+  id             String         @id @default(uuid()) @db.Uuid
+  seasonId       String         @db.Uuid
+  number         Int
+  absoluteNumber Int?
+  title          String?
+  overview       String?
+  airDate        DateTime?      @db.Date
+  runtimeMinutes Int?
+  createdAt      DateTime       @default(now())
+  season         Season         @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  versions       MediaVersion[]
+  artwork        Artwork[]
+
+  @@unique([seasonId, number])
+}
+
+/// Pertence a um MediaItem OU a um Episode (CHECK na migração).
+model MediaVersion {
+  id              String             @id @default(uuid()) @db.Uuid
+  mediaItemId     String?            @db.Uuid
+  episodeId       String?            @db.Uuid
+  label           String
+  width           Int?
+  height          Int?
+  durationSeconds Float?
+  isPreferred     Boolean            @default(false)
+  createdAt       DateTime           @default(now())
+  mediaItem       MediaItem?         @relation(fields: [mediaItemId], references: [id], onDelete: Cascade)
+  episode         Episode?           @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+  files           MediaFile[]
+  audioTracks     AudioTrack[]
+  subtitleTracks  SubtitleTrack[]
+  chapters        Chapter[]
+  transcodes      TranscodeSession[]
+
+  @@index([mediaItemId])
+  @@index([episodeId])
+}
+
+model MediaFile {
+  id                String          @id @default(uuid()) @db.Uuid
+  versionId         String          @db.Uuid
+  storageLocationId String          @db.Uuid
+  relativePath      String
+  bytes             BigInt
+  checksum          String?
+  container         String?
+  videoCodec        String?
+  modifiedAt        DateTime?
+  availability      Availability    @default(AVAILABLE)
+  bitrate           BigInt?
+  hdrFormat         String?
+  probe             Json?
+  fingerprint       String?
+  originalFilename  String?
+  lastSeenAt        DateTime?
+  missingAt         DateTime?
+  createdAt         DateTime        @default(now())
+  version           MediaVersion    @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  storageLocation   StorageLocation @relation(fields: [storageLocationId], references: [id], onDelete: Restrict)
+
+  @@unique([storageLocationId, relativePath])
+  @@index([versionId])
+  @@index([checksum])
+}
+
+model AudioTrack {
+  id          String       @id @default(uuid()) @db.Uuid
+  versionId   String       @db.Uuid
+  streamIndex Int
+  codec       String
+  language    String?
+  title       String?
+  channels    Int?
+  isDefault   Boolean      @default(false)
+  version     MediaVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+
+  @@unique([versionId, streamIndex])
+}
+
+model SubtitleTrack {
+  id           String       @id @default(uuid()) @db.Uuid
+  versionId    String       @db.Uuid
+  streamIndex  Int?
+  externalPath String?
+  format       String
+  language     String?
+  title        String?
+  isDefault    Boolean      @default(false)
+  isForced     Boolean      @default(false)
+  version      MediaVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+
+  @@index([versionId])
+}
+
+model Chapter {
+  id           String       @id @default(uuid()) @db.Uuid
+  versionId    String       @db.Uuid
+  position     Int
+  title        String?
+  startSeconds Float
+  endSeconds   Float?
+  version      MediaVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+
+  @@unique([versionId, position])
+}
+
+model Artwork {
+  id          String      @id @default(uuid()) @db.Uuid
+  type        ArtworkType
+  mediaItemId String?     @db.Uuid
+  seasonId    String?     @db.Uuid
+  episodeId   String?     @db.Uuid
+  personId    String?     @db.Uuid
+  localPath   String?
+  remoteUrl   String?
+  language    String?
+  width       Int?
+  height      Int?
+  isPrimary   Boolean     @default(false)
+  createdAt   DateTime    @default(now())
+  mediaItem   MediaItem?  @relation(fields: [mediaItemId], references: [id], onDelete: Cascade)
+  season      Season?     @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  episode     Episode?    @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+  person      Person?     @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([mediaItemId, type])
+  @@index([seasonId])
+  @@index([episodeId])
+  @@index([personId])
+}
+
+model ExternalMetadata {
+  id          String    @id @default(uuid()) @db.Uuid
+  mediaItemId String    @db.Uuid
+  provider    String
+  externalId  String
+  payload     Json?
+  fetchedAt   DateTime  @default(now())
+  mediaItem   MediaItem @relation(fields: [mediaItemId], references: [id], onDelete: Cascade)
+
+  @@unique([mediaItemId, provider])
+  @@index([provider, externalId])
+}
+
+model Person {
+  id      String    @id @default(uuid()) @db.Uuid
+  name    String
+  bio     String?
+  credits Credit[]
+  artwork Artwork[]
+
+  @@index([name])
+}
+
+model Credit {
+  id            String     @id @default(uuid()) @db.Uuid
+  mediaItemId   String     @db.Uuid
+  personId      String     @db.Uuid
+  role          CreditRole
+  characterName String?
+  position      Int        @default(0)
+  mediaItem     MediaItem  @relation(fields: [mediaItemId], references: [id], onDelete: Cascade)
+  person        Person     @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([mediaItemId])
+  @@index([personId])
+}
+
+model Genre {
+  id    String           @id @default(uuid()) @db.Uuid
+  name  String           @unique
+  slug  String           @unique
+  items MediaItemGenre[]
+}
+
+model Tag {
+  id    String         @id @default(uuid()) @db.Uuid
+  name  String         @unique
+  slug  String         @unique
+  items MediaItemTag[]
+}
+
+model Category {
+  id    String              @id @default(uuid()) @db.Uuid
+  name  String              @unique
+  slug  String              @unique
+  items MediaItemCategory[]
+}
+
+model MediaItemGenre {
+  mediaItemId String    @db.Uuid
+  genreId     String    @db.Uuid
+  mediaItem   MediaItem @relation(fields: [mediaItemId], references: [id], onDelete: Cascade)
+  genre       Genre     @relation(fields: [genreId], references: [id], onDelete: Cascade)
+
+  @@id([mediaItemId, genreId])
+  @@index([genreId])
+}
+
+model MediaItemTag {
+  mediaItemId String    @db.Uuid
+  tagId       String    @db.Uuid
+  mediaItem   MediaItem @relation(fields: [mediaItemId], references: [id], onDelete: Cascade)
+  tag         Tag       @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([mediaItemId, tagId])
+  @@index([tagId])
+}
+
+model MediaItemCategory {
+  mediaItemId String    @db.Uuid
+  categoryId  String    @db.Uuid
+  mediaItem   MediaItem @relation(fields: [mediaItemId], references: [id], onDelete: Cascade)
+  category    Category  @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([mediaItemId, categoryId])
+  @@index([categoryId])
+}
+
+model Collection {
+  id          String           @id @default(uuid()) @db.Uuid
+  name        String
+  description String?
+  ownerId     String?          @db.Uuid
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  owner       User?            @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  items       CollectionItem[]
+
+  @@index([ownerId])
+}
+
+model CollectionItem {
+  collectionId String     @db.Uuid
+  mediaItemId  String     @db.Uuid
+  position     Int        @default(0)
+  collection   Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  mediaItem    MediaItem  @relation(fields: [mediaItemId], references: [id], onDelete: Cascade)
+
+  @@id([collectionId, mediaItemId])
+  @@index([mediaItemId])
+}
+
+// ---------- Dados do usuário ----------
+
+model Favorite {
+  userId      String    @db.Uuid
+  mediaItemId String    @db.Uuid
+  createdAt   DateTime  @default(now())
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mediaItem   MediaItem @relation(fields: [mediaItemId], references: [id], onDelete: Cascade)
+
+  @@id([userId, mediaItemId])
+  @@index([mediaItemId])
+}
+
+model Watchlist {
+  userId      String    @db.Uuid
+  mediaItemId String    @db.Uuid
+  createdAt   DateTime  @default(now())
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mediaItem   MediaItem @relation(fields: [mediaItemId], references: [id], onDelete: Cascade)
+
+  @@id([userId, mediaItemId])
+  @@index([mediaItemId])
+}
+
+/// value de 1 a 10 (CHECK na migração).
+model Rating {
+  userId      String    @db.Uuid
+  mediaItemId String    @db.Uuid
+  value       Int
+  updatedAt   DateTime  @updatedAt
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mediaItem   MediaItem @relation(fields: [mediaItemId], references: [id], onDelete: Cascade)
+
+  @@id([userId, mediaItemId])
+  @@index([mediaItemId])
+}
+
+model PlaybackProgress {
+  userId          String       @db.Uuid
+  playableType    PlayableType
+  playableId      String       @db.Uuid
+  positionSeconds Float
+  durationSeconds Float
+  completed       Boolean      @default(false)
+  updatedAt       DateTime     @updatedAt
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, playableType, playableId])
+  @@index([userId, updatedAt])
+}
+
+model PlaybackHistory {
+  id              String       @id @default(uuid()) @db.Uuid
+  userId          String       @db.Uuid
+  playableType    PlayableType
+  playableId      String       @db.Uuid
+  startedAt       DateTime     @default(now())
+  lastActivityAt  DateTime     @default(now())
+  endedAt         DateTime?
+  positionSeconds Float        @default(0)
+  deviceName      String?
+  ipAddress       String?
+  userAgent       String?
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, startedAt])
+  @@index([endedAt, lastActivityAt])
+}
+
+// ---------- Ingestão e processamento ----------
+
+model UploadSession {
+  id            String       @id @default(uuid()) @db.Uuid
+  userId        String       @db.Uuid
+  libraryId     String?      @db.Uuid
+  fileName      String
+  tempPath      String
+  totalBytes    BigInt
+  receivedBytes BigInt       @default(0)
+  checksum      String?
+  status        UploadStatus @default(PENDING)
+  mode          UploadMode   @default(INBOX)
+  finalPath     String?
+  mimeType      String?
+  relativePath  String?
+  metadata      Json?
+  error         String?
+  completedAt   DateTime?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  expiresAt     DateTime
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  library       Library?     @relation(fields: [libraryId], references: [id], onDelete: SetNull)
+  inboxFile     InboxFile?
+
+  @@index([userId])
+  @@index([libraryId])
+  @@index([status, expiresAt])
+}
+
+/// Origem: um upload OU um arquivo já existente no armazenamento (CHECK na migração).
+model InboxFile {
+  id                String           @id @default(uuid()) @db.Uuid
+  storageLocationId String?          @db.Uuid
+  uploadSessionId   String?          @unique @db.Uuid
+  libraryId         String?          @db.Uuid
+  mediaItemId       String?          @db.Uuid
+  relativePath      String
+  originalFilename  String?
+  bytes             BigInt
+  status            InboxStatus      @default(NEW)
+  suggestion        Json?
+  probe             Json?
+  error             String?
+  trashedAt         DateTime?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  storageLocation   StorageLocation? @relation(fields: [storageLocationId], references: [id], onDelete: Cascade)
+  uploadSession     UploadSession?   @relation(fields: [uploadSessionId], references: [id], onDelete: Cascade)
+  library           Library?         @relation(fields: [libraryId], references: [id], onDelete: SetNull)
+  mediaItem         MediaItem?       @relation(fields: [mediaItemId], references: [id], onDelete: SetNull)
+  importJobs        ImportJob[]
+
+  @@unique([storageLocationId, relativePath])
+  @@index([libraryId])
+  @@index([mediaItemId])
+  @@index([status])
+}
+
+model ImportJob {
+  id          String     @id @default(uuid()) @db.Uuid
+  inboxFileId String?    @db.Uuid
+  status      JobStatus  @default(QUEUED)
+  error       String?
+  createdAt   DateTime   @default(now())
+  finishedAt  DateTime?
+  inboxFile   InboxFile? @relation(fields: [inboxFileId], references: [id], onDelete: SetNull)
+
+  @@index([inboxFileId])
+  @@index([status])
+}
+
+model ProcessingJob {
+  id         String            @id @default(uuid()) @db.Uuid
+  type       ProcessingJobType
+  status     JobStatus         @default(QUEUED)
+  progress   Int               @default(0)
+  payload    Json?
+  result     Json?
+  targetId   String?
+  /// Preenchido só enquanto o job está ativo, para impedir duplicatas.
+  dedupeKey  String?           @unique
+  error      String?
+  attempts   Int               @default(0)
+  createdAt  DateTime          @default(now())
+  startedAt  DateTime?
+  finishedAt DateTime?
+
+  @@index([status, createdAt])
+  @@index([type, targetId, createdAt])
+}
+
+model TranscodeSession {
+  id             String          @id @default(uuid()) @db.Uuid
+  userId         String          @db.Uuid
+  versionId      String          @db.Uuid
+  status         TranscodeStatus @default(STARTING)
+  profile        String
+  createdAt      DateTime        @default(now())
+  lastActivityAt DateTime        @default(now())
+  endedAt        DateTime?
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  version        MediaVersion    @relation(fields: [versionId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([versionId])
+  @@index([status])
+}
+
+model WatchRoom {
+  id           String        @id @default(uuid()) @db.Uuid
+  hostId       String        @db.Uuid
+  name         String
+  inviteHash   String        @unique
+  playableType PlayableType?
+  playableId   String?       @db.Uuid
+  createdAt    DateTime      @default(now())
+  closedAt     DateTime?
+  host         User          @relation(fields: [hostId], references: [id], onDelete: Cascade)
+
+  @@index([hostId])
+}
+
+model Notification {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  type      String
+  title     String
+  body      String?
+  createdAt DateTime  @default(now())
+  readAt    DateTime?
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String?  @db.Uuid
+  action     String
+  targetType String?
+  targetId   String?
+  ipAddress  String?
+  details    Json?
+  createdAt  DateTime @default(now())
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([userId])
+  @@index([action])
+}
+
+model Backup {
+  id          String    @id @default(uuid()) @db.Uuid
+  createdById String?   @db.Uuid
+  fileName    String
+  bytes       BigInt?
+  status      JobStatus @default(QUEUED)
+  createdAt   DateTime  @default(now())
+  finishedAt  DateTime?
+  createdBy   User?     @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([createdById])
+}

@@ -1,0 +1,212 @@
+import { Injectable } from '@nestjs/common';
+import type { Prisma } from '@nexora/database';
+import { ADMINISTRATOR_ROLE, type SessionUser } from '@nexora/shared';
+import path from 'node:path';
+import { assertStrongPassword, hashPassword } from '../auth/password';
+import { toSessionUser, userWithAccess } from '../auth/session-user';
+import { SessionService } from '../auth/session.service';
+import { ensureRoles } from '../bootstrap/roles.service';
+import { auditData } from '../core/audit.service';
+import { badRequest, conflict } from '../core/errors';
+import { PrismaService } from '../core/prisma.service';
+import type { ClientMeta } from '../core/request';
+import { APP_VERSION } from '../core/version';
+import { folderOverlap, foldersOverlap, insertLibrary, type NewLibrary } from '../libraries/library.writer';
+import { statusOf, type DirectoryInfo } from '@nexora/media';
+import { isWithin } from '@nexora/media';
+import { StorageService, type PlannedFolder } from '../storage/storage.service';
+import { detectHardware } from '../system/hardware';
+import type { SetupDto, SetupLibraryDto } from './setup.dto';
+
+const SETUP_KEY = 'setup.completed';
+
+interface PlannedLocation {
+  name: string;
+  path: string;
+  info: DirectoryInfo;
+}
+
+interface PlannedLibrary {
+  data: NewLibrary;
+  folder: PlannedFolder | null;
+  roleIds?: string[];
+}
+
+const alreadyCompleted = () =>
+  conflict('SETUP_ALREADY_COMPLETED', 'A configuração inicial já foi concluída.');
+
+@Injectable()
+export class SetupService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly storage: StorageService,
+    private readonly sessions: SessionService,
+  ) {}
+
+  async status() {
+    const [completed, settings, hardware] = await Promise.all([
+      this.isCompleted(this.prisma),
+      this.prisma.serverSetting.findMany({ where: { key: { in: ['server.name', 'server.language'] } } }),
+      detectHardware(),
+    ]);
+    const setting = (key: string, fallback: string) => {
+      const value = settings.find((entry) => entry.key === key)?.value;
+      return typeof value === 'string' ? value : fallback;
+    };
+    return {
+      needsSetup: !completed,
+      serverName: setting('server.name', 'Nexora'),
+      language: setting('server.language', 'pt-BR'),
+      version: APP_VERSION,
+      // Depois do setup a rota pública não expõe a estrutura de pastas.
+      availableRoots: completed ? [] : await this.storage.available(),
+      hardware,
+    };
+  }
+
+  async run(input: SetupDto, meta: ClientMeta): Promise<{ user: SessionUser; token: string; expiresAt: Date }> {
+    // Checagem antecipada: evita trabalho (e criação de pastas) em servidor já configurado.
+    if (await this.isCompleted(this.prisma)) throw alreadyCompleted();
+    assertStrongPassword(input.admin.password);
+
+    const locations = await this.planLocations(input);
+    const libraries = await this.planLibraries(input.libraries ?? [], locations);
+    const passwordHash = await hashPassword(input.admin.password);
+
+    const created: string[] = [];
+    const transaction = this.prisma.$transaction(
+      async (tx) => {
+        // Serializa setups concorrentes; o segundo só prossegue após o commit do primeiro.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('nexora.setup'))`;
+        if (await this.isCompleted(tx)) throw alreadyCompleted();
+
+        await ensureRoles(tx);
+        const adminRole = await tx.role.findUniqueOrThrow({ where: { name: ADMINISTRATOR_ROLE } });
+        const user = await tx.user.create({
+          data: {
+            name: input.admin.name,
+            email: input.admin.email.toLowerCase(),
+            passwordHash,
+            roleId: adminRole.id,
+            lastLoginAt: new Date(),
+            preference: {
+              create: { language: input.language, accentColor: input.appearance?.accentColor },
+            },
+          },
+          include: userWithAccess,
+        });
+
+        const settings: { key: string; value: Prisma.InputJsonValue }[] = [
+          // Chave primária: segunda garantia de que o setup acontece uma vez só.
+          { key: SETUP_KEY, value: { completedAt: new Date().toISOString() } },
+          { key: 'server.name', value: input.serverName },
+          { key: 'server.language', value: input.language },
+        ];
+        if (input.transcode) settings.push({ key: 'transcode', value: { ...input.transcode } });
+        if (input.appearance) settings.push({ key: 'appearance', value: { ...input.appearance } });
+        await tx.serverSetting.createMany({ data: settings });
+
+        const locationIds = new Map<string, string>();
+        for (const location of locations) {
+          const created = await tx.storageLocation.create({
+            data: {
+              name: location.name,
+              path: location.path,
+              status: statusOf(location.info),
+              filesystemId: location.info.filesystemId,
+              lastCheckedAt: new Date(),
+            },
+          });
+          locationIds.set(location.path, created.id);
+        }
+
+        for (const library of libraries) {
+          const folders = library.folder
+            ? [
+                {
+                  storageLocationId: locationIds.get(library.folder.locationPath)!,
+                  relativePath: library.folder.relativePath,
+                },
+              ]
+            : [];
+          await insertLibrary(tx, library.data, folders, library.roleIds ?? [adminRole.id]);
+        }
+
+        const session = await this.sessions.create(user.id, meta, tx);
+        await tx.auditLog.create({
+          data: auditData({
+            action: 'setup.completed',
+            userId: user.id,
+            ip: meta.ip,
+            details: { locations: locations.length, libraries: libraries.length },
+          }),
+        });
+        // Só agora, com tudo aceito pelo banco e sob o lock do setup.
+        for (const { folder } of libraries) {
+          if (folder) await this.storage.createFolder(folder, created);
+        }
+        return { user: toSessionUser(user), ...session };
+      },
+      { maxWait: 10_000, timeout: 30_000 },
+    );
+    try {
+      return await transaction;
+    } catch (error) {
+      if (created.length) await this.storage.removeCreated(created);
+      throw error;
+    }
+  }
+
+  private async isCompleted(db: Prisma.TransactionClient): Promise<boolean> {
+    const flag = await db.serverSetting.findUnique({ where: { key: SETUP_KEY } });
+    return Boolean(flag) || (await db.user.count()) > 0;
+  }
+
+  private async planLocations(input: SetupDto): Promise<PlannedLocation[]> {
+    const planned: PlannedLocation[] = [];
+    for (const location of input.storageLocations ?? []) {
+      const valid = await this.storage.validateLocationPath(location.path);
+      if (planned.some((p) => p.name === location.name || p.path === valid.path)) {
+        throw badRequest('DUPLICATE_STORAGE', 'Há locais de armazenamento repetidos.');
+      }
+      planned.push({ name: location.name, ...valid });
+    }
+    return planned;
+  }
+
+  private async planLibraries(
+    libraries: SetupLibraryDto[],
+    locations: PlannedLocation[],
+  ): Promise<PlannedLibrary[]> {
+    // Só valida: as pastas são criadas na transação do setup.
+    const chosen = libraries.map((library) => {
+      const { storageLocationPath, folderPath, roleIds, ...data } = library;
+      let location: PlannedLocation | undefined;
+      if (storageLocationPath) {
+        const wanted = path.resolve(storageLocationPath);
+        location = locations.find((entry) => entry.path === wanted);
+      } else if (folderPath) {
+        location = path.isAbsolute(folderPath)
+          ? locations.find((entry) => isWithin(entry.path, path.resolve(folderPath)))
+          : locations.length === 1
+            ? locations[0]
+            : undefined;
+      }
+      if ((storageLocationPath || folderPath) && !location) {
+        throw badRequest('STORAGE_NOT_FOUND', `Não há local de armazenamento para a biblioteca "${data.name}".`);
+      }
+      return { data, folderPath, location, roleIds };
+    });
+
+    const planned: PlannedLibrary[] = [];
+    for (const { data, folderPath, location, roleIds } of chosen) {
+      const folder = location ? await this.storage.planFolder(location.path, folderPath) : null;
+      const record = (f: PlannedFolder) => ({ storageLocationId: f.locationPath, relativePath: f.relativePath });
+      if (folder && planned.some((p) => p.folder && foldersOverlap(record(p.folder), record(folder)))) {
+        throw folderOverlap();
+      }
+      planned.push({ data, folder, roleIds });
+    }
+    return planned;
+  }
+}

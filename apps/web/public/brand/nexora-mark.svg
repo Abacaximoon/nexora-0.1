@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Nexora">
+  <defs>
+    <linearGradient id="g" x1="0" y1="32" x2="32" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#397BFF"/>
+      <stop offset="1" stop-color="#895CFF"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#g)" d="M4 4h7.500L21 17.500V4h7v24h-7.500L11 14.500V28H4z"/>
+</svg>

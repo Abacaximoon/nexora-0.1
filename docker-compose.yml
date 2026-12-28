@@ -1,0 +1,132 @@
+# Instalação com imagem pronta (Dockge ou docker compose), sem build.
+# Defina no .env POSTGRES_PASSWORD e REDIS_PASSWORD (somente letras e números: entram em URLs).
+# A imagem é privada: antes, o servidor precisa de "docker login ghcr.io" com um token read:packages.
+name: nexora
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-app: &app
+  image: ${NEXORA_IMAGE:-ghcr.io/abacaximoon/nexora-0.1:v0.1.0}
+  restart: unless-stopped
+  logging: *logging
+  security_opt:
+    - no-new-privileges:true
+  environment:
+    TZ: ${TZ:-Etc/UTC}
+    PUID: ${PUID:-1000}
+    PGID: ${PGID:-1000}
+    NEXORA_PORT: 8585
+    NEXORA_PUBLIC_URL: ${NEXORA_PUBLIC_URL:-}
+    COOKIE_SECURE: ${COOKIE_SECURE:-false}
+    SESSION_TTL_DAYS: ${SESSION_TTL_DAYS:-30}
+    CORS_ORIGINS: ${CORS_ORIGINS:-}
+    TRUST_PROXY: ${TRUST_PROXY:-0}
+    NEXORA_MEDIA_ROOTS: /media
+    NEXORA_UPLOADS_DIR: /uploads
+    NEXORA_MAX_UPLOAD_BYTES: ${NEXORA_MAX_UPLOAD_BYTES:-214748364800}
+    NEXORA_UPLOAD_EXPIRY_DAYS: ${NEXORA_UPLOAD_EXPIRY_DAYS:-7}
+    WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-2}
+    NEXORA_UPLOAD_RESERVE_BYTES: ${NEXORA_UPLOAD_RESERVE_BYTES:-536870912}
+    NEXORA_REQUEST_TIMEOUT_SECONDS: ${NEXORA_REQUEST_TIMEOUT_SECONDS:-21600}
+    NEXORA_JOB_RETENTION_DAYS: ${NEXORA_JOB_RETENTION_DAYS:-30}
+    ARGON2_CONCURRENCY: ${ARGON2_CONCURRENCY:-2}
+    DATABASE_URL: postgresql://nexora:${POSTGRES_PASSWORD:?defina no .env}@postgres:5432/nexora?schema=public
+    REDIS_URL: redis://:${REDIS_PASSWORD:?defina no .env}@redis:6379
+  volumes:
+    - config:/config
+    - cache:/cache
+    - transcode:/transcode
+    - uploads:/uploads
+    - backups:/backups
+    - ${NEXORA_MEDIA_PATH:-./media}:/media
+
+services:
+  nexora:
+    <<: *app
+    command: ["api"]
+    ports:
+      - "${NEXORA_PORT:-8585}:8585"
+    networks: [frontend, backend]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8585/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  # Mesma imagem; só a API aplica migrações, por isso o worker espera ela ficar saudável.
+  nexora-worker:
+    <<: *app
+    command: ["worker"]
+    networks: [backend]
+    stop_grace_period: 60s
+    depends_on:
+      nexora:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "cat /proc/[0-9]*/cmdline 2>/dev/null | tr '\\0' ' ' | grep -q 'apps/worker/dist/main[.]js'"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  postgres:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_USER: nexora
+      POSTGRES_DB: nexora
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina no .env}
+      TZ: ${TZ:-Etc/UTC}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nexora -d nexora"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-bookworm
+    restart: unless-stopped
+    logging: *logging
+    command: ["sh", "-c", "exec redis-server --appendonly yes --maxmemory-policy noeviction --requirepass \"$$REDIS_PASSWORD\""]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?defina no .env}
+      TZ: ${TZ:-Etc/UTC}
+    volumes:
+      - redis-data:/data
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+networks:
+  frontend:
+  backend:
+    internal: true
+
+volumes:
+  config:
+  cache:
+  transcode:
+  uploads:
+  backups:
+  postgres-data:
+  redis-data:

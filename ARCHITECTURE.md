@@ -1,6 +1,6 @@
 # Arquitetura do Nexora
 
-Documento do estado **real** do código (pré-v1.0; árvore `0.2.0-beta.3`, **publicada** como pré-release privada de código-fonte — commit `395915a` na `main`, tag `v0.2.0-beta.3`, [release](https://github.com/Abacaximoon/nexora-0.1/releases/tag/v0.2.0-beta.3) sem assets, sem imagem GHCR e sem deploy; CI verde em todos os trabalhos, incluído o build da imagem sem publicar, [run 52357405215](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52357405215); validação local registrada em `TASKS.md`). Onde algo ainda não existe, está dito como tal.
+Documento do estado **real** do código (pré-v1.0; árvore `0.2.0-beta.3`, **publicada** como pré-release privada com código-fonte e imagem Docker privada — commit `395915a` na `main`, tag `v0.2.0-beta.3`, [release](https://github.com/Abacaximoon/nexora-0.1/releases/tag/v0.2.0-beta.3) sem assets binários, editada para referir a imagem e o run; sem deploy. CI verde em todos os trabalhos ([run 52357405215](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52357405215)), com a imagem publicada **somente** no pacote privado `ghcr.io/abacaximoon/nexora-private` (`v0.2.0-beta.3`/`latest`; workflow manual `publish-ghcr-current.yml` — build, inspeção, stack de teste e publicação; run 52363117144); os pacotes `nexora` (público) e `nexora-0.1` (histórico) estão intactos; validação local registrada em `TASKS.md`). Onde algo ainda não existe, está dito como tal.
 
 ## Visão geral
 
@@ -163,7 +163,7 @@ Tema escuro com tokens Tailwind 4 (`--color-bg/surface/line/...`), fontes Inter/
 | `.incoming`/`.trash` nunca apagados automaticamente | recuperação manual; `.trash` exige limpeza humana |
 | SRT→VTT em memória ≤ 10 MiB | legendas reais raramente passam disso; evita streaming do parse |
 | PostgreSQL/Redis internos no Compose | autocontenção do host; rede `backend` é `internal: true`, nada esposto |
-| Um único `compose.yaml` com build local (sem GHCR na instalação) | antes eram 4 arquivos de compose + `Dockerfile.download`; simplifica Dockge e evita registro privado como dependência; worker reutiliza a mesma imagem |
+| Um único `compose.yaml` com build local (via oficial da tag, fonte da verdade) | antes eram 4 arquivos de compose + `Dockerfile.download`; simplifica Dockge e dispensa registro na instalação padrão; worker reutiliza a mesma imagem. Desde a beta.3 há caminho alternativo documentado com a imagem pronta do **pacote privado** `ghcr.io/abacaximoon/nexora-private` (Compose sem `build:`, atualização via Update; ver docs/DOCKER.md) |
 | `NEXORA_DATA_PATH` único para media/uploads/cache/transcode/backups | um ponto de montagem para o usuário; subpastas criadas automaticamente; só `config`, `postgres-data` e `redis-data` seguem volumes nomeados |
 | Duas interfaces na mesma API (sem rotas/dados paralelos) | escolha é só de apresentação; `data-ui` + lazy loading evita baixar o bundle da Beta quem não a usa |
 | Erro padronizado + paginação `{items,page,limit,total,totalPages}` | contrato único (`core/errors.ts`, `core/pagination.ts`) |

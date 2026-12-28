@@ -3,7 +3,7 @@
 ## 0.2.0-beta.3 — correções da Beta 2
 
 - **Escopo:** corrige a compilação da interface no estágio Docker (o setup de tipos do web precisa entrar no contexto de build; a imagem final continua só com os arquivos compilados) e impede que soltar o botão direito selecione uma obra antes da escolha no menu, inclusive no Linux. Não há nova migração em relação à Beta 2.
-- **Versão:** `0.2.0-beta.3` sincronizada nos manifests, lockfile e Compose. A tag `v0.2.0-beta.2` é preservada, sem pré-release e sem imagem nova. Esta versão é uma pré-release privada de código-fonte, sem imagem Docker e sem deploy; a regra de avaliação limpa está em `AGENTS.md`.
+- **Versão:** `0.2.0-beta.3` sincronizada nos manifests, lockfile e Compose. A tag `v0.2.0-beta.2` é preservada, sem pré-release e sem imagem nova. Esta versão tem pré-release privada e imagem Docker privada; sem deploy; a regra de avaliação limpa está em `AGENTS.md`.
 
 ### Validação local — Beta 3
 
@@ -21,7 +21,10 @@
 ### Publicação da Beta 3
 
 - Commit `395915afedacfa6fdc2c2a1338df3ad3a53f5647` enviado para `main` no repositório privado.
-- Tag anotada `v0.2.0-beta.3` e [pré-release privada de código-fonte](https://github.com/Abacaximoon/nexora-0.1/releases/tag/v0.2.0-beta.3), sem assets e sem imagem Docker. A tag `v0.2.0-beta.2` foi preservada.
+- Tag anotada `v0.2.0-beta.3` e [pré-release privada](https://github.com/Abacaximoon/nexora-0.1/releases/tag/v0.2.0-beta.3), sem assets, atualizada para incluir a imagem Docker privada. A tag `v0.2.0-beta.2` foi preservada.
+- **Imagem privada:** `ghcr.io/abacaximoon/nexora-private:v0.2.0-beta.3` e `:latest`, no pacote privado novo `nexora-private`; o pacote público antigo `ghcr.io/abacaximoon/nexora` não foi alterado. O [run 52363117144](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52363117144) construiu e verificou a imagem (camadas, smoke, FFmpeg/Prisma, stack real com health `ok`/versão exata/SPA), publicou as duas tags e confirmou o pacote privado e a leitura anônima negada.
+- **Workflow:** `.github/workflows/publish-ghcr-current.yml`, manual, restrito a `main`, repositório privado, confirmação explícita, tag SemVer a partir de v0.2.0 com CI verde e versão igual ao `package.json`; workflows históricos v0.1.0 preservados.
+- **Atualização pelo Docker:** com a imagem privada e um Compose apontando para a tag `:latest` (API e worker), o Update do Dockge puxa a imagem e recria a stack sem baixar código. O Compose oficial da tag continua disponível para build local. O servidor não foi alterado por este host; migração real 0.1→0.2 em Docker/Dockge permanece não testada.
 
 ### Avaliação limpa — criada depois dos testes
 

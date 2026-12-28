@@ -1,11 +1,14 @@
 # Docker
 
 A instalação compila a imagem **localmente** (`nexora:0.2.0-beta.3`) a partir do código, com o
-`compose.yaml` da raiz, via `docker compose` ou Dockge. Não depende de GHCR nem de imagem privada.
+`compose.yaml` da raiz, via `docker compose` ou Dockge. O Compose oficial da tag não depende de
+registro. Há também a **imagem pronta no GHCR privado** (`ghcr.io/abacaximoon/nexora-private`,
+pacote **privado**, tags `v0.2.0-beta.3` e `latest`) — ver
+[Atualização pelo GHCR privado](#atualização-pelo-ghcr-privado-imagem-pronta).
 São 4 serviços (`nexora`, `nexora-worker`, `postgres`, `redis`); só a porta 8585 é publicada — e,
 por padrão, **apenas no próprio servidor** (loopback).
 
-**Estado:** o **build da imagem foi validado na CI da Beta 3** ([run 52357405215](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52357405215), sem publicar a imagem), mas a stack completa desta versão **nunca foi executada em Docker/Dockge neste host**. O teste de CI não simula uma atualização com os dados do servidor.
+**Estado:** a imagem foi compilada e inspecionada na CI da Beta 3 ([run 52357405215](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52357405215)) e publicada no pacote privado com subida de uma stack de teste no runner Linux ([run 52363117144](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52363117144)). A stack **no host do usuário** e o **upgrade real com dados da 0.1** nunca foram testados; esses testes não simulam uma atualização com os dados do servidor.
 
 ## Requisitos
 
@@ -29,9 +32,12 @@ apaga os volumes nomeados, inclusive o banco (não apaga `NEXORA_DATA_PATH`).
 ## O botão Update do Dockge instala a Beta 3?
 
 **Não por si só.** O Update busca as imagens indicadas no Compose atual e, se a stack estiver
-ativa, reaplica a configuração. Não baixa o código do Git nem troca o arquivo Compose pela versão
-da pré-release. Uma referência a `:v0.1.0` continua nessa versão. A `v0.2.0-beta.3` é uma
-pré-release privada de **código-fonte**, sem imagem nova no GHCR.
+ativa, reaplica a configuração. Ele **não baixa o código do Git** nem troca o arquivo Compose pela
+versão da pré-release. Com o Compose oficial da tag (build local a partir do código), o Update
+sozinho não instala a Beta 3 — siga os passos abaixo. Com o Compose apontando para a **imagem
+pronta do GHCR privado** (sem `build:`), o Update puxa a tag `latest` e recria a stack: veja a
+seção [Atualização pelo GHCR privado](#atualização-pelo-ghcr-privado-imagem-pronta). A release
+`v0.2.0-beta.3` é privada, sem assets binários, editada para referir a imagem e o run da CI.
 
 1. Antes de alterar a stack, confira no editor as entradas `image:`, `build:`, `ports:` e
    `volumes:`. Guarde o Compose e o `.env` atuais em local privado. Faça e verifique o
@@ -49,6 +55,18 @@ pré-release privada de **código-fonte**, sem imagem nova no GHCR.
    catálogo, a reprodução e as pendências. Se aparecer o assistente inicial numa instalação já
    configurada, **não crie outra conta**: pare e confira o projeto e o volume do PostgreSQL.
    Se precisar voltar, valide a restauração do backup em um ambiente separado antes da troca.
+
+## Atualização pelo GHCR privado (imagem pronta)
+
+Com autorização explícita, a imagem da Beta 3 foi publicada **somente** no pacote **privado** `ghcr.io/abacaximoon/nexora-private` (tags `v0.2.0-beta.3` e `latest`) pelo workflow manual `publish-ghcr-current.yml` — que exige `main`, confirmação, tag SemVer ≥ 0.2 e CI verde, e que constrói, inspeciona e sobe uma stack de teste antes de publicar ([run 52363117144](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52363117144)). O pacote público `ghcr.io/abacaximoon/nexora` e o histórico `ghcr.io/abacaximoon/nexora-0.1` não foram alterados; leitura anônima do pacote novo é negada.
+
+1. **Backup antes**: dump do banco, volumes `config`/`postgres-data`/`redis-data` e pastas de `NEXORA_DATA_PATH` ([rotina manual](#backup-ainda-sem-rotina-no-produto)). Não exclua stack nem volumes.
+2. No host, autentique no GHCR: `docker login ghcr.io`, usando um token com escopo `read:packages` (as credenciais ficam no Docker do host; nunca no Compose nem no Git).
+3. Use um Compose em que API e worker apontem para `image: ghcr.io/abacaximoon/nexora-private:latest` **sem** bloco `build:` (o Compose oficial da tag continua o caminho de build local a partir do código).
+4. No Dockge, **Update** puxa a `latest` e recria a stack — sem download de código do Git.
+5. Preserve a identidade do projeto, os volumes e as montagens. Depois, confira em `http://127.0.0.1:8585/api/health` o `version` esperado e `status: ok`; valide worker, catálogo, reprodução e pendências.
+
+Alternativa sem Dockge (workspace do usuário): edite o Compose da stack no arquivo em disco para o formato do passo 3, mantendo os mesmos volumes, e suba a stack de novo pelo Compose. Para reprodutibilidade, prefira a tag fixa `v0.2.0-beta.3` à `latest`. A atualização 0.1→0.2 **com dados reais** permanece sem teste — siga a seção abaixo quando for o seu caso.
 
 ## Atualizando de uma instalação 0.1.0
 

@@ -2,7 +2,7 @@
 
 > **Projeto em desenvolvimento — Nexora 0.2.0 Beta** (versão técnica `0.2.0-beta.3`).
 > Esta é uma versão de desenvolvimento do Nexora. Algumas funcionalidades podem apresentar instabilidades ou sofrer alterações.
-> **A Beta 3 é uma pré-release privada de código-fonte** ([v0.2.0-beta.3](https://github.com/Abacaximoon/nexora-0.1/releases/tag/v0.2.0-beta.3), sem assets e sem imagem GHCR); commit na `main` do repositório privado, e a CI passou em todos os trabalhos ([run 52357405215](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52357405215)), incluindo o build da imagem Docker sem publicar. Não há deploy automático. O botão **Update** do Dockge não baixa o código da nova versão. Se você já usa o Nexora, leia o [guia de atualização](docs/DOCKER.md#o-botão-update-do-dockge-instala-a-beta-3) antes de trocar o Compose.
+> **A Beta 3 é uma pré-release privada com código-fonte e imagem Docker privada** ([v0.2.0-beta.3](https://github.com/Abacaximoon/nexora-0.1/releases/tag/v0.2.0-beta.3), sem assets binários; editada para referir a imagem e o run da CI); commit na `main` do repositório privado, e a CI passou em todos os trabalhos ([run 52357405215](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52357405215)). Com autorização explícita do dono, a **imagem** foi publicada apenas como **pacote privado** `ghcr.io/abacaximoon/nexora-private` (tags `v0.2.0-beta.3` e `latest`) pelo novo workflow manual `publish-ghcr-current.yml` (build, inspeção, subida de stack de teste, publicação; [run 52363117144](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52363117144)); o pacote público `ghcr.io/abacaximoon/nexora` e o histórico privado `ghcr.io/abacaximoon/nexora-0.1` **não foram alterados**. Não há deploy automático nem release pública. O botão **Update** do Dockge não baixa código do Git — para usar a imagem pronta (Update puxa `latest`), veja [Atualização pelo GHCR privado](docs/DOCKER.md#atualização-pelo-ghcr-privado-imagem-pronta). Se você já usa o Nexora, leia o [guia de atualização](docs/DOCKER.md#o-botão-update-do-dockge-instala-a-beta-3) antes de trocar o Compose.
 
 O Nexora é um servidor pessoal de filmes, séries e vídeos. Você guarda os arquivos no seu próprio servidor e usa o navegador para organizar a biblioteca, assistir e continuar de onde parou. A partir da 0.2 há **duas interfaces completas** compartilhando a mesma API: **Beta** (nova, cinematográfica, animada) e **Minimalista** (visual original), escolhidas por usuário ou pelo padrão do servidor.
 
@@ -23,7 +23,7 @@ O Nexora é um servidor pessoal de filmes, séries e vídeos. Você guarda os ar
 
 ## Requisitos
 
-- **Instalação com Docker:** Docker + Compose v2 (ou Dockge) em Linux (ou Docker Desktop), porta 8585 livre (publicada **só no próprio servidor** por padrão) e disco para `NEXORA_DATA_PATH`. FFmpeg/FFprobe já vão na imagem. O build é feito **no seu host, a partir do código** — não há download de registro.
+- **Instalação com Docker:** Docker + Compose v2 (ou Dockge) em Linux (ou Docker Desktop), porta 8585 livre (publicada **só no próprio servidor** por padrão) e disco para `NEXORA_DATA_PATH`. FFmpeg/FFprobe já vão na imagem. O `compose.yaml` oficial da tag compila a imagem **no seu host, a partir do código** — sem download de registro; há como alternativa a imagem pronta do **GHCR privado** (leia [docs/DOCKER.md](docs/DOCKER.md#atualização-pelo-ghcr-privado-imagem-pronta)).
 - **Desenvolvimento local:** Node.js ≥ 24, PostgreSQL ≥ 12 (17 é o usado no Compose), Redis ≥ 7 e FFmpeg/FFprobe no PATH. Detalhes em [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## Instalar (Docker / Dockge) — exemplo
@@ -52,7 +52,7 @@ npm run dev -w @nexora/web                    # Vite em http://localhost:5173 (p
 - Sem backup/restauração automatizado (rotina manual em [docs/DOCKER.md](docs/DOCKER.md)), sem salas sincronizadas/WebSocket (o frontend faz polling), sem controle parental, 2FA, notificações e apps de TV.
 - **Execute uma única instância da API**: as travas de upload e da Caixa de Entrada são em memória.
 - Retomar upload após recarregar a página exige reselecionar o mesmo arquivo (a sessão retomada é a mesma, sem duplicar o envio).
-- A atualização da stack em Docker/Dockge com dados de uma instalação anterior **não foi validada**. O build da imagem passou na CI da Beta 3 ([run 52357405215](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52357405215)); a subida da stack e o upgrade real com volumes da 0.1 seguem sem teste. Consulte os [testes locais](TASKS.md).
+- A atualização da stack em Docker/Dockge com dados de uma instalação anterior **não foi validada**. O build e a inspeção da imagem passaram na CI da Beta 3 ([run 52357405215](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52357405215)), e a publicação privada subiu uma stack de teste no runner Linux ([run 52363117144](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52363117144)); mas a subida no host do usuário e o upgrade real com volumes da 0.1 seguem sem teste. Consulte os [testes locais](TASKS.md).
 - Testes E2E cobrem Chromium (desktop e celular emulado); Safari/Firefox, aparelho real, leitor de tela e zoom 200% não foram validados.
 - O projeto é privado e ainda não tem licença de distribuição pública.
 

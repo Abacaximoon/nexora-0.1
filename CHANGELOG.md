@@ -4,9 +4,13 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), 
 
 O Nexora permanece em desenvolvimento, sem versão estável. A imagem privada da linha `v0.1.0` no GHCR não foi substituída.
 
-## [0.2.0-beta.3] - pré-release privada de código-fonte
+## [0.2.0-beta.3] - pré-release privada com código-fonte e imagem Docker privada
 
-Para atualizar, use o código completo da tag `v0.2.0-beta.3` e siga o [guia de atualização](docs/DOCKER.md). Não há instalação automática nem nova migração de banco em relação à Beta 2. A CI passou em todos os trabalhos — lint, tipos, testes/integração, E2E, build da imagem (sem publicar) e auditoria ([run 52357405215](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52357405215)); pré-release privada de código-fonte em [v0.2.0-beta.3](https://github.com/Abacaximoon/nexora-0.1/releases/tag/v0.2.0-beta.3).
+Para atualizar, use o código completo da tag `v0.2.0-beta.3` e siga o [guia de atualização](docs/DOCKER.md). Não há instalação automática nem nova migração de banco em relação à Beta 2. A CI passou em todos os trabalhos — lint, tipos, testes/integração, E2E, build da imagem (sem publicar) e auditoria ([run 52357405215](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52357405215)); pré-release privada com código-fonte e imagem Docker privada em [v0.2.0-beta.3](https://github.com/Abacaximoon/nexora-0.1/releases/tag/v0.2.0-beta.3).
+
+### Publicado
+
+- Após autorização explícita do dono, a imagem da versão foi publicada **somente como pacote privado** `ghcr.io/abacaximoon/nexora-private` (tags `v0.2.0-beta.3` e `latest`) pelo novo workflow manual `publish-ghcr-current.yml` (exige `main`, confirmação, tag SemVer ≥ 0.2 e CI verde; constrói, inspeciona, sobe stack de teste e publica) — [run 52363117144](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52363117144), sucesso. O pacote público `ghcr.io/abacaximoon/nexora` e o histórico `ghcr.io/abacaximoon/nexora-0.1` não foram alterados; os workflows travados na `v0.1.0` seguem preservados. A release `v0.2.0-beta.3` continua sem assets e foi editada para incluir a referência à imagem e o link do run. Sem deploy, sem release pública.
 
 ### Corrigido
 

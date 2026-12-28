@@ -1,5 +1,7 @@
 # Nexora
 
+> **Projeto em andamento.** A versão 0.1.0 é destinada a testes. Ainda estamos desenvolvendo e validando recursos, e a instalação pode mudar nas próximas versões.
+
 O Nexora é um servidor pessoal de filmes, séries e vídeos. Você guarda os arquivos no seu próprio servidor e usa o navegador para organizar a biblioteca, assistir e continuar de onde parou.
 
 **v0.1.0 · Versão privada para testes** — [Compose para o Dockge](docker-compose.yml) · [Guia de instalação](docs/DOCKER.md)

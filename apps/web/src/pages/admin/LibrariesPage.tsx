@@ -53,7 +53,7 @@ export default function LibrariesPage() {
       ) : libraries.data.length === 0 ? (
         <EmptyState icon={<LibraryBig className="size-9" />} title="Nenhuma biblioteca" description="Crie uma biblioteca apontando para um local de armazenamento." action={createButton} />
       ) : (
-        <ul className="panel divide-y divide-line">
+        <ul className="ui-rows panel divide-y divide-line">
           {libraries.data.map((library) => {
             const Icon = libraryIcon(library);
             return (

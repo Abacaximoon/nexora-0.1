@@ -7,7 +7,7 @@ import {
   redisConnection,
   type QueueData,
 } from '@nexora/catalog';
-import { loadEnv } from '@nexora/config';
+import { APP_VERSION, loadEnv } from '@nexora/config';
 import { PrismaClient, type ProcessingJob } from '@nexora/database';
 import { PathGuard } from '@nexora/media';
 import { UnrecoverableError, Worker, type Job } from 'bullmq';
@@ -101,17 +101,22 @@ async function main(): Promise<void> {
     if (closing) return;
     closing = true;
     log('info', 'Encerrando', { signal });
-    await worker.close();
-    await queue.close();
-    await prisma.$disconnect();
-    connection.disconnect();
+    try {
+      await worker.close();
+      await queue.close();
+      await prisma.$disconnect();
+      connection.disconnect();
+    } catch (error) {
+      log('error', 'Falha ao encerrar', { error: (error as Error).message });
+      process.exit(1);
+    }
     process.exit(0);
   };
   process.on('SIGINT', () => void shutdown('SIGINT'));
   process.on('SIGTERM', () => void shutdown('SIGTERM'));
 
   await worker.waitUntilReady();
-  log('info', 'Worker pronto', { concurrency: env.workerConcurrency });
+  log('info', 'Worker pronto', { version: APP_VERSION, concurrency: env.workerConcurrency });
   try {
     await queue.upsertJobScheduler('cleanup', { every: 3_600_000 }, { name: JOB_NAMES.CLEANUP });
     await cleanup(context);

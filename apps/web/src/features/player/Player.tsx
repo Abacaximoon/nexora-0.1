@@ -6,16 +6,19 @@ import {
   Keyboard,
   Maximize,
   Minimize,
+  MoreHorizontal,
   Pause,
   PictureInPicture2,
   Play,
   RotateCcw,
   RotateCw,
   Settings,
+  SkipForward,
   Volume2,
   VolumeX,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { Button, buttonClass } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
@@ -24,7 +27,8 @@ import { episodeCode, getResumeDecision } from '@/features/media/logic';
 import { invalidateCatalog } from '@/features/media/queries';
 import { ApiError, apiFetch } from '@/lib/api';
 import { formatClock } from '@/lib/format';
-import type { Episode, MediaVersionInfo, PlayableType, PlaybackInfo } from '@/lib/types';
+import { useMediaQuery } from '@/lib/hooks';
+import type { MediaVersionInfo, NextEpisode, PlayableType, PlaybackInfo } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { CaptionsPanel, HelpPanel, InfoPanel, Panel, SettingsPanel, subtitleLabel, type PanelName } from './Panels';
 import { usePlayerPrefs } from './prefs';
@@ -35,7 +39,15 @@ import { useVideoSource } from './useVideoSource';
 const SAVE_EVERY_MS = 5000;
 const HIDE_AFTER_MS = 3000;
 const COUNTDOWN_SECONDS = 10;
-const MAX_RETRIES = 3;
+const MAX_FORMAT_RETRIES = 3;
+const SAVE_TIMEOUT_MS = 15_000;
+const PANEL_TITLES: Record<PanelName, string> = {
+  captions: 'Legendas',
+  settings: 'Configurações',
+  info: 'Informações técnicas',
+  help: 'Atalhos de teclado',
+  more: 'Mais opções',
+};
 
 type WebkitDocument = Document & { webkitFullscreenElement?: Element; webkitExitFullscreen?: () => void };
 type WebkitElement = HTMLElement & { webkitRequestFullscreen?: () => void };
@@ -47,10 +59,21 @@ export interface PlayerProps {
   playback: PlaybackInfo;
   version: MediaVersionInfo | undefined;
   backTo: string;
-  nextEpisode: Episode | null;
+  nextEpisode: NextEpisode | null;
   stageRef: RefObject<HTMLDivElement | null>;
   autostart: boolean;
-  onNext: (episode: Episode) => void;
+  onNext: (episode: NextEpisode) => void;
+}
+
+function nextDetails(episode: NextEpisode): string {
+  const minutes = episode.runtimeMinutes ?? (episode.durationSeconds ? Math.round(episode.durationSeconds / 60) : null);
+  const { progress } = episode;
+  return [
+    minutes ? `${minutes} min` : null,
+    progress && !progress.completed && progress.positionSeconds > 0 ? `continua de ${formatClock(progress.positionSeconds)}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 function ControlButton({ label, onClick, children, expanded }: { label: string; onClick: () => void; children: ReactNode; expanded?: boolean }) {
@@ -72,6 +95,10 @@ export function Player({ playableType, playableId, playback, version, backTo, ne
   const client = useQueryClient();
   const videoRef = useRef<HTMLVideoElement>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  const panelOpener = useRef<HTMLElement | null>(null);
+  const resumeAfterRetry = useRef(false);
+  const narrow = useMediaQuery('(max-width: 639px)');
   const [prefs, updatePrefs] = usePlayerPrefs();
   const [resume] = useState(() => getResumeDecision(playback.resume, playback.durationSeconds));
 
@@ -85,7 +112,8 @@ export function Player({ playableType, playableId, playback, version, backTo, ne
   const [panel, setPanel] = useState<PanelName | null>(null);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [fullscreen, setFullscreen] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; network: boolean } | null>(null);
+  const [formatFailures, setFormatFailures] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const [ended, setEnded] = useState(false);
   const [countdown, setCountdown] = useState<number | null>(null);
@@ -104,12 +132,18 @@ export function Player({ playableType, playableId, playback, version, backTo, ne
 
   const tracks = playback.subtitleTracks.filter((track) => track.url);
   const pipSupported = document.pictureInPictureEnabled === true;
+  const fullscreenSupported =
+    document.fullscreenEnabled === true ||
+    (document as { webkitFullscreenEnabled?: boolean }).webkitFullscreenEnabled === true ||
+    'webkitEnterFullscreen' in HTMLVideoElement.prototype;
 
   const warned = useRef(false);
   const [save] = useState(() =>
     createProgressSaver(
       { playableType, playableId },
-      (body) => apiFetch('/api/progress', { method: 'PUT', body, keepalive: true }),
+      // Com prazo: uma chamada pendurada não pode travar a cadeia de gravações.
+      (body) =>
+        apiFetch('/api/progress', { method: 'PUT', body, keepalive: true, signal: AbortSignal.timeout(SAVE_TIMEOUT_MS) }),
       (cause) => {
         if (cause instanceof ApiError && cause.status === 401) client.setQueryData(sessionKey, null);
         else if (!warned.current) {
@@ -121,18 +155,18 @@ export function Player({ playableType, playableId, playback, version, backTo, ne
   );
 
   const persist = useCallback(
-    (options?: { ended?: boolean; immediate?: boolean }) =>
+    (options?: { ended?: boolean }) =>
       readyRef.current ? save(positionRef.current, durationRef.current, options) : Promise.resolve(),
     [save],
   );
 
-  const onFatal = useCallback((message: string) => setError(message), []);
+  const onFatal = useCallback((message: string) => setError({ message, network: true }), []);
   const isHls = playback.method === 'HLS' || /\.m3u8($|\?)/i.test(playback.streamUrl);
   useVideoSource(videoRef, playback.streamUrl, isHls, attempt, onFatal);
 
   // Salva ao esconder/fechar a página e ao sair do player.
   useEffect(() => {
-    const flush = () => void persist({ immediate: true });
+    const flush = () => void persist();
     const onVisibility = () => document.visibilityState === 'hidden' && flush();
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pagehide', flush);
@@ -169,10 +203,11 @@ export function Player({ playableType, playableId, playback, version, backTo, ne
     if (!video) return;
     const elements = video.querySelectorAll('track');
     elements.forEach((element) => {
-      element.track.mode = element.dataset.trackId === subtitle ? 'showing' : 'disabled';
+      if (element.track) element.track.mode = element.dataset.trackId === subtitle ? 'showing' : 'disabled';
     });
   }, [subtitle]);
-  useEffect(applySubtitle, [applySubtitle]);
+  // `attempt` recria os elementos <track>.
+  useEffect(applySubtitle, [applySubtitle, attempt]);
 
   const showControls = useCallback(() => {
     setControlsVisible(true);
@@ -180,7 +215,8 @@ export function Player({ playableType, playableId, playback, version, backTo, ne
     hideTimer.current = window.setTimeout(() => {
       const focused = document.activeElement;
       // Não esconde o controle em foco pelo teclado.
-      if (controlsRef.current?.contains(focused) && focused?.matches(':focus-visible')) return;
+      const inPlayer = controlsRef.current?.contains(focused) || headerRef.current?.contains(focused);
+      if (inPlayer && focused?.matches(':focus-visible')) return;
       setControlsVisible(false);
     }, HIDE_AFTER_MS);
   }, []);
@@ -212,10 +248,12 @@ export function Player({ playableType, playableId, playback, version, backTo, ne
     [play, showControls],
   );
 
+  const autostarted = useRef(false);
   useEffect(() => {
-    if (autostart) start(resume.kind === 'resume' ? resume.position : 0);
-    // Só na montagem.
-  }, []);
+    if (!autostart || autostarted.current) return;
+    autostarted.current = true;
+    start(resume.kind === 'resume' ? resume.position : 0);
+  }, [autostart, resume, start]);
 
   const toggle = useCallback(() => {
     const video = videoRef.current;
@@ -270,7 +308,15 @@ export function Player({ playableType, playableId, playback, version, backTo, ne
     void action.catch(() => undefined);
   }, [pipSupported]);
 
-  const togglePanel = (name: PanelName) => setPanel((current) => (current === name ? null : name));
+  const togglePanel = (name: PanelName) => {
+    if (panel === null) panelOpener.current = document.activeElement as HTMLElement | null;
+    setPanel(panel === name ? null : name);
+  };
+  useEffect(() => {
+    if (panel !== null || !panelOpener.current) return;
+    if (panelOpener.current.isConnected) panelOpener.current.focus();
+    panelOpener.current = null;
+  }, [panel]);
 
   const run = (action: PlayerAction) => {
     switch (action.type) {
@@ -301,11 +347,14 @@ export function Player({ playableType, playableId, playback, version, backTo, ne
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      showControls();
+      // No Tab os controles precisam voltar antes de o navegador escolher o próximo foco.
+      if (event.key === 'Tab') flushSync(showControls);
+      else showControls();
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.key === 'Escape') {
         setPanel(null);
         setCountdown(null);
+        setProgressWarning(false);
         return;
       }
       const action = resolveShortcut(event.key, focusKind(event.target));
@@ -328,29 +377,36 @@ export function Player({ playableType, playableId, playback, version, backTo, ne
   }, [countdown, nextEpisode, onNext]);
 
   const retry = () => {
-    pendingSeek.current = positionRef.current;
+    pendingSeek.current = positionRef.current || pendingSeek.current;
     readyRef.current = false;
+    resumeAfterRetry.current = started;
+    if (error && !error.network) setFormatFailures((value) => value + 1);
     setError(null);
     setBuffering(true);
-    setStarted(false);
     setAttempt((value) => value + 1);
   };
+  const canRetry = Boolean(error && (error.network || formatFailures < MAX_FORMAT_RETRIES));
 
   const onMediaError = async () => {
     const video = videoRef.current;
     // Limpar o src ao desmontar também dispara "error".
     if (!video?.error || !video.getAttribute('src')) return;
     const code = video.error.code;
-    let message =
-      code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED || code === MediaError.MEDIA_ERR_DECODE
+    // MediaError: 3 = DECODE, 4 = SRC_NOT_SUPPORTED.
+    const format = code === 3 || code === 4;
+    let failure = {
+      message: format
         ? 'Este navegador não consegue reproduzir o formato do arquivo, e a transcodificação ainda não está disponível.'
-        : 'A reprodução foi interrompida por uma falha de rede.';
-    setError(message);
+        : 'A reprodução foi interrompida por uma falha de rede.',
+      network: !format,
+    };
+    setError(failure);
     const response = await fetch(playback.streamUrl, { method: 'HEAD', credentials: 'include' }).catch(() => null);
-    if (!response) message = 'Sem conexão com o servidor.';
+    // Sem rede o navegador também reporta "formato não suportado": o teste acima desfaz o engano.
+    if (!response) failure = { message: 'Sem conexão com o servidor.', network: true };
     else if (response.status === 401) return client.setQueryData(sessionKey, null);
-    else if (!response.ok) message = 'O arquivo não está disponível no momento.';
-    setError((current) => (current ? message : current));
+    else if (!response.ok) failure = { message: 'O arquivo não está disponível no momento.', network: true };
+    setError((current) => (current ? failure : current));
   };
 
   const updateBuffered = () => {
@@ -364,12 +420,14 @@ export function Player({ playableType, playableId, playback, version, backTo, ne
   };
 
   const visible = controlsVisible || !playing || panel !== null;
+  const barHidden = !visible || (narrow && panel !== null);
+  const toggleMute = () => updatePrefs({ muted: volume !== 0, volume: prefs.volume || 0.5 });
   const percent = (value: number) => (duration > 0 ? `${Math.min(100, (value / duration) * 100)}%` : '0%');
   const volume = prefs.muted ? 0 : prefs.volume;
 
   return (
     <div
-      className={cn('absolute inset-0', !visible && 'cursor-none')}
+      className={cn('ui-player absolute inset-0', !visible && 'cursor-none')}
       onPointerMove={showControls}
       onPointerDown={showControls}
     >
@@ -403,6 +461,10 @@ export function Player({ playableType, playableId, playback, version, backTo, ne
           video.muted = prefs.muted;
           applySubtitle();
           setBuffering(false);
+          if (resumeAfterRetry.current) {
+            resumeAfterRetry.current = false;
+            play();
+          }
         }}
         onTimeUpdate={(event) => {
           if (!readyRef.current) return;
@@ -422,7 +484,10 @@ export function Player({ playableType, playableId, playback, version, backTo, ne
           readyRef.current = true;
           setBuffering(false);
         }}
-        onCanPlay={() => setBuffering(false)}
+        onCanPlay={() => {
+          applySubtitle();
+          setBuffering(false);
+        }}
         onSeeked={() => setBuffering(false)}
         onWaiting={() => setBuffering(true)}
         onStalled={(event) => event.currentTarget.readyState < 3 && setBuffering(true)}
@@ -457,7 +522,7 @@ export function Player({ playableType, playableId, playback, version, backTo, ne
       )}
 
       {!started && !error && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/55 p-4">
+        <div className="ui-player-start absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/55 p-4">
           {resume.kind === 'resume' ? (
             <>
               <Button size="lg" variant="primary" autoFocus onClick={() => start(positionRef.current || resume.position)} icon={<Play aria-hidden className="size-5 fill-current" />}>
@@ -478,10 +543,10 @@ export function Player({ playableType, playableId, playback, version, backTo, ne
       {error && (
         <div role="alert" className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-black/90 p-6 text-center">
           <h2 className="text-xl font-bold">Não foi possível reproduzir</h2>
-          <p className="max-w-md text-sm text-muted">{error}</p>
+          <p className="max-w-md text-sm text-muted">{error.message}</p>
           <div className="flex flex-wrap justify-center gap-2">
-            {attempt < MAX_RETRIES && (
-              <Button variant="primary" onClick={retry}>
+            {canRetry && (
+              <Button variant="primary" autoFocus onClick={retry}>
                 Tentar novamente
               </Button>
             )}
@@ -501,12 +566,13 @@ export function Player({ playableType, playableId, playback, version, backTo, ne
                 {episodeCode(nextEpisode.seasonNumber, nextEpisode.number)}
                 {nextEpisode.title ? ` · ${nextEpisode.title}` : ''}
               </h2>
+              {nextDetails(nextEpisode) && <p className="text-sm text-muted">{nextDetails(nextEpisode)}</p>}
               {countdown !== null && <p aria-hidden>Começa em {countdown}s</p>}
               <p className="sr-only" role="status">
                 {countdown !== null ? `O próximo episódio começa em ${COUNTDOWN_SECONDS} segundos.` : 'Reprodução automática parada.'}
               </p>
               <div className="flex flex-wrap justify-center gap-2">
-                <Button variant="primary" autoFocus onClick={() => onNext(nextEpisode)}>
+                <Button variant="primary" autoFocus onClick={() => onNext(nextEpisode)} icon={<SkipForward aria-hidden className="size-4" />}>
                   Assistir agora
                 </Button>
                 {countdown !== null && <Button onClick={() => setCountdown(null)}>Cancelar</Button>}
@@ -540,8 +606,10 @@ export function Player({ playableType, playableId, playback, version, backTo, ne
       )}
 
       <header
+        ref={headerRef}
+        inert={!visible && !error}
         className={cn(
-          'absolute inset-x-0 top-0 z-20 flex items-center gap-3 bg-linear-to-b from-black/85 to-transparent px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-6 transition-opacity sm:px-4',
+          'ui-player-top absolute inset-x-0 top-0 z-20 flex items-center gap-3 bg-linear-to-b from-black/85 to-transparent px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-6 transition-opacity sm:px-4',
           !visible && !error && 'pointer-events-none opacity-0',
         )}
       >
@@ -557,12 +625,18 @@ export function Player({ playableType, playableId, playback, version, backTo, ne
       {!error && (
         <div
           ref={controlsRef}
+          inert={barHidden}
           className={cn(
-            'absolute inset-x-0 bottom-0 z-20 bg-linear-to-t from-black/90 to-transparent px-2 pt-8 pb-[max(0.5rem,env(safe-area-inset-bottom))] transition-opacity sm:px-4',
-            !visible && 'pointer-events-none opacity-0',
+            'ui-player-bar absolute inset-x-0 bottom-0 z-20 bg-linear-to-t from-black/90 to-transparent px-2 pt-8 pb-[max(0.5rem,env(safe-area-inset-bottom))] transition-opacity sm:px-4',
+            barHidden && 'pointer-events-none opacity-0',
             !started && 'hidden',
           )}
         >
+          {narrow && (
+            <p className="px-2 text-xs tabular-nums">
+              {formatClock(time)} / {formatClock(duration)}
+            </p>
+          )}
           <input
             type="range"
             aria-label="Posição do vídeo"
@@ -587,7 +661,14 @@ export function Player({ playableType, playableId, playback, version, backTo, ne
             <ControlButton label="Avançar 10 segundos" onClick={() => seekTo(positionRef.current + 10)}>
               <RotateCw aria-hidden className="size-5" />
             </ControlButton>
-            <ControlButton label={volume === 0 ? 'Ativar som' : 'Mudo'} onClick={() => updatePrefs({ muted: volume !== 0, volume: prefs.volume || 0.5 })}>
+            {nextEpisode && (
+              <ControlButton label="Próximo episódio" onClick={() => onNext(nextEpisode)}>
+                <SkipForward aria-hidden className="size-5" />
+              </ControlButton>
+            )}
+            {!narrow && (
+              <>
+            <ControlButton label={volume === 0 ? 'Ativar som' : 'Mudo'} onClick={toggleMute}>
               {volume === 0 ? <VolumeX aria-hidden className="size-5" /> : <Volume2 aria-hidden className="size-5" />}
             </ControlButton>
             <input
@@ -599,16 +680,24 @@ export function Player({ playableType, playableId, playback, version, backTo, ne
               step={0.05}
               value={volume}
               onChange={(event) => updatePrefs({ volume: Number(event.target.value), muted: false })}
-              className="player-range hidden w-24 sm:block"
+              className="player-range w-24"
               style={{ background: `linear-gradient(to right, #f4f6ff ${volume * 100}%, rgb(255 255 255 / 0.25) ${volume * 100}%)` }}
             />
-            <span className="px-2 text-xs tabular-nums sm:text-sm">
+            <span className="px-2 text-sm tabular-nums">
               {formatClock(time)} / {formatClock(duration)}
             </span>
+              </>
+            )}
             <div className="ml-auto flex items-center">
               <ControlButton label="Legendas" expanded={panel === 'captions'} onClick={() => togglePanel('captions')}>
                 <Captions aria-hidden className={cn('size-5', subtitle && 'text-[#9dbdff]')} />
               </ControlButton>
+              {narrow ? (
+                <ControlButton label="Mais opções" expanded={panel === 'more'} onClick={() => togglePanel('more')}>
+                  <MoreHorizontal aria-hidden className="size-5" />
+                </ControlButton>
+              ) : (
+                <>
               <ControlButton label="Configurações do player" expanded={panel === 'settings'} onClick={() => togglePanel('settings')}>
                 <Settings aria-hidden className="size-5" />
               </ControlButton>
@@ -623,20 +712,29 @@ export function Player({ playableType, playableId, playback, version, backTo, ne
                   <PictureInPicture2 aria-hidden className="size-5" />
                 </ControlButton>
               )}
-              <ControlButton label={fullscreen ? 'Sair da tela cheia' : 'Tela cheia'} onClick={toggleFullscreen}>
-                {fullscreen ? <Minimize aria-hidden className="size-5" /> : <Maximize aria-hidden className="size-5" />}
-              </ControlButton>
+                </>
+              )}
+              {fullscreenSupported && (
+                <ControlButton label={fullscreen ? 'Sair da tela cheia' : 'Tela cheia'} onClick={toggleFullscreen}>
+                  {fullscreen ? <Minimize aria-hidden className="size-5" /> : <Maximize aria-hidden className="size-5" />}
+                </ControlButton>
+              )}
             </div>
           </div>
         </div>
       )}
 
       {panel && !error && (
-        <Panel
-          key={panel}
-          title={{ captions: 'Legendas', settings: 'Configurações', info: 'Informações técnicas', help: 'Atalhos de teclado' }[panel]}
-          onClose={() => setPanel(null)}
-        >
+        <Panel key={panel} title={PANEL_TITLES[panel]} onClose={() => setPanel(null)}>
+          {panel === 'more' && (
+            <div className="flex flex-col gap-2">
+              <Button onClick={toggleMute}>{volume === 0 ? 'Ativar som' : 'Mudo'}</Button>
+              <Button onClick={() => setPanel('settings')}>Configurações do player</Button>
+              <Button onClick={() => setPanel('info')}>Informações técnicas</Button>
+              <Button onClick={() => setPanel('help')}>Atalhos de teclado</Button>
+              {pipSupported && <Button onClick={togglePip}>Picture-in-Picture</Button>}
+            </div>
+          )}
           {panel === 'captions' && (
             <CaptionsPanel tracks={playback.subtitleTracks} active={subtitle} onSelect={setSubtitle} prefs={prefs} onPrefs={updatePrefs} />
           )}
@@ -644,7 +742,7 @@ export function Player({ playableType, playableId, playback, version, backTo, ne
             <SettingsPanel rate={rate} onRate={setRate} playback={playback} isEpisode={playableType === 'EPISODE'} prefs={prefs} onPrefs={updatePrefs} />
           )}
           {panel === 'info' && <InfoPanel playback={playback} version={version} />}
-          {panel === 'help' && <HelpPanel />}
+          {panel === 'help' && <HelpPanel fullscreen={fullscreenSupported} pip={pipSupported} captions={tracks.length > 0} />}
         </Panel>
       )}
     </div>

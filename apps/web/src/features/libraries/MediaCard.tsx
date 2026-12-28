@@ -48,7 +48,7 @@ export function MediaCard({ item, to, aspect, wide = false, size = 'md', playabl
   const content = (
     <>
       <div
-        className="relative overflow-hidden rounded-md border border-line bg-surface transition-[border-color] group-hover:border-line-strong"
+        className="ui-card-art relative overflow-hidden rounded-md border border-line bg-surface transition-[border-color] group-hover:border-line-strong"
         style={{ aspectRatio: aspect ?? (wide ? '16 / 9' : '2 / 3') }}
       >
         <Artwork src={image} title={item.title} className={cn(unavailable && 'opacity-40')} />
@@ -86,7 +86,7 @@ export function MediaCard({ item, to, aspect, wide = false, size = 'md', playabl
   );
 
   return (
-    <article className="min-w-0">
+    <article className="ui-card min-w-0">
       {to ? (
         <Link to={to} className="group block rounded-md">
           {content}

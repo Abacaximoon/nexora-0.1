@@ -34,12 +34,50 @@ export interface ApiErrorBody {
   error: { code: string; message: string; details?: unknown };
 }
 
+export const UI_VARIANTS = ['MINIMAL', 'BETA'] as const;
+export type UiVariant = (typeof UI_VARIANTS)[number];
+
+/** Vale enquanto o administrador não definir outro padrão. */
+export const DEFAULT_UI_VARIANT: UiVariant = 'MINIMAL';
+
+/** Cores de destaque aceitas em `PATCH /api/auth/preferences`; a primeira é o padrão. */
+export const ACCENT_COLORS = ['#397BFF', '#895CFF', '#5F6CFF', '#32D296'] as const;
+export type AccentColor = (typeof ACCENT_COLORS)[number];
+
+/** Também é o default da coluna `UserPreference.accentColor`. */
+export const DEFAULT_ACCENT_COLOR: AccentColor = ACCENT_COLORS[0];
+
+/** Campos omitidos não mudam; `null` volta ao padrão. Ao menos um é obrigatório. */
+export interface UpdatePreferencesInput {
+  uiVariant?: UiVariant | null;
+  accentColor?: AccentColor | null;
+  reduceMotion?: boolean | null;
+}
+
+/** Próximo episódio disponível, devolvido por `GET /api/episodes/:id/playback`. */
+export interface NextEpisodeSummary {
+  id: string;
+  title: string | null;
+  seasonNumber: number;
+  number: number;
+  /** Duração do arquivo que seria reproduzido. */
+  durationSeconds: number | null;
+  /** Duração informada nos metadados. */
+  runtimeMinutes: number | null;
+  /** Progresso do próprio usuário. */
+  progress: { positionSeconds: number; durationSeconds: number; percentage: number; completed: boolean } | null;
+}
+
 export interface UserPreferences {
   language: string;
   theme: string;
   accentColor: string;
   reduceMotion: boolean;
   coverSize: string;
+  /** Interface a exibir: a escolha do usuário ou, sem ela, o padrão do servidor. */
+  uiVariant: UiVariant;
+  /** Escolha explícita do usuário; null = segue o padrão do servidor. */
+  uiVariantOverride: UiVariant | null;
 }
 
 export interface SessionUser {

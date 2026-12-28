@@ -21,19 +21,20 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
       <RadixDialog.Portal>
-        <RadixDialog.Overlay className="fixed inset-0 z-50 bg-black/70" />
-        <div className="pointer-events-none fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
+        {/* Acima da central de Transferências (z-50) e abaixo de listas, dicas e avisos (z-60+). */}
+        <RadixDialog.Overlay className="fixed inset-0 z-[55] bg-black/70" />
+        <div className="pointer-events-none fixed inset-0 z-[55] flex items-end justify-center sm:items-center sm:p-6">
           <RadixDialog.Content
             {...returnFocus}
             {...(description ? {} : { 'aria-describedby': undefined })}
-            className="pointer-events-auto flex max-h-[92dvh] w-full justify-center outline-none"
+            className="pointer-events-auto flex max-h-[92dvh] w-full flex-col items-center outline-none"
           >
             <motion.div
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.18 }}
               className={cn(
-                'flex w-full flex-col rounded-t-xl border border-line-strong bg-bg-soft shadow-overlay sm:rounded-xl',
+                'ui-dialog flex min-h-0 w-full flex-col rounded-t-xl border border-line-strong bg-bg-soft shadow-overlay sm:rounded-xl',
                 wide ? 'sm:max-w-2xl' : 'sm:max-w-md',
               )}
             >
@@ -52,7 +53,7 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
                   </IconButton>
                 </RadixDialog.Close>
               </div>
-              {children && <div className="min-h-0 overflow-y-auto p-5">{children}</div>}
+              {children && <div className="min-h-0 flex-1 overflow-y-auto p-5">{children}</div>}
               {footer && (
                 <div className="flex flex-wrap justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>
               )}
@@ -84,12 +85,15 @@ export function ConfirmDialog({
   return (
     <Dialog
       open={open}
-      onOpenChange={onOpenChange}
+      // Enquanto a ação roda não há como fechar (Esc, fundo, X ou Cancelar).
+      onOpenChange={(next) => !loading && onOpenChange(next)}
       title={title}
       description={description}
       footer={
         <>
-          <Button onClick={() => onOpenChange(false)}>Cancelar</Button>
+          <Button disabled={loading} onClick={() => onOpenChange(false)}>
+            Cancelar
+          </Button>
           <Button variant="danger" loading={loading} onClick={onConfirm}>
             {confirmLabel}
           </Button>

@@ -45,7 +45,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             onOpenChange={(open) => {
               if (!open) setToasts((current) => current.filter((item) => item.id !== toast.id));
             }}
-            className="flex items-start gap-3 rounded-lg border border-line-strong bg-surface-2 p-3 pl-4 shadow-overlay"
+            className="ui-toast flex items-start gap-3 rounded-lg border border-line-strong bg-surface-2 p-3 pl-4 shadow-overlay"
           >
             {toast.tone === 'success' ? (
               <CircleCheck aria-hidden className="mt-2.5 size-5 shrink-0 text-success" />

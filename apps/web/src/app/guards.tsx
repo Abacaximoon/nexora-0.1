@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Suspense } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { Splash } from '@/components/layout/Splash';
+import { clearDraft } from '@/features/setup/draft';
 import { ErrorState } from '@/components/ui/states';
 import { signedOutKey, useCan, useSession, useSetupStatus } from '@/features/auth/session';
 import { ForbiddenPage } from '@/pages/ForbiddenPage';
@@ -38,7 +39,10 @@ export function RootGate() {
 
 export function SetupGate() {
   const { data } = useSetupStatus();
-  return data?.needsSetup ? <Outlet /> : <Navigate to="/" replace />;
+  if (data?.needsSetup) return <Outlet />;
+  // Servidor configurado: o rascunho do assistente não tem mais uso.
+  clearDraft();
+  return <Navigate to="/" replace />;
 }
 
 export function GuestGate() {

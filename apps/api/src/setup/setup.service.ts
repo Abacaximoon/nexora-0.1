@@ -1,16 +1,16 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@nexora/database';
-import { ADMINISTRATOR_ROLE, type SessionUser } from '@nexora/shared';
+import { ADMINISTRATOR_ROLE, DEFAULT_ACCENT_COLOR, type SessionUser } from '@nexora/shared';
 import path from 'node:path';
 import { assertStrongPassword, hashPassword } from '../auth/password';
-import { toSessionUser, userWithAccess } from '../auth/session-user';
+import { asUiVariant, toSessionUser, UI_DEFAULT_KEY, userWithAccess } from '../auth/session-user';
 import { SessionService } from '../auth/session.service';
 import { ensureRoles } from '../bootstrap/roles.service';
 import { auditData } from '../core/audit.service';
 import { badRequest, conflict } from '../core/errors';
 import { PrismaService } from '../core/prisma.service';
 import type { ClientMeta } from '../core/request';
-import { APP_VERSION } from '../core/version';
+import { APP_VERSION, APP_VERSION_NAME } from '../core/version';
 import { folderOverlap, foldersOverlap, insertLibrary, type NewLibrary } from '../libraries/library.writer';
 import { statusOf, type DirectoryInfo } from '@nexora/media';
 import { isWithin } from '@nexora/media';
@@ -46,7 +46,7 @@ export class SetupService {
   async status() {
     const [completed, settings, hardware] = await Promise.all([
       this.isCompleted(this.prisma),
-      this.prisma.serverSetting.findMany({ where: { key: { in: ['server.name', 'server.language'] } } }),
+      this.prisma.serverSetting.findMany({ where: { key: { in: ['server.name', 'server.language', UI_DEFAULT_KEY] } } }),
       detectHardware(),
     ]);
     const setting = (key: string, fallback: string) => {
@@ -58,6 +58,8 @@ export class SetupService {
       serverName: setting('server.name', 'Nexora'),
       language: setting('server.language', 'pt-BR'),
       version: APP_VERSION,
+      versionName: APP_VERSION_NAME,
+      defaultUiVariant: asUiVariant(setting(UI_DEFAULT_KEY, '')),
       // Depois do setup a rota pública não expõe a estrutura de pastas.
       availableRoots: completed ? [] : await this.storage.available(),
       hardware,
@@ -90,7 +92,7 @@ export class SetupService {
             roleId: adminRole.id,
             lastLoginAt: new Date(),
             preference: {
-              create: { language: input.language, accentColor: input.appearance?.accentColor },
+              create: { language: input.language, accentColor: input.appearance?.accentColor ?? DEFAULT_ACCENT_COLOR },
             },
           },
           include: userWithAccess,
@@ -103,6 +105,7 @@ export class SetupService {
           { key: 'server.language', value: input.language },
         ];
         if (input.transcode) settings.push({ key: 'transcode', value: { ...input.transcode } });
+        if (input.uiVariant) settings.push({ key: UI_DEFAULT_KEY, value: input.uiVariant });
         if (input.appearance) settings.push({ key: 'appearance', value: { ...input.appearance } });
         await tx.serverSetting.createMany({ data: settings });
 
@@ -145,7 +148,7 @@ export class SetupService {
         for (const { folder } of libraries) {
           if (folder) await this.storage.createFolder(folder, created);
         }
-        return { user: toSessionUser(user), ...session };
+        return { user: toSessionUser(user, asUiVariant(input.uiVariant)), ...session };
       },
       { maxWait: 10_000, timeout: 30_000 },
     );

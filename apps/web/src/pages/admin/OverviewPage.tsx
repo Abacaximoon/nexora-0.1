@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import type { ReactNode } from 'react';
+import { useVersionName } from '@/components/brand/VersionLabel';
+import { useContext, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge, Card, SkeletonList } from '@/components/ui/display';
 import { PageHeader, SectionTitle } from '@/components/ui/headers';
@@ -7,6 +8,7 @@ import { ErrorState, Notice } from '@/components/ui/states';
 import { adminKeys } from '@/features/admin/queries';
 import { StorageUsage } from '@/features/admin/StorageUsage';
 import { useCan } from '@/features/auth/session';
+import { UploadContext } from '@/features/uploads/context';
 import { STORAGE_STATUS } from '@/features/libraries/meta';
 import { apiFetch } from '@/lib/api';
 import { formatBytes, formatDate, formatDuration } from '@/lib/format';
@@ -65,6 +67,8 @@ function Definitions({ rows }: { rows: [string, ReactNode][] }) {
 export default function OverviewPage() {
   useDocumentTitle('Visão geral');
   const can = useCan();
+  const versionName = useVersionName();
+  const uploads = useContext(UploadContext);
   const overview = useQuery({
     queryKey: adminKeys.overview,
     queryFn: ({ signal }) => apiFetch<AdminOverview>('/api/admin/overview', { signal }),
@@ -76,26 +80,31 @@ export default function OverviewPage() {
 
   const { data } = overview;
   const { system } = data;
-  const links: Record<string, string | undefined> = {
-    activeUploads: can('library.view') ? '/inbox' : undefined,
-    pendingJobs: '/admin/jobs',
+  const links: Record<string, string | undefined> = { pendingJobs: '/admin/jobs' };
+  // Os envios em andamento ficam na central de Transferências, não na Caixa de entrada.
+  const actions: Record<string, (() => void) | undefined> = {
+    activeUploads: can('media.upload') ? uploads?.openCenter : undefined,
   };
 
   return (
     <div className="flex flex-col gap-8">
-      <PageHeader title="Visão geral" description={`Nexora ${data.version} · no ar há ${formatDuration(data.uptimeSeconds)} (desde ${formatDate(data.startedAt)})`} />
+      <PageHeader title="Visão geral" description={`${versionName} · no ar há ${formatDuration(data.uptimeSeconds)} (desde ${formatDate(data.startedAt)})`} />
       {overview.isError && <Notice tone="warning">Exibindo os últimos dados recebidos. {getErrorMessage(overview.error)}</Notice>}
 
       <section aria-label="Números do acervo">
-        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-3 lg:grid-cols-5">
+        <dl className="ui-metrics grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-3 lg:grid-cols-5">
           {Object.entries(data.metrics).map(([key, value]) => (
-            <div key={key} className="relative flex flex-col-reverse justify-end bg-surface p-4 has-[a]:hover:bg-surface-2">
+            <div key={key} className="relative flex flex-col-reverse justify-end bg-surface p-4 has-[a,button]:hover:bg-surface-2">
               <dt className="text-xs text-muted">
                 {links[key] ? (
                   // O link cobre o cartão inteiro.
                   <Link to={links[key]} className="underline after:absolute after:inset-0">
                     {METRICS[key] ?? key}
                   </Link>
+                ) : actions[key] ? (
+                  <button type="button" onClick={actions[key]} className="text-left underline after:absolute after:inset-0">
+                    {METRICS[key] ?? key}
+                  </button>
                 ) : (
                   (METRICS[key] ?? key)
                 )}

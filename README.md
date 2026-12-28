@@ -1,44 +1,61 @@
 # Nexora
 
-> **Projeto em andamento.** A versão 0.1.0 é destinada a testes. Ainda estamos desenvolvendo e validando recursos, e a instalação pode mudar nas próximas versões.
+> **Projeto em desenvolvimento — Nexora 0.2.0 Beta** (versão técnica `0.2.0-beta.1`).
+> Esta é uma versão de desenvolvimento do Nexora. Algumas funcionalidades podem apresentar instabilidades ou sofrer alterações.
+> Nada da fase 0.2 foi publicado: o projeto está em desenvolvimento local privado (sem push, sem release, sem imagem pública).
 
-O Nexora é um servidor pessoal de filmes, séries e vídeos. Você guarda os arquivos no seu próprio servidor e usa o navegador para organizar a biblioteca, assistir e continuar de onde parou.
+O Nexora é um servidor pessoal de filmes, séries e vídeos. Você guarda os arquivos no seu próprio servidor e usa o navegador para organizar a biblioteca, assistir e continuar de onde parou. A partir da 0.2 há **duas interfaces completas** compartilhando a mesma API: **Beta** (nova, cinematográfica, animada) e **Minimalista** (visual original), escolhidas por usuário ou pelo padrão do servidor.
 
-**v0.1.0 · Versão privada para testes** — [Compose para o Dockge](docker-compose.yml) · [Guia de instalação](docs/DOCKER.md)
+**compose.yaml** (instalação única) · [Guia de instalação](docs/DOCKER.md) · [CHANGELOG](CHANGELOG.md)
 
 ## O que já dá para fazer
 
-- Criar contas e escolher quem pode acessar cada biblioteca.
-- Importar pastas existentes ou enviar vídeos pelo navegador, com pausa e retomada.
-- Revisar títulos e episódios na Caixa de Entrada antes de adicioná-los ao catálogo.
-- Buscar vídeos, favoritar, criar uma lista pessoal e acompanhar o histórico.
-- Assistir com legendas externas SRT/VTT e salvar o progresso por usuário.
+- Criar contas e escolher quem pode acessar cada biblioteca (papéis + permissões).
+- Assistir com **Direct Play** (HTTP Range), legendas externas SRT/VTT, progresso e histórico por usuário; episódio seguinte sugerido automaticamente.
+- Importar pastas existentes ou enviar vídeos pelo navegador (tus, com pausa e retomada; a central de transferências acompanha até 500 envios).
+- Revisar títulos e episódios na **Caixa de Entrada** antes de adicioná-los ao catálogo.
+- Buscar, favoritar, manter uma lista pessoal e acompanhar o histórico.
+- Escolher a interface (Beta ou Minimalista) e a cor de destaque em Configurações; padrão global em Administração → Aparência.
 - Acompanhar armazenamento, sessões e processamento no painel administrativo.
 
-## Testar no Dockge
+## Requisitos
 
-A [imagem privada](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52238662305) `ghcr.io/abacaximoon/nexora-0.1:v0.1.0` já está publicada. Não é necessário copiar o código nem compilar no servidor.
+- **Instalação com Docker:** Docker + Compose v2 (ou Dockge) em Linux (ou Docker Desktop), porta 8585 livre e disco para `NEXORA_DATA_PATH`. FFmpeg/FFprobe já vão na imagem. O build é feito **no seu host, a partir do código** — não há download de registro.
+- **Desenvolvimento local:** Node.js ≥ 24, PostgreSQL ≥ 12 (17 é o usado no Compose), Redis ≥ 7 e FFmpeg/FFprobe no PATH. Detalhes em [DEVELOPMENT.md](DEVELOPMENT.md).
 
-1. Autentique o ambiente que faz o download no Dockge em `ghcr.io` com um token clássico do GitHub com `read:packages`. Não cole o token no Compose nem no `.env`.
-2. Crie a stack `nexora` e cole o [docker-compose.yml completo](docker-compose.yml). Não use o arquivo `.dev.yml`.
-3. No `.env` da stack, defina `POSTGRES_PASSWORD` e `REDIS_PASSWORD` com duas senhas aleatórias diferentes, de 64 caracteres hexadecimais cada.
-4. Prepare a pasta `./media` da stack com permissão de escrita para UID/GID `1000:1000`. Para testar, use uma pasta vazia, separada da biblioteca principal.
-5. Clique em **Deploy** e abra `http://IP-DO-SERVIDOR:8585` em uma rede de confiança. A primeira pessoa a concluir o assistente vira administradora. Escolha `/media` como armazenamento.
+## Instalar (Docker / Dockge) — exemplo
+
+1. Coloque o código do repositório no servidor (a imagem é compilada localmente a partir dele).
+2. Crie o `.env` ao lado do `compose.yaml` com `POSTGRES_PASSWORD` e `REDIS_PASSWORD` (ou `node scripts/generate-env.mjs`).
+3. `docker compose up -d --build` e abra `http://IP-DO-SERVIDOR:8585` em uma rede de confiança.
+4. Conclua o **assistente de instalação** (boas-vindas; modo rápido com 4 etapas ou avançado com 11). A primeira pessoa a terminar vira administradora.
+
+Os arquivos ficam sob `NEXORA_DATA_PATH` (padrão `./data`: `media`, `uploads`, `cache`, `transcode`, `backups`). Atualizando de uma instalação 0.1.0, leia o passo a passo em [docs/DOCKER.md](docs/DOCKER.md) (volumes antigos precisam ser copiados antes). **A stack 0.2 ainda não foi executada em Docker** — valide no seu ambiente.
+
+## Rodar sem Docker (desenvolvimento) — exemplo
+
+```sh
+npm install && node scripts/generate-env.mjs
+npm run prisma:migrate && npm run dev:api &   # API em http://localhost:8585
+npm run dev:worker                            # em outro terminal
+npm run dev -w @nexora/web                    # Vite em http://localhost:5173 (proxy /api)
+```
 
 ## Limitações conhecidas
 
-- **Use apenas em rede de confiança.** A auditoria da v0.1.0 apontou 4 alertas altos e 3 moderados nas dependências de produção. A CI bloqueia apenas alertas críticos de produção.
-- **Sem transcodificação/remux/HLS**: só Direct Play. MKV/HEVC e contêineres que o navegador não decodifica podem não tocar.
-- Sem geração de pôsteres/miniaturas e sem provedores externos de metadados (TMDB/AniList); sem troca de faixa de áudio incorporada e capítulos na UI do player.
-- Sem backup/restauração (rotina manual descrita em [docs/DOCKER.md](docs/DOCKER.md)), sem salas sincronizadas/WebSocket (o frontend faz polling), sem controle parental, 2FA, notificações e apps de TV.
+- **Use apenas em rede de confiança.** Registro de auditoria de 28/12/2026: produção sem críticas (`npm audit --omit=dev`), com alertas altos/moderados conhecidos (4 altos, 3 moderados) e mais 2 críticos só na cadeia de ferramentas de desenvolvimento. A CI bloqueia apenas críticas de produção.
+- **Sem transcodificação/remux/HLS**: só Direct Play. MKV/HEVC e contêineres que o navegador não decodifica podem não tocar. O assistente e a interface informam isso; metadados externos (TMDB/AniList) também **não** estão implementados.
+- Sem geração de pôsteres/miniaturas, sem troca de faixa de áudio incorporada e sem capítulos na UI do player.
+- Sem backup/restauração automatizado (rotina manual em [docs/DOCKER.md](docs/DOCKER.md)), sem salas sincronizadas/WebSocket (o frontend faz polling), sem controle parental, 2FA, notificações e apps de TV.
 - **Execute uma única instância da API**: as travas de upload e da Caixa de Entrada são em memória.
 - Retomar upload após recarregar a página exige reselecionar o arquivo.
-- A [CI da v0.1.0](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52238077854) passou nos testes de integração e navegador, na validação do Compose e na construção e inspeção da imagem. A instalação completa no Dockge/Proxmox ainda não foi testada.
+- A stack em Docker/Dockge **não foi testada nesta 0.2.0-beta.1**. Historicamente, a CI da linha 0.1 rodou verde em 28/12/2026 ([run 52238077854](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52238077854)) e publicou uma imagem **privada** de teste — nada disso se aplica à 0.2, que permanece local e sem publicação.
+- Testes E2E cobrem Chromium (desktop e celular emulado); Safari/Firefox, aparelho real, leitor de tela e zoom 200% não foram validados.
 - O projeto é privado e ainda não tem licença de distribuição pública.
 
 ## Documentação
 
-- [docs/DOCKER.md](docs/DOCKER.md) — operação com Docker/Dockge | [docs/API.md](docs/API.md) — endpoints
+- [docs/DOCKER.md](docs/DOCKER.md) — operação com Docker/Dockge e upgrade 0.1→0.2 | [docs/API.md](docs/API.md) — endpoints
 - [ARCHITECTURE.md](ARCHITECTURE.md) — arquitetura e fluxos reais | [DEVELOPMENT.md](DEVELOPMENT.md) — ambiente e comandos
 - [TASKS.md](TASKS.md) — status detalhado | [ROADMAP.md](ROADMAP.md) — fases | [CHANGELOG.md](CHANGELOG.md) — histórico
 - [SECURITY.md](SECURITY.md) — modelo de segurança | [docs/LICENSES.md](docs/LICENSES.md) — licenças de dependências

@@ -8,7 +8,7 @@
 
 ## Como este projeto distribui código
 
-- A imagem Docker (`infrastructure/docker/Dockerfile`) instala dependências de **produção** (`npm prune --omit=dev`) e empacota `ffmpeg` binário do Debian; o frontend compilado embute bibliotecas JS. Ela foi **buildada na CI e publicada como pacote privado** (28/12/2026), mas **nunca executada em ambiente real** (sem Docker no host de desenvolvimento) — confira as obrigações abaixo inspecionando o container publicado antes de qualquer distribuição.
+- A imagem Docker (`infrastructure/docker/Dockerfile`) instala dependências de **produção** (`npm ci --omit=dev`) e empacota `ffmpeg` binário do Debian; o frontend compilado embute bibliotecas JS. Histórico (28/12/2026, linha 0.1): uma imagem foi buildada na CI e **publicada como pacote privado** no GHCR. A imagem atual (`nexora:0.2.0-beta.1`, build **local** a partir do `compose.yaml`) **nunca foi construída nem executada** neste ambiente (sem Docker no host) — antes de qualquer distribuição, inspecione o container que você construir (ou a imagem privada histórica) e confira as obrigações abaixo.
 - Sem a imagem, a aplicação roda a partir do `node_modules` do próprio host.
 
 ## Dependências de runtime (diretas, por workspace)
@@ -29,7 +29,7 @@
 
 ## Dependências de desenvolvimento (não vão para a imagem de produção)
 
-O `Dockerfile` roda `npm prune --omit=dev`, então, em princípio, estas não são redistribuídas no artefato final:
+O `Dockerfile` roda `npm ci --omit=dev`, então, em princípio, estas não são redistribuídas no artefato final:
 
 | Pacote | Licença (verificada) |
 |---|---|
@@ -44,7 +44,7 @@ O `Dockerfile` roda `npm prune --omit=dev`, então, em princípio, estas não s�
 - **Não afirmamos aqui que a imagem "é LGPL".** Para a build real usada, inspecione `ffmpeg -version` (linha `--enable-*`), `ffmpeg -legal` e a documentação do pacote Debian; ao distribuir a imagem, cumpra as obrigações correspondentes (oferta do código-fonte/contribuições quando GPL/LGPL aplicáveis, textos de licença, renomeação de binários se a LGPL exigir relinking).
 - Fora do Docker, o FFmpeg do host do usuário é responsabilidade do usuário. **Nada disto foi validado neste ambiente (Docker não executado).**
 
-## Imagens de contêiner de terceiros (docker-compose.yml)
+## Imagens de contêiner de terceiros (compose.yaml)
 
 | Imagem | O que é | Licença — o que verificar |
 |---|---|---|

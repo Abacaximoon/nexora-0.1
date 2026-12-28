@@ -1,23 +1,42 @@
 import { defaultIconFor } from '@/features/libraries/meta';
 import { EMAIL_PATTERN, isPasswordValid } from '@/lib/password';
-import type { LibraryLayout, LibraryType } from '@/lib/types';
+import type { LibraryLayout, LibraryType, MediaRoot, SetupStatus, UiVariant } from '@/lib/types';
 import { slugify } from '@/lib/utils';
 
-export const STEPS = [
-  { id: 'language', label: 'Idioma' },
-  { id: 'server', label: 'Servidor' },
-  { id: 'admin', label: 'Administrador' },
-  { id: 'directories', label: 'Diretórios' },
-  { id: 'storage', label: 'Armazenamento' },
-  { id: 'libraries', label: 'Bibliotecas' },
-  { id: 'organization', label: 'Organização' },
-  { id: 'metadata', label: 'Metadados' },
-  { id: 'hardware', label: 'Hardware' },
-  { id: 'transcode', label: 'Transcodificação' },
-  { id: 'appearance', label: 'Aparência' },
-  { id: 'review', label: 'Revisão' },
-] as const;
-export type StepId = (typeof STEPS)[number]['id'];
+export const STEPS = {
+  account: { label: 'Administrador e servidor', optional: false },
+  language: { label: 'Idioma e região', optional: false },
+  server: { label: 'Identificação do servidor', optional: false },
+  admin: { label: 'Conta administrativa', optional: false },
+  directories: { label: 'Diretórios e armazenamento', optional: true },
+  libraries: { label: 'Bibliotecas', optional: true },
+  organization: { label: 'Organização automática', optional: true },
+  metadata: { label: 'Metadados', optional: true },
+  hardware: { label: 'Hardware e aceleração', optional: true },
+  transcode: { label: 'Transcodificação', optional: true },
+  appearance: { label: 'Interface e personalização', optional: true },
+  review: { label: 'Revisão e conclusão', optional: false },
+} as const;
+export type StepId = keyof typeof STEPS;
+
+export type SetupMode = 'quick' | 'advanced';
+
+export const FLOWS: Record<SetupMode, readonly StepId[]> = {
+  quick: ['account', 'directories', 'appearance', 'review'],
+  advanced: [
+    'language',
+    'server',
+    'admin',
+    'directories',
+    'libraries',
+    'organization',
+    'metadata',
+    'hardware',
+    'transcode',
+    'appearance',
+    'review',
+  ],
+};
 
 export type Language = 'pt-BR' | 'en-US';
 
@@ -43,6 +62,7 @@ export interface SetupData {
   defaults: { autoOrganize: boolean; watchEnabled: boolean };
   transcode: { enabled: boolean; hardwareAcceleration: 'auto' | 'none'; maxConcurrent: string };
   accentColor: string;
+  uiVariant: UiVariant;
 }
 
 export const ACCENTS = [
@@ -54,11 +74,75 @@ export const ACCENTS = [
 
 export const MAX_TRANSCODE_SESSIONS = 16;
 
+/** Raízes legíveis detectadas pelo servidor, com nomes únicos. */
+export function recommendedStorage(roots: MediaRoot[] = []): SetupData['storage'] {
+  const names = new Set<string>();
+  return roots
+    .filter((root) => root.readable)
+    .slice(0, 20)
+    .map((root) => {
+      let name = root.name.slice(0, 76);
+      for (let n = 2; names.has(name.toLowerCase()); n += 1) name = `${root.name.slice(0, 76)} ${n}`;
+      names.add(name.toLowerCase());
+      return { name, path: root.path };
+    });
+}
+
+export function recommendedData(status: SetupStatus, language: Language = 'pt-BR'): SetupData {
+  const hardware = status.hardware;
+  return {
+    language,
+    serverName: status.serverName || 'Nexora',
+    admin: { name: '', email: '', password: '', confirm: '' },
+    storage: recommendedStorage(status.availableRoots),
+    libraries: [],
+    defaults: { autoOrganize: false, watchEnabled: true },
+    transcode: {
+      enabled: hardware?.ffmpeg ?? false,
+      hardwareAcceleration: 'auto',
+      maxConcurrent: hardware && hardware.cpuCores < 4 ? '1' : '2',
+    },
+    accentColor: '#397BFF',
+    uiVariant: status.defaultUiVariant ?? 'MINIMAL',
+  };
+}
+
+/** Restaura só os campos da etapa; dados digitados de identificação não têm "recomendado" além do nome do servidor. */
+export function restoreStep(step: StepId, data: SetupData, status: SetupStatus): SetupData {
+  const recommended = recommendedData(status);
+  switch (step) {
+    case 'account':
+    case 'server':
+      return { ...data, serverName: recommended.serverName };
+    case 'language':
+      return { ...data, language: recommended.language };
+    case 'directories':
+      return { ...data, storage: recommended.storage };
+    case 'libraries':
+      return { ...data, libraries: [] };
+    case 'organization':
+      return { ...data, defaults: recommended.defaults };
+    case 'hardware':
+      return { ...data, transcode: { ...data.transcode, hardwareAcceleration: recommended.transcode.hardwareAcceleration } };
+    case 'transcode':
+      return {
+        ...data,
+        transcode: { ...recommended.transcode, hardwareAcceleration: data.transcode.hardwareAcceleration },
+      };
+    case 'appearance':
+      return { ...data, accentColor: recommended.accentColor, uiVariant: recommended.uiVariant };
+    default:
+      return data;
+  }
+}
+
 export type Errors = Record<string, string>;
 
 export function validateStep(step: StepId, data: SetupData): Errors {
   const errors: Errors = {};
   switch (step) {
+    case 'account':
+      return { ...validateStep('server', data), ...validateStep('admin', data) };
     case 'server':
       if (!data.serverName.trim()) errors.serverName = 'Informe o nome do servidor.';
       break;
@@ -107,12 +191,23 @@ export function validateStep(step: StepId, data: SetupData): Errors {
   return errors;
 }
 
-/** Primeira etapa inválida antes de `target`, para impedir que regras sejam puladas. */
-export function firstInvalidStep(data: SetupData, target: number): number | null {
+const isValid = (step: StepId, data: SetupData) => Object.keys(validateStep(step, data)).length === 0;
+
+/**
+ * Primeira etapa inválida antes de `target`, para impedir que regras sejam puladas.
+ * No modo rápido as bibliotecas (criadas no avançado) também são conferidas, na revisão.
+ */
+export function firstInvalidStep(data: SetupData, flow: readonly StepId[], target: number): number | null {
   for (let index = 0; index < target; index += 1) {
-    if (Object.keys(validateStep(STEPS[index]!.id, data)).length > 0) return index;
+    if (!isValid(flow[index]!, data)) return index;
   }
   return null;
+}
+
+/** Etapas passadas e ainda válidas, em porcentagem do fluxo atual. */
+export function progressOf(flow: readonly StepId[], completed: readonly StepId[], data: SetupData) {
+  const done = flow.filter((step) => completed.includes(step) && isValid(step, data));
+  return { done, percent: Math.round((done.length / flow.length) * 100) };
 }
 
 export function buildPayload(data: SetupData, ffmpegAvailable: boolean) {
@@ -143,5 +238,6 @@ export function buildPayload(data: SetupData, ffmpegAvailable: boolean) {
       maxConcurrent: Number.isInteger(concurrent) && concurrent >= 1 ? Math.min(concurrent, MAX_TRANSCODE_SESSIONS) : 1,
     },
     appearance: { accentColor: data.accentColor },
+    uiVariant: data.uiVariant,
   };
 }

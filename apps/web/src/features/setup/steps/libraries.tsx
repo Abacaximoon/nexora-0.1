@@ -17,7 +17,7 @@ const TRI_OPTIONS = [
 const toTri = (value: boolean | null) => (value === null ? 'default' : value ? 'on' : 'off');
 const fromTri = (value: string) => (value === 'default' ? null : value === 'on');
 
-export function LibrariesStep({ data, update, errors }: StepProps) {
+export function LibrariesStep({ data, update, errors, touch }: StepProps) {
   const set = (key: string, patch: Partial<DraftLibrary>) =>
     update({ libraries: data.libraries.map((item) => (item.key === key ? { ...item, ...patch } : item)) });
 
@@ -44,7 +44,7 @@ export function LibrariesStep({ data, update, errors }: StepProps) {
     <>
       <p className="text-sm text-muted">Nenhuma biblioteca é obrigatória. Você pode criar quantas quiser depois.</p>
       {data.storage.length === 0 && (
-        <Notice tone="warning">Para criar bibliotecas, volte à etapa Diretórios e selecione ao menos um local.</Notice>
+        <Notice tone="warning">Para criar bibliotecas, volte à etapa Diretórios e armazenamento e selecione ao menos um local.</Notice>
       )}
       {data.libraries.map((library, index) => (
         <fieldset key={library.key} className="min-w-0 rounded-md border border-line p-3 sm:p-4">
@@ -61,7 +61,7 @@ export function LibrariesStep({ data, update, errors }: StepProps) {
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Nome" error={errors[`name:${library.key}`]}>
-              {(control) => <Input {...control} maxLength={80} value={library.name} onChange={(event) => set(library.key, { name: event.target.value })} />}
+              {(control) => <Input {...control} maxLength={80} value={library.name} onBlur={() => touch(`name:${library.key}`)} onChange={(event) => set(library.key, { name: event.target.value })} />}
             </Field>
             <Field label="Tipo">
               {(control) => (
@@ -80,10 +80,10 @@ export function LibrariesStep({ data, update, errors }: StepProps) {
             </Field>
             <Field label="Subpasta (opcional)" hint="Em branco, usa o nome da biblioteca." error={errors[`folderPath:${library.key}`]}>
               {(control) => (
-                <Input {...control} value={library.folderPath} placeholder={slugify(library.name)} onChange={(event) => set(library.key, { folderPath: event.target.value })} />
+                <Input {...control} value={library.folderPath} placeholder={slugify(library.name)} onBlur={() => touch(`folderPath:${library.key}`)} onChange={(event) => set(library.key, { folderPath: event.target.value })} />
               )}
             </Field>
-            <Field label="Layout">
+            <Field label="Layout" hint="Como os itens aparecem: capas em pé, imagens largas ou automático.">
               {(control) => (
                 <Select {...control} value={library.layout} onChange={(layout) => set(library.key, { layout: layout as LibraryLayout })} options={LAYOUT_OPTIONS} />
               )}
@@ -91,12 +91,12 @@ export function LibrariesStep({ data, update, errors }: StepProps) {
             <Field label="Formato da capa">
               {(control) => <Select {...control} value={library.coverAspect} onChange={(coverAspect) => set(library.key, { coverAspect })} options={COVER_OPTIONS} />}
             </Field>
-            <Field label="Organização automática">
+            <Field label="Organização automática" hint="Permite renomear e mover arquivos nesta biblioteca.">
               {(control) => (
                 <Select {...control} value={toTri(library.autoOrganize)} onChange={(value) => set(library.key, { autoOrganize: fromTri(value) })} options={TRI_OPTIONS} />
               )}
             </Field>
-            <Field label="Monitorar novos arquivos">
+            <Field label="Monitorar novos arquivos" hint="Indexa sozinho o que for copiado para a pasta.">
               {(control) => (
                 <Select {...control} value={toTri(library.watchEnabled)} onChange={(value) => set(library.key, { watchEnabled: fromTri(value) })} options={TRI_OPTIONS} />
               )}

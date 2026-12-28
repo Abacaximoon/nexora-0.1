@@ -129,7 +129,7 @@ export function RolesPanel() {
       ) : roles.data.length === 0 ? (
         <EmptyState title="Nenhum papel" />
       ) : (
-        <ul className="panel divide-y divide-line">
+        <ul className="ui-rows panel divide-y divide-line">
           {roles.data.map((role) => (
             <li key={role.id} className="flex flex-wrap items-center gap-3 p-3 sm:px-4">
               <div className="min-w-0 flex-1 basis-48">

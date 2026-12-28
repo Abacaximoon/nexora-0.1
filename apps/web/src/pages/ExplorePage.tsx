@@ -1,17 +1,19 @@
 import { Search, SearchX } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/form';
 import { PageHeader } from '@/components/ui/headers';
 import { Pagination } from '@/components/ui/pagination';
 import { Select } from '@/components/ui/select';
-import { EmptyState, ErrorState } from '@/components/ui/states';
+import { EmptyState, ErrorState, Notice } from '@/components/ui/states';
 import { useLibraries } from '@/features/libraries/queries';
 import { MediaGrid, MediaGridSkeleton } from '@/features/media/MediaGrid';
 import { useSearch } from '@/features/media/queries';
-import { useDebounce, useDocumentTitle } from '@/lib/hooks';
+import { useDocumentTitle } from '@/lib/hooks';
 import type { MediaType, SearchParams } from '@/lib/types';
+import { SEARCH_MAX_LENGTH, useUrlInput } from '@/lib/useUrlInput';
+import { getErrorMessage } from '@/lib/utils';
 
 const ALL = 'all';
 
@@ -36,40 +38,28 @@ const SORTS: { value: NonNullable<SearchParams['sort']>; label: string }[] = [
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const validYear = (value: string) => /^\d{4}$/.test(value) && Number(value) >= 1870 && Number(value) <= 2200;
 
-/** Campo de texto ligado à URL: digita localmente e publica após uma pausa. */
-function DebouncedInput({
+/** Campo de texto ligado à URL. */
+function UrlInput({
   label,
   value,
   onCommit,
+  isValid,
   error,
   ...props
 }: {
   label: string;
   value: string;
   onCommit: (value: string) => void;
+  isValid?: (value: string) => boolean;
   error?: (draft: string) => string | null;
   type?: string;
   placeholder?: string;
   maxLength?: number;
   inputMode?: 'numeric';
 }) {
-  const [draft, setDraft] = useState(value);
-  const [previous, setPrevious] = useState(value);
-  // Voltar/avançar no navegador atualiza o campo.
-  if (value !== previous) {
-    setPrevious(value);
-    if (draft.trim() !== value) setDraft(value);
-  }
-  const debounced = useDebounce(draft, 300);
-  const message = error?.(draft) ?? null;
-
-  useEffect(() => {
-    if (debounced === draft && debounced.trim() !== value && !error?.(debounced)) onCommit(debounced.trim());
-    // Só a pausa na digitação publica o valor.
-  }, [debounced]);
-
+  const [draft, setDraft] = useUrlInput(value, onCommit, { isValid });
   return (
-    <Field label={label} error={message}>
+    <Field label={label} error={error?.(draft) ?? null}>
       {(control) => <Input {...control} {...props} value={draft} onChange={(event) => setDraft(event.target.value)} />}
     </Field>
   );
@@ -81,7 +71,7 @@ export function ExplorePage() {
   const libraries = useLibraries();
   const [resetKey, setResetKey] = useState(0);
 
-  const q = (params.get('q') ?? '').slice(0, 200);
+  const q = (params.get('q') ?? '').slice(0, SEARCH_MAX_LENGTH);
   const genre = (params.get('genre') ?? '').slice(0, 60);
   const year = params.get('year') ?? '';
   const libraryId = params.get('libraryId') ?? '';
@@ -125,16 +115,17 @@ export function ExplorePage() {
     <>
       <PageHeader title="Explorar" description="Busque em todo o acervo disponível para você." />
 
-      <form role="search" onSubmit={(event) => event.preventDefault()} className="mb-6 flex flex-col gap-3">
+      <form role="search" onSubmit={(event) => event.preventDefault()} className="ui-filters mb-6 flex flex-col gap-3">
         <div key={resetKey} className="grid gap-3 sm:grid-cols-[2fr_1fr_8rem]">
-          <DebouncedInput label="Buscar" type="search" placeholder="Título, gênero ou pessoa" maxLength={200} value={q} onCommit={(value) => set('q', value)} />
-          <DebouncedInput label="Gênero" placeholder="Ex.: drama" maxLength={60} value={genre} onCommit={(value) => set('genre', value)} />
-          <DebouncedInput
+          <UrlInput label="Buscar" type="search" placeholder="Título, gênero ou pessoa" maxLength={SEARCH_MAX_LENGTH} value={q} onCommit={(value) => set('q', value)} />
+          <UrlInput label="Gênero" placeholder="Ex.: drama" maxLength={60} value={genre} onCommit={(value) => set('genre', value)} />
+          <UrlInput
             label="Ano"
             inputMode="numeric"
             maxLength={4}
             value={year}
-            onCommit={(value) => (value === '' || validYear(value)) && set('year', value)}
+            isValid={(value) => value === '' || validYear(value)}
+            onCommit={(value) => set('year', value)}
             error={(draft) => (draft.length >= 4 && !validYear(draft.trim()) ? 'Ano entre 1870 e 2200.' : null)}
           />
         </div>
@@ -163,6 +154,14 @@ export function ExplorePage() {
           />
           <Select aria-label="Ordenar por" value={sort} onChange={(value) => set('sort', value)} options={SORTS} />
         </div>
+        {libraries.isError && (
+          <div className="flex flex-col items-start gap-2">
+            <Notice tone="danger">Não foi possível carregar o filtro de bibliotecas. {getErrorMessage(libraries.error)}</Notice>
+            <Button size="sm" onClick={() => void libraries.refetch()}>
+              Recarregar bibliotecas
+            </Button>
+          </div>
+        )}
         {filtered && (
           <Button variant="ghost" className="self-start" onClick={clear} icon={<SearchX aria-hidden className="size-4" />}>
             Limpar filtros
@@ -170,9 +169,12 @@ export function ExplorePage() {
         )}
       </form>
 
+      {results.isError && results.data && (
+        <Notice tone="warning">Exibindo os últimos resultados recebidos. {getErrorMessage(results.error)}</Notice>
+      )}
       {results.isPending ? (
         <MediaGridSkeleton />
-      ) : results.isError ? (
+      ) : !results.data ? (
         <ErrorState error={results.error} onRetry={() => void results.refetch()} />
       ) : results.data.items.length === 0 ? (
         <EmptyState

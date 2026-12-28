@@ -4,7 +4,7 @@ import type { Response } from 'express';
 import { Public } from '../auth/decorators';
 import { PrismaService } from '../core/prisma.service';
 import { RedisService } from '../core/redis.service';
-import { APP_VERSION } from '../core/version';
+import { APP_VERSION, APP_VERSION_NAME } from '../core/version';
 
 @ApiTags('system')
 @Controller('health')
@@ -24,6 +24,7 @@ export class HealthController {
     return {
       status,
       version: APP_VERSION,
+      versionName: APP_VERSION_NAME,
       uptimeSeconds: Math.floor(process.uptime()),
       checks: { database, redis },
     };

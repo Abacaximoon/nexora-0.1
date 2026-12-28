@@ -1,6 +1,6 @@
 # Arquitetura do Nexora
 
-Documento do estado **real** do código (pré-v1.0). Onde algo ainda não existe, está dito como tal.
+Documento do estado **real** do código (pré-v1.0; árvore `0.2.0-beta.1`, desenvolvimento local). Onde algo ainda não existe, está dito como tal.
 
 ## Visão geral
 
@@ -11,15 +11,17 @@ nexora/
 ├── apps/
 │   ├── api/        NestJS 11  — HTTP, setup, auth, catálogo, uploads tus, streaming, admin
 │   ├── worker/     BullMQ     — importação, varredura, reanálise, limpeza
-│   └── web/        React 19   — SPA (Vite 7, Tailwind 4)
+│   └── web/        React 19   — SPA (Vite 7, Tailwind 4) com duas interfaces (MINIMAL e BETA)
 ├── packages/
 │   ├── database/   Prisma 6 + migrações PostgreSQL
 │   ├── shared/     tipos de contrato, permissões, parser de nomes, regras de senha
 │   ├── config/     loadEnv validado (usado por API e worker)
 │   ├── media/      PathGuard, walk, FFprobe, tus, legendas, Range, arquivos, progresso
 │   └── catalog/    regras de domínio: registro, importação, disponibilidade, jobs, Inbox
-├── scripts/        generate-env.mjs, integration.mjs, run-optional.mjs
-└── infrastructure/docker/  Dockerfile + entrypoint (escritos; NÃO executados em Docker até agora)
+├── scripts/        generate-env.mjs, integration.mjs, run-optional.mjs, version.mjs
+├── compose.yaml    arquivo único de instalação (4 serviços; build local, sem registro)
+└── infrastructure/docker/  Dockerfile, entrypoint.sh, assemble-runtime.mjs,
+                            runtime-rules.mjs, smoke.cjs (escritos; NÃO executados em Docker até agora)
 ```
 
 ```mermaid
@@ -43,7 +45,7 @@ A API também serve o build do frontend (`apps/web/dist`, se existir — `serveW
 - Filtro global (`core/exception.filter.ts`): envelope único `{error:{code,message,details?}}`; mapeia `AppError`, `MediaError`, `ImportError`, `QueueUnavailableError`, erros do Prisma; 500 nunca vaza detalhe.
 - `RolesBootstrapService` garante papéis/permissões no boot, com backoff (idempotente).
 
-Módulos (todos em `src/`): `setup`, `auth`, `storage`, `libraries`, `uploads`, `inbox`, `media`, `stream`, `playback`, `catalog` (home/search/cards), `admin` (users/roles/sessions/overview/jobs/audit-logs), `core` (prisma, redis, queue, env, audit, access, pagination, validation, errors).
+Módulos (todos em `src/`): `setup`, `auth`, `storage`, `libraries`, `uploads`, `inbox`, `media`, `stream`, `playback`, `catalog` (home/search/cards), `admin` (users/roles/sessions/overview/jobs/audit-logs/settings), `core` (prisma, redis, queue, env, audit, access, pagination, validation, errors).
 
 ## Aplicação `apps/worker`
 
@@ -58,15 +60,17 @@ Processo Node único com BullMQ `Worker` (fila `nexora`, concorrência `WORKER_C
 
 React 19 + Vite 7 + Tailwind 4 + Radix UI + TanStack Query 5 + React Router 7 + framer-motion; `tus-js-client` para upload; `hls.js` importado sob demanda (pronto para um futuro HLS — o backend hoje só devolve `DIRECT_PLAY`).
 
+- **Duas interfaces completas** sobre a mesma API/rotas/dados (0.2.0-beta.1): **Minimalista** (visual original, pequenos ajustes) e **Beta** (nova; cinematográfica, animada, shell recolhível, home dinâmica com hero/carrosséis/"continuar assistindo"). A troca é pelo atributo `data-ui` no `<html>` + tokens/classes `ui-*` (`src/styles/index.css` e `beta.css`); os componentes da Beta são carregados com `lazy()` — a Minimalista **não baixa** o JS da Beta. A escolha é por usuário (Configurações → `PATCH /api/auth/preferences`) com override explícito (`uiVariantOverride`) sobre o padrão do servidor (Administração → Aparência, `settings.manage`, `GET/PATCH /api/admin/settings/ui`). Respeita a preferência persistida `reduceMotion` do usuário e `prefers-reduced-motion`.
 - `src/app/router.tsx`: gates (`SetupGate`, `GuestGate`, `AuthGate`, `RequirePermission`) espelham as permissões da API apenas para UX — a autoridade é o backend.
-- `src/features/`: `setup` (assistente de 12 etapas com validação local passo a passo), `uploads` (UploadManager fora do React + central de transferências; blocos de 64 MiB; pausa/continuar/cancelar/reprocessar; estado persistido em `localStorage` por usuário), `inbox`, `libraries`, `media` (cards, fileiras, detalhe, edição), `player` (atalhos, legenda, velocidade, PiP, próximo episódio, saver de progresso a cada 5 s), `admin`, `auth`.
-- Design system em `src/components/ui` + tokens em `src/styles/index.css` (tema escuro, acento configurável em runtime).
+- `src/features/`: `setup` (assistente novo com modos **rápido — 4 etapas** — e **avançado — 11 etapas** —, progresso em %, validação em tempo real, ajuda por etapa, restaurar recomendados, resumo editável, conclusão; rascunho retomável em `localStorage` **sem a senha** — `serializeDraft` nunca a grava), `ui` (VariantPicker), `beta` (BetaHome, BetaShell, FirstRun com arrastar-e-soltar, guia e pendências), `uploads` (UploadManager fora do React + central de transferências; blocos de 64 MiB; pausa/continuar/cancelar/reprocessar; polling em lote; estado persistido em `localStorage` por usuário), `inbox`, `libraries`, `media` (cards, fileiras, detalhe, edição), `player` (atalhos, legenda, velocidade, PiP, próximo episódio via `nextEpisode`, retry contínuo, saver de progresso serializado), `admin`, `auth`.
+- Design system em `src/components/ui` (importação direta; sem barrel) + tokens em `src/styles/index.css` (tema escuro, paleta de acento `#397BFF`/`#895CFF`/`#5F6CFF`/`#32D296` aplicada em runtime, padrão `#397BFF`).
+- Apresentação da versão: selo BETA (`VersionLabel`) e aviso de desenvolvimento em login/wizard/Configurações/Sobre/admin; `versionName` vem da API (health e setup status).
 - `src/lib/types.ts` duplica deliberadamente o contrato de `@nexora/shared` (evita CJS no bundle) — **manter em sincronia**.
 - PWA parcial: `manifest.webmanifest` existe; **não há service worker** (sem offline).
 
 ## Modelo de dados (Prisma / PostgreSQL)
 
-`packages/database/prisma/schema.prisma` + 3 migrações versionadas (`init`, `media_pipeline`, `processing_job_target_index`).
+`packages/database/prisma/schema.prisma` + 5 migrações versionadas, todas aditivas (`20261227000000_init`, `20261228000000_media_pipeline`, `20261229000000_processing_job_target_index`, `20261230000000_ui_variant`, `20261231000000_default_accent_color`). Bancos da 0.1.0 aplicam as duas novas com `prisma migrate deploy` sem perda: `ui_variant` acrescenta `UserPreference.uiVariant` (enum `MINIMAL|BETA`, nullable = segue o padrão do servidor) e `default_accent_color` muda apenas o default da coluna `accentColor` para `#397BFF` (valores gravados não são reescritos).
 
 ```mermaid
 erDiagram
@@ -125,7 +129,7 @@ Varredura de biblioteca (SCAN) percorre as pastas **sem mover nada**: indexa o q
 
 ### Progresso e histórico
 
-`PUT /api/progress` valida posição/duração contra a duração do servidor (`computeProgress`; tolerância 5 s, duração ≤ 10 dias), marca concluído em ≥95%, e mantém `PlaybackHistory` com sessões (gap de 30 min; conclusão encerra a sessão; re-salvar logo após concluir não duplica). Player grava a cada 5 s e na saída; `GET /api/{media,episodes}/:id/playback` devolve `resume` para continuar.
+`PUT /api/progress` valida posição/duração contra a duração do servidor (`computeProgress`; tolerância 5 s, duração ≤ 10 dias), marca concluído em ≥95%, e mantém `PlaybackHistory` com sessões (gap de 30 min; conclusão encerra a sessão; re-salvar logo após concluir não duplica). O player grava a cada 5 s e na saída, com gravações **serializadas** (sem corrida de offset). `GET /api/{media,episodes}/:id/playback` devolve `resume` para continuar e, em episódios, `nextEpisode` (id, título, temporada, número, duração e progresso do episódio seguinte disponível — `findNextEpisode` foi removido do frontend e a seleção vive no backend, `playable.service.ts`; especiais não emendam com temporadas regulares).
 
 ### Disponibilidade de disco
 
@@ -137,7 +141,7 @@ Varredura de biblioteca (SCAN) percorre as pastas **sem mover nada**: indexa o q
 
 ### Frontend e design system
 
-Tema escuro com tokens Tailwind 4 (`--color-bg/surface/line/...`), fontes Inter/Manrope variáveis, acento do usuário aplicado em runtime (`--accent`). Componentes base próprios sobre Radix (button, dialog, dropdown, select, tabs, toast, tooltip, states com skeleton/erro/vazio). Layout: `AppShell` (sidebar desktop + navegação inferior mobile), player imersivo fora do shell, uploads vivem acima das rotas (`UploadProvider`) para continuarem durante a navegação.
+Tema escuro com tokens Tailwind 4 (`--color-bg/surface/line/...`), fontes Inter/Manrope variáveis, acento do usuário aplicado em runtime (`--accent`, paleta `ACCENT_COLORS`, padrão `#397BFF`). Desde a 0.2.0-beta.1 existem **dois conjuntos de tokens/classes** (`ui-*`) ativados por `data-ui='minimal'|'beta'` no `<html>` — a estrutura de dados e as rotas são as mesmas. Componentes base próprios sobre Radix (button, dialog, dropdown, select, tabs, toast, tooltip, states com skeleton/erro/vazio). Layout: `AppShell` (sidebar desktop + navegação inferior mobile) na Minimalista; shell recolhível com rail, home dinâmica (hero, carrosséis, continuar assistindo) e experiência de primeiro acesso na Beta; player imersivo fora do shell; uploads vivem acima das rotas (`UploadProvider`) para continuarem durante a navegação.
 
 ## Decisões e limitações registradas
 
@@ -149,6 +153,9 @@ Tema escuro com tokens Tailwind 4 (`--color-bg/surface/line/...`), fontes Inter/
 | `.incoming`/`.trash` nunca apagados automaticamente | recuperação manual; `.trash` exige limpeza humana |
 | SRT→VTT em memória ≤ 10 MiB | legendas reais raramente passam disso; evita streaming do parse |
 | PostgreSQL/Redis internos no Compose | autocontenção do host; rede `backend` é `internal: true`, nada esposto |
+| Um único `compose.yaml` com build local (sem GHCR na instalação) | antes eram 4 arquivos de compose + `Dockerfile.download`; simplifica Dockge e evita registro privado como dependência; worker reutiliza a mesma imagem |
+| `NEXORA_DATA_PATH` único para media/uploads/cache/transcode/backups | um ponto de montagem para o usuário; subpastas criadas automaticamente; só `config`, `postgres-data` e `redis-data` seguem volumes nomeados |
+| Duas interfaces na mesma API (sem rotas/dados paralelos) | escolha é só de apresentação; `data-ui` + lazy loading evita baixar o bundle da Beta quem não a usa |
 | Erro padronizado + paginação `{items,page,limit,total,totalPages}` | contrato único (`core/errors.ts`, `core/pagination.ts`) |
 | `Origin check` próprio no guard, sem `@nestjs/csrf` | superfície mínima: SPA same-origin; CORS é opt-in |
 | Swagger público | decisão de pré-v1 em rede local/VPN (ver SECURITY.md) |
@@ -159,4 +166,4 @@ Tema escuro com tokens Tailwind 4 (`--color-bg/surface/line/...`), fontes Inter/
 
 - Unitários por pacote (`vitest`): contratos compartilhados, PathGuard/walk/probe/tus/legendas/progresso, guards/DTOs da API com mocks, worker (reprocess), lógica web (setup/uploads/inbox/media/player/format).
 - Integração real (`scripts/integration.mjs`): sobe API+worker compilados contra PostgreSQL+Redis+FFmpeg verdadeiros, gera vídeos reais com FFmpeg e percorre setup→tus→import→scan→Inbox→stream→progresso→permissões→limpeza. **Apaga o banco de teste e o DB do Redis** (exige nome `*_test`/`*_b2`).
-- E2E (`playwright.config.ts` + `tests/e2e/nexora.spec.ts`): exige ambiente limpo com API+worker+web rodando (`E2E_BASE_URL`, `E2E_MEDIA_DIR`); percorre setup, upload pela UI, player/inbox/admin e telas móveis. Ver DEVELOPMENT.md.
+- E2E (`playwright.config.ts` + `tests/e2e/nexora.spec.ts`): exige ambiente limpo com API+worker+web rodando (`E2E_BASE_URL`, `E2E_MEDIA_DIR`); 11 cenários em serial — setup pelo assistente, upload/edição/favoritos/lista, player/progresso/retomada/histórico, série+próximo episódio, Inbox (revisar, ignorar/restaurar), explorar/visão geral/jobs, scan, **as duas interfaces**, usuário comum/permissões e telas móveis sem rolagem horizontal. Ver DEVELOPMENT.md.

@@ -1,6 +1,6 @@
 # API do Nexora
 
-Referência resumida dos endpoints **reais** implementados em `apps/api/src/**`. A especificação viva é o Swagger: `GET /api/docs` (UI) e `GET /api/openapi.json` (JSON), gerados do próprio código (NestJS 11 + `@nestjs/swagger`, versão `0.1.0`). Este documento foi conferido contra os controllers; em divergência, o código/Swagger vencem.
+Referência resumida dos endpoints **reais** implementados em `apps/api/src/**`. A especificação viva é o Swagger: `GET /api/docs` (UI) e `GET /api/openapi.json` (JSON), gerados do próprio código (NestJS 11 + `@nestjs/swagger`, versão `0.2.0-beta.1`). Este documento foi conferido contra os controllers; em divergência, o código/Swagger vencem.
 
 ## Convenções
 
@@ -13,7 +13,7 @@ Referência resumida dos endpoints **reais** implementados em `apps/api/src/**`.
   { "error": { "code": "CODIGO_ESTAVEL", "message": "mensagem legível pt-BR", "details": { } } }
   ```
 
-  `details` aparece apenas quando há contexto seguro (ex.: validação). Códigos comuns: `VALIDATION_FAILED` (400, via pipe), `BAD_REQUEST`, `UNAUTHENTICATED` (401), `FORBIDDEN` (403), `NOT_FOUND` (404), `CONFLICT` (409), `PAYLOAD_TOO_LARGE`/`UPLOAD_TOO_LARGE` (413), `LENGTH_REQUIRED` (411), `UNSUPPORTED_TUS_VERSION` (412), `UNSUPPORTED_MEDIA_TYPE` (415), `UPLOAD_LOCKED` (423), `TOO_MANY_ATTEMPTS` (429), `INSUFFICIENT_STORAGE` (507), `QUEUE_UNAVAILABLE`/`DATABASE_UNAVAILABLE`/`FFMPEG_UNAVAILABLE` (503), `INTERNAL_ERROR` (500). Recursos que o usuário não pode ver respondem **404** (nunca 403), para não revelar existência.
+  `details` aparece apenas quando há contexto seguro (ex.: validação). Códigos comuns: `VALIDATION_ERROR` (400, via pipe), `BAD_REQUEST`, `UNAUTHENTICATED` (401), `FORBIDDEN` (403), `NOT_FOUND` (404), `CONFLICT` (409), `PAYLOAD_TOO_LARGE`/`UPLOAD_TOO_LARGE` (413), `LENGTH_REQUIRED` (411), `UNSUPPORTED_TUS_VERSION` (412), `UNSUPPORTED_MEDIA_TYPE` (415), `UPLOAD_LOCKED` (423), `TOO_MANY_ATTEMPTS` (429), `INSUFFICIENT_STORAGE` (507), `QUEUE_UNAVAILABLE`/`DATABASE_UNAVAILABLE`/`FFMPEG_UNAVAILABLE` (503), `INTERNAL_ERROR` (500). Recursos que o usuário não pode ver respondem **404** (nunca 403), para não revelar existência.
 - **Paginação**: `?page=` (≥1, máx. 100 000) e `?limit=` (1–100; padrões por rota). Resposta em página: `{ items, page, limit, total, totalPages }`.
 - **Body JSON**: limite 256 kB por requisição.
 - **Permissões**: códigos de `packages/shared/src/permissions.ts`; a coluna abaixo lista o exigido pelo `@RequirePermissions`/`@RequireAnyPermission` do handler (guard global). Papéis padrão estão no README/SECURITY.
@@ -22,12 +22,25 @@ Referência resumida dos endpoints **reais** implementados em `apps/api/src/**`.
 
 | Método | Rota | Auth | Descrição |
 |---|---|---|---|
-| GET | `/api/health` | pública | `{status: ok\|degraded\|error, version, uptimeSeconds, checks:{database,redis}}`; 503 só sem banco; sem Redis = `degraded` |
-| GET | `/api/setup/status` | pública | `{needsSetup, serverName, language, version, hardware}` + `availableRoots` **apenas antes** de concluir o setup |
-| POST | `/api/setup` | pública (rate limit 20/10 min por IP) | Cria admin + locais + bibliotecas atomicamente; 201 com `{user}` + cookie de sessão; 409 `SETUP_ALREADY_COMPLETED`; 400 `WEAK_PASSWORD`/`DUPLICATE_STORAGE`/`STORAGE_NOT_FOUND`/`LIBRARY_FOLDER_OVERLAP` |
+| GET | `/api/health` | pública | `{status: ok\|degraded\|error, version, versionName, uptimeSeconds, checks:{database,redis}}`; 503 só sem banco; sem Redis = `degraded` |
+| GET | `/api/setup/status` | pública | `{needsSetup, serverName, language, version, versionName, defaultUiVariant, hardware}` + `availableRoots` **apenas antes** de concluir o setup |
+| POST | `/api/setup` | pública (rate limit 20/10 min por IP) | Cria admin + locais + bibliotecas atomicamente. Obrigatórios só `language`, `serverName` e `admin{name,email,password}` (modo rápido); opcionais `storageLocations`, `libraries`, `transcode`, `appearance`, `uiVariant` (`MINIMAL\|BETA`, vira o padrão do servidor); 201 com `{user}` + cookie de sessão; 409 `SETUP_ALREADY_COMPLETED`; 400 `WEAK_PASSWORD`/`DUPLICATE_STORAGE`/`STORAGE_NOT_FOUND`/`LIBRARY_FOLDER_OVERLAP` |
 | POST | `/api/auth/login` | pública | `{email, password, deviceName?}` → 200 `{user}` + cookie; erros 401 genéricos; 429 por IP; lockout progressivo por conta |
 | POST | `/api/auth/logout` | sessão | 204; revoga a sessão atual |
 | GET | `/api/auth/me` | sessão | `{user}` (id, nome, e-mail, papel, permissões, preferências) |
+| PATCH | `/api/auth/preferences` | sessão | `{uiVariant?, accentColor?, reduceMotion?}` (ao menos um) altera só a própria preferência; omitido mantém, `null` volta ao padrão → 200 `{user}`; 400 `VALIDATION_ERROR` |
+
+### Interface (`MINIMAL` / `BETA`)
+
+`user.preferences.uiVariant` é a interface a exibir (escolha do usuário ou, sem ela, o padrão do servidor);
+`user.preferences.uiVariantOverride` é a escolha explícita (`null` = herda). Sem padrão definido, vale `MINIMAL`.
+
+### Demais preferências
+
+`user.preferences` traz os valores efetivos: `language`, `theme`, `coverSize`, `accentColor` e `reduceMotion`.
+No PATCH, `uiVariant` aceita `MINIMAL\|BETA`; `accentColor` aceita `#397BFF` (padrão), `#895CFF`, `#5F6CFF` ou
+`#32D296` (sem diferenciar maiúsculas; constantes `ACCENT_COLORS` em `packages/shared`); `reduceMotion` é booleano
+(padrão `false`). O valor `#7c5cff`, default antigo do banco, continua gravado e é devolvido como `#397BFF`.
 
 ## Storage (`storage.manage`)
 
@@ -93,9 +106,18 @@ Visibilidade: Administrator vê tudo; donos veem seus uploads; editores (`media.
 | PUT/DELETE | `/api/media/:id/watchlist` | — | 204; idempotente |
 | GET | `/api/episodes/:id` | — | Detalhe de episódio |
 | PATCH | `/api/episodes/:id` | `media.edit_metadata` | Corrige título/números (conflito → 409 `EPISODE_CONFLICT`); rescan preserva a correção |
-| GET | `/api/episodes/:id/playback` | `playback.watch` | Igual ao de mídia |
+| GET | `/api/episodes/:id/playback` | `playback.watch` | Igual ao de mídia, com `nextEpisode` preenchido (ver abaixo) |
 | GET | `/api/home` | — | Fileiras `{sections:[{id,title,layout,items}]}` — só seções não vazias (continuar assistindo, recentes, favoritos, não assistidos) |
 | GET | `/api/search` | — | `?q=&page=&limit=&libraryId=&type=&genre=&year=&watched=&sort=` (busca trigram sem acento) |
+
+### `nextEpisode`
+
+As duas rotas de playback devolvem `nextEpisode`; em filmes/vídeos é sempre `null`. Em episódios é o primeiro
+episódio com arquivo disponível depois do atual, na ordem temporada/número (especiais, temporada 0, só continuam em
+especiais), ou `null` se não houver. Tipo `NextEpisodeSummary`:
+
+`{id, title: string|null, seasonNumber, number, durationSeconds: number|null, runtimeMinutes: number|null,
+progress: {positionSeconds, durationSeconds, percentage, completed}|null}`
 
 ## Stream (`playback.watch`)
 
@@ -117,6 +139,7 @@ Visibilidade: Administrator vê tudo; donos veem seus uploads; editores (`media.
 
 | Método | Rota | Permissão | Descrição |
 |---|---|---|---|
+| GET / PATCH | `/api/admin/settings/ui` | `settings.manage` | `{defaultUiVariant: "MINIMAL"\|"BETA"}`: lê/define o padrão do servidor |
 | GET | `/api/admin/overview` | `admin.overview` | Números reais: acervo, serviços (banco/Redis com latência), sistema (cores, RAM, uptime; load médio nulo em Windows), armazenamento |
 | GET | `/api/admin/users` | `user.manage` | Lista com papel/último login |
 | POST | `/api/admin/users` | `user.manage` | `{name, email, password, roleId, isActive?}` |
@@ -137,4 +160,4 @@ Não existem (planejados no ROADMAP): WebSocket/eventos em tempo real, HLS/trans
 
 ## Notas de teste (integração)
 
-O roteiro acima é exercitado por `scripts/integration.mjs`, incluindo: OPTIONS/POST/PATCH/HEAD/DELETE tus (offsets, chunked 411, excedente 413, 423, queda e retomada), retomada via tus-js-client real, duplicata por checksum → Inbox, item corrompido mantido, worker parado → fila persistente, scans idempotentes, legendas sidecar, commit in-place × organizado, Range 200/206/416 + traversal, progresso/histórico, RBAC cruzado (User/Guest/Content Manager/Administrator), lockout de login, limpeza de jobs/temporários, montagem ausente. Última execução registrada: 137 verificações, 0 falhas (ver TASKS.md).
+O roteiro acima é exercitado por `scripts/integration.mjs`, incluindo: OPTIONS/POST/PATCH/HEAD/DELETE tus (offsets, chunked 411, excedente 413, 423, queda e retomada), retomada via tus-js-client real, duplicata por checksum → Inbox, item corrompido mantido, worker parado → fila persistente, scans idempotentes, legendas sidecar, commit in-place × organizado, Range 200/206/416 + traversal, progresso/histórico, `nextEpisode`, RBAC cruzado (User/Guest/Content Manager/Administrator), lockout de login, limpeza de jobs/temporários, montagem ausente e upgrade desde a migração inicial. Última execução registrada (28/12/2026, árvore 0.2.0-beta.1): **154 verificações, 0 falhas** (ver TASKS.md; registro anterior da linha 0.1: 137).

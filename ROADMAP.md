@@ -1,6 +1,6 @@
 # Roadmap Nexora (v0.1.0 → v1.0.0)
 
-Fases conforme o briefing original do projeto (itens resumidos aqui). **Sem prazos prometidos.** Status reflete o código do repositório e as execuções de teste registradas em 28/12/2026 (detalhes em [TASKS.md](TASKS.md)).
+Fases conforme o briefing original do projeto (itens resumidos aqui). **Sem prazos prometidos.** Status reflete o código da árvore `0.2.0-beta.1` e as execuções de teste registradas em 28/12/2026 (detalhes em [TASKS.md](TASKS.md)). A fase 0.2 é desenvolvimento local privado: **nenhum artefato 0.2 foi publicado** (a tag `v0.1.0` e sua imagem GHCR privada são registros históricos da linha 0.1).
 
 Legenda: **Entregue** · **Parcial** · **Pendente**
 
@@ -23,7 +23,15 @@ Legenda: **Entregue** · **Parcial** · **Pendente**
 - **Direct Play MP4** com HTTP Range (200/206/416/HEAD) no player customizado (atalhos, PiP, tela cheia, velocidade).
 - Progresso, retomada, histórico, favoritos e "minha lista".
 - Administração essencial: visão geral real, bibliotecas, armazenamento, usuários/papéis, sessões, logs e jobs.
-- Aceitação verificada: integração com PostgreSQL/Redis/FFmpeg reais — **137 verificações, 0 falhas**; E2E Playwright — **10/10 aprovados**; persistência confirmada após reinício de API/worker.
+- Aceitação verificada (registro 28/12/2026): integração com PostgreSQL/Redis/FFmpeg reais e E2E Playwright. Na linha 0.2.0-beta.1 as suítes foram ampliadas e reexecutadas no mesmo dia: **154 verificações de integração, 0 falhas** e **E2E 11/11 em duas execuções** (a segunda contra servidor recriado do zero). A execução histórica da linha 0.1 registrou 137 verificações e 10/10, com persistência confirmada após reinício de API/worker.
+
+### v0.2.0-beta.1 — linha de desenvolvimento atual (28/12/2026, não publicada)
+
+- **Duas interfaces completas** (Beta cinematográfica e Minimalista) sobre a mesma API, seleção por usuário + padrão do servidor em Administração → Aparência, com `data-ui`/tokens `ui-*` e carregamento sob demanda do bundle da Beta.
+- **Assistente de instalação novo**: modos rápido (4 etapas) e avançado (11 etapas), progresso em %, validação em tempo real, resumo editável e retomada por rascunho (sem senha persistida). Metadados externos e transcodificação seguem não implementados — o assistente informa.
+- Apresentação "Nexora 0.2.0 Beta" com selo BETA e aviso de versão de desenvolvimento (login/wizard/Configurações/Sobre/admin); `versionName` na API; versão única sincronizada por `npm run version:sync`.
+- Correções da auditoria: player (retry, legendas pós-retry, "Mais"/painel em telas estreitas, progresso serializado, próximo episódio pelo backend), uploads (polling em lote, até 500 itens, aviso de rede), diálogos, acessibilidade, busca (limite 200, Voltar na biblioteca), cache/otimismo, permissões do Content Manager; duas migrações aditivas (`ui_variant`, `default_accent_color`).
+- Docker/Compose consolidados em um único `compose.yaml` com build local e `NEXORA_DATA_PATH` (removidos os 4 arquivos compose antigos e `Dockerfile.download`). **Não executado em Docker nesta fase.**
 
 ## v0.3.0 — Upload avançado — Parcial
 
@@ -91,11 +99,11 @@ Pendente:
 
 ## v0.9.0 — Estabilização — Parcial
 
-Entregue: suítes reais — unitários (166 passando), integração fim-a-fim (137 verificações), E2E Playwright 10/10 inclusive mobile 390×844; lint ESLint 0 erros; typecheck/build limpos; persistência verificada após reinício; CI escrita (`ci.yml`: quality, e2e, docker, audit), validada estaticamente com actionlint 1.7.12 e **executada com sucesso em 28/12/2026** (run 52238077854, commit `5dac6e1`/tag `v0.1.0`).
+Entregue: suítes reais na árvore 0.2.0-beta.1 — unitários (**~218 passando + 1 skip**: shared 17, media 50+1 skip, api 78, worker 1, web 62, scripts 10), integração fim-a-fim (**154 verificações, 0 falhas**, incluindo upgrade desde a migração inicial e `migrate diff` sem diferença) e E2E Playwright **11/11 em duas execuções** (desktop + celular emulado, Chromium); **lint 0 erros/0 avisos**; typecheck limpo; build do web com chunk principal ~818 kB (aviso do Vite > 500 kB; `hls.js` ~597 kB só sob demanda). Persistência verificada após reinício (linha 0.1) e servidor recriado do zero na segunda execução de E2E. CI escrita (`ci.yml`: quality, e2e, docker validando o compose único sem push, audit), validada estaticamente com actionlint 1.7.12 e **executada com sucesso em 28/12/2026 na linha 0.1** (run 52238077854, commit `5dac6e1`/tag `v0.1.0`); a árvore 0.2 ainda **não rodou na CI** (sem push nesta fase).
 
 Pendente:
 
-- **Validar a stack em Docker/Linux no ambiente real** (pull autenticado, entrypoint/PUID/PGID em runtime, healthchecks, SIGTERM, montagens `:ro`, hardlink cross-volume real) — o build da imagem já foi validado no job `docker` da CI; execução e instalação (Dockge/Proxmox) a cargo do usuário.
+- **Validar a stack em Docker/Linux no ambiente real** (subida com o `compose.yaml` único, entrypoint/PUID/PGID em runtime, healthchecks, SIGTERM, montagens `:ro`, hardlink cross-volume real e upgrade 0.1→0.2 sobre volume antigo) — o build de imagem validado na CI (28/12/2026) refere-se aos arquivos **da linha 0.1**; o compose consolidado da 0.2 nunca foi construído/subido; execução e instalação (Dockge/Proxmox) a cargo do usuário.
 - Auditoria de acessibilidade/teclado além do coberto no E2E; compatibilidade multi-navegador; simulações de migração em produção real e upgrade entre versões publicadas.
 
 ## v1.0.0 — Primeira versão estável — Pendente
@@ -111,4 +119,4 @@ Músicas e fotos ficam explicitamente **depois** do ciclo de vídeo (não perten
 
 ## Nota de honestidade
 
-`0.1.0` é a versão nos `package.json`; em 28/12/2026 recebeu tag `v0.1.0` e uma **imagem privada** no GHCR, sem release pública nem anúncio de estabilidade. Itens **Entregue** têm código + testes registrados (execuções locais e CI de 28/12/2026); a execução real da stack em Docker/Linux (pull, Dockge/Proxmox) permanece pendente — a cargo do usuário.
+A versão atual nos `package.json` é **`0.2.0-beta.1`** (apresentada como "Nexora 0.2.0 Beta"), em desenvolvimento local privado: **sem push, tag, imagem ou release desta fase**. Registro histórico da linha anterior: em 28/12/2026 a `0.1.0` recebeu a tag `v0.1.0` e uma **imagem privada** no GHCR, sem release pública nem anúncio de estabilidade. Itens **Entregue** têm código + testes registrados (execuções locais de 28/12/2026; CI verde só na linha 0.1); a execução real da stack em Docker/Linux permanece pendente — a cargo do usuário, e o `compose.yaml` único da 0.2 nunca foi construído/subido.

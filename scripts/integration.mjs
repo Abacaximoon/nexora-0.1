@@ -90,7 +90,17 @@ migrate(['migrate', 'deploy', '--schema', join(initOnly, 'schema.prisma')]);
 // Dados de uma instalação antiga que precisam sobreviver à atualização.
 await db.$executeRawUnsafe(`INSERT INTO "StorageLocation" ("id","name","path","updatedAt") VALUES ('00000000-0000-4000-8000-000000000001','antigo','/antigo',now())`);
 await db.$executeRawUnsafe(`INSERT INTO "InboxFile" ("id","storageLocationId","relativePath","bytes","updatedAt") VALUES (gen_random_uuid(),'00000000-0000-4000-8000-000000000001','a.mkv',1,now())`);
+await db.$executeRawUnsafe(`INSERT INTO "Role" ("id","name","updatedAt") VALUES ('00000000-0000-4000-8000-000000000002','antigo',now())`);
+await db.$executeRawUnsafe(`INSERT INTO "User" ("id","email","name","passwordHash","roleId","updatedAt") VALUES ('00000000-0000-4000-8000-000000000003','antigo@teste.local','antigo','x','00000000-0000-4000-8000-000000000002',now())`);
+await db.$executeRawUnsafe(`INSERT INTO "UserPreference" ("userId","language") VALUES ('00000000-0000-4000-8000-000000000003','en')`);
 migrate(['migrate', 'deploy', '--schema', join(prismaDir, 'schema.prisma')]);
+const oldPreference = await db.userPreference.findFirstOrThrow();
+check('upgrade mantém preferências antigas sem interface escolhida', oldPreference.language === 'en' && oldPreference.uiVariant === null, oldPreference);
+const [column] = await db.$queryRawUnsafe(`SELECT column_default FROM information_schema.columns WHERE table_name = 'UserPreference' AND column_name = 'accentColor'`);
+check('upgrade muda o default da cor sem reescrever o valor gravado', oldPreference.accentColor === '#7c5cff' && column.column_default.includes('#397BFF'), [oldPreference, column]);
+// O setup exige um banco sem usuários.
+await db.$executeRawUnsafe('DELETE FROM "User"');
+await db.$executeRawUnsafe('DELETE FROM "Role"');
 const [{ count }] = await db.$queryRawUnsafe('SELECT count(*)::int AS count FROM "InboxFile"');
 check('upgrade da migração inicial preserva dados', count === 1, count);
 let drift;
@@ -345,6 +355,14 @@ try {
   r = await call('GET', `/api/media/${seriesId}`, { cookie: admin });
   const episodes = r.body.series.seasons[0].episodes;
   check('detalhe da série', episodes.length === 2 && r.body.playableFileId === null && r.body.versions.length === 0, r.body);
+  const nextOf = async (id) => (await call('GET', `/api/episodes/${id}/playback`, { cookie: admin })).body.nextEpisode;
+  let next = await nextOf(episodes[0].id);
+  check('playback informa o próximo episódio', next?.id === episodes[1].id && next.seasonNumber === 1 && next.number === 2 && next.durationSeconds > 19 && next.progress === null, next);
+  check('último episódio: nextEpisode null', (await nextOf(episodes[1].id)) === null);
+  const nextFiles = { version: { episodeId: episodes[1].id } };
+  await db.mediaFile.updateMany({ where: nextFiles, data: { availability: 'UNAVAILABLE' } });
+  check('próximo indisponível é ignorado', (await nextOf(episodes[0].id)) === null);
+  await db.mediaFile.updateMany({ where: nextFiles, data: { availability: 'AVAILABLE' } });
   check('arquivo da série no padrão', existsSync(join(media, 'series/Serie Teste/Temporada 01/Serie Teste - S01E01.mkv')), readdirSync(join(media, 'series'), { recursive: true }));
 
   // ---------- duplicado, corrompido e cancelamento ----------
@@ -514,6 +532,13 @@ try {
   job = await scan(libs['Séries'].id);
   r = await call('GET', `/api/episodes/${s2.id}`, { cookie: admin });
   check('rescan preserva correção manual', r.body.seasonNumber === 4, r.body);
+  const s3 = other.series.seasons.find((s) => s.number === 3).episodes[0];
+  next = await nextOf(s3.id);
+  check('próximo atravessa temporadas', next?.id === s2.id && next.seasonNumber === 4 && next.title === 'Corrigido', next);
+  await call('PATCH', `/api/episodes/${s2.id}`, { cookie: admin, body: { seasonNumber: 0, episodeNumber: 1 } });
+  check('especiais não continuam temporadas regulares nem o contrário', (await nextOf(s3.id)) === null && (await nextOf(s2.id)) === null);
+  await call('PATCH', `/api/episodes/${s2.id}`, { cookie: admin, body: { seasonNumber: 4, episodeNumber: 1 } });
+  check('filme não tem próximo episódio', (await call('GET', `/api/media/${movieId}/playback`, { cookie: admin })).body.nextEpisode === null);
   for (const flag of ['favorite', 'watchlist']) {
     await call('PUT', `/api/media/${movieId}/${flag}`, { cookie: admin });
     r = await call('PUT', `/api/media/${movieId}/${flag}`, { cookie: admin });
@@ -595,6 +620,27 @@ try {
   check('cancelar job na fila', r.status === 200 && r.body.status === 'CANCELLED', r.body);
   worker = start('apps/worker/dist/main.js');
 
+  // ---------- interface e versão ----------
+  const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  r = await call('GET', '/api/setup/status');
+  check('status: versão e interface padrão', r.body.version === version && r.body.defaultUiVariant === 'MINIMAL' && /^Nexora /.test(r.body.versionName), r.body);
+  r = await call('PATCH', '/api/admin/settings/ui', { cookie: admin, body: { defaultUiVariant: 'BETA' } });
+  const inherited = (await call('GET', '/api/auth/me', { cookie: admin })).body.user.preferences;
+  check('padrão do servidor vale para quem não escolheu', r.status === 200 && inherited.uiVariant === 'BETA' && inherited.uiVariantOverride === null, [r.body, inherited]);
+  r = await call('PATCH', '/api/auth/preferences', { cookie: admin, body: { uiVariant: 'MINIMAL' } });
+  const chosen = (await call('GET', '/api/auth/me', { cookie: admin })).body.user.preferences;
+  check('escolha do usuário persiste', r.status === 200 && chosen.uiVariant === 'MINIMAL' && chosen.uiVariantOverride === 'MINIMAL', [r.body, chosen]);
+  r = await call('PATCH', '/api/auth/preferences', { cookie: admin, body: { uiVariant: null } });
+  check('voltar ao padrão', r.body.user.preferences.uiVariant === 'BETA', r.body);
+  r = await call('PATCH', '/api/auth/preferences', { cookie: admin, body: { accentColor: '#32d296', reduceMotion: true } });
+  let saved = (await call('GET', '/api/auth/me', { cookie: admin })).body.user.preferences;
+  check('cor e movimento persistem', r.status === 200 && saved.accentColor === '#32D296' && saved.reduceMotion === true && saved.uiVariant === 'BETA', [r.body, saved]);
+  r = await call('PATCH', '/api/auth/preferences', { cookie: admin, body: { accentColor: null, reduceMotion: null } });
+  saved = r.body.user.preferences;
+  check('cor e movimento voltam ao padrão', saved.accentColor === '#397BFF' && saved.reduceMotion === false, r.body);
+  check('cor fora da paleta: 400', (await call('PATCH', '/api/auth/preferences', { cookie: admin, body: { accentColor: '#000000' } })).status === 400);
+  check('preferência exige sessão', (await call('PATCH', '/api/auth/preferences', { body: { uiVariant: 'BETA' } })).status === 401);
+
   // ---------- permissões ----------
   const roles = Object.fromEntries((await call('GET', '/api/admin/roles', { cookie: admin })).body.map((x) => [x.name, x]));
   const login = async (email, roleName) => {
@@ -614,6 +660,7 @@ try {
   const mine = await call('GET', '/api/uploads', { cookie: user });
   check('lista só os próprios', mine.body.total === 1, mine.body);
   check('não edita metadados', (await call('PATCH', `/api/media/${movieId}`, { cookie: user, body: { title: 'x' } })).status === 403);
+  check('usuário comum não define o padrão do servidor', (await call('PATCH', '/api/admin/settings/ui', { cookie: user, body: { defaultUiVariant: 'MINIMAL' } })).status === 403);
   check('não vê jobs', (await call('GET', '/api/admin/jobs', { cookie: user })).status === 403);
   check('não vê caixa alheia', (await call('GET', '/api/inbox', { cookie: user })).body.total === 0 && (await call('GET', `/api/inbox/${scanned.id}`, { cookie: user })).status === 404);
 

@@ -1,6 +1,8 @@
-import { Bookmark, Compass, Heart, History, House, Inbox, PanelLeftClose, PanelLeftOpen, type LucideIcon } from 'lucide-react';
+import { Bookmark, Compass, Heart, History, House, Inbox, PanelLeftClose, PanelLeftOpen, Settings, type LucideIcon } from 'lucide-react';
+import { useId } from 'react';
 import { Link, NavLink, useMatch } from 'react-router-dom';
 import { NexoraLogo, NexoraMark } from '@/components/brand/NexoraLogo';
+import { VersionLabel } from '@/components/brand/VersionLabel';
 import { IconButton } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/display';
 import { Tooltip } from '@/components/ui/tooltip';
@@ -35,15 +37,15 @@ function NavItem({
       onClick={onNavigate}
       aria-label={collapsed ? label : undefined}
       className={cn(
-        'relative flex min-h-11 items-center gap-3 rounded-md px-3 text-sm font-medium transition-colors md:min-h-10',
+        'ui-nav-item relative flex min-h-11 items-center gap-3 rounded-md px-3 text-sm font-medium transition-colors md:min-h-10',
         collapsed && 'justify-center px-0',
         isActive
-          ? 'bg-surface text-fg before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-accent'
+          ? 'ui-nav-active bg-surface text-fg before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-accent'
           : 'text-muted hover:bg-surface hover:text-fg',
       )}
     >
       <Icon aria-hidden className="size-5 shrink-0" />
-      {!collapsed && <span className="truncate">{label}</span>}
+      {!collapsed && <span className="ui-nav-label truncate">{label}</span>}
     </NavLink>
   );
   return (
@@ -59,14 +61,19 @@ function NavItem({
   );
 }
 
-function SectionLabel({ children, collapsed }: { children: string; collapsed: boolean }) {
+/** Rótulo de grupo (não é título: o menu vem antes do h1 da página). */
+function SectionLabel({ id, children, collapsed }: { id: string; children: string; collapsed: boolean }) {
   return collapsed ? (
     <>
       <div aria-hidden className="mx-3 my-3 h-px bg-line" />
-      <h2 className="sr-only">{children}</h2>
+      <p id={id} className="sr-only">
+        {children}
+      </p>
     </>
   ) : (
-    <h2 className="px-3 pt-5 pb-1.5 font-sans text-xs font-medium tracking-normal text-muted">{children}</h2>
+    <p id={id} className="ui-nav-section px-3 pt-5 pb-1.5 text-xs font-medium text-muted">
+      {children}
+    </p>
   );
 }
 
@@ -74,6 +81,7 @@ export function NavigationList({ collapsed = false, onNavigate }: { collapsed?: 
   const can = useCan();
   const libraries = useLibraries();
   const adminPages = visibleAdminPages(can);
+  const id = useId();
 
   return (
     <>
@@ -89,7 +97,7 @@ export function NavigationList({ collapsed = false, onNavigate }: { collapsed?: 
 
       {can('library.view') && (
         <>
-          <SectionLabel collapsed={collapsed}>Bibliotecas</SectionLabel>
+          <SectionLabel id={`${id}-libraries`} collapsed={collapsed}>Bibliotecas</SectionLabel>
           {libraries.isPending && <Skeleton className="mx-2 h-9" />}
           {libraries.isError && (
             <button type="button" onClick={() => void libraries.refetch()} className="min-h-10 w-full rounded-md px-3 text-left text-xs text-[#ff8a98] hover:bg-surface">
@@ -100,7 +108,7 @@ export function NavigationList({ collapsed = false, onNavigate }: { collapsed?: 
           {libraries.data?.length === 0 && !collapsed && (
             <p className="px-3 py-1 text-xs text-muted">Nenhuma biblioteca ainda.</p>
           )}
-          <ul className="flex flex-col gap-0.5">
+          <ul aria-labelledby={`${id}-libraries`} className="flex flex-col gap-0.5">
             {libraries.data?.map((library) => (
               <NavItem
                 key={library.id}
@@ -117,8 +125,8 @@ export function NavigationList({ collapsed = false, onNavigate }: { collapsed?: 
 
       {can('library.view') && (
         <>
-          <SectionLabel collapsed={collapsed}>Sua coleção</SectionLabel>
-          <ul className="flex flex-col gap-0.5">
+          <SectionLabel id={`${id}-collection`} collapsed={collapsed}>Sua coleção</SectionLabel>
+          <ul aria-labelledby={`${id}-collection`} className="flex flex-col gap-0.5">
             <NavItem to="/favorites" label="Favoritos" icon={Heart} collapsed={collapsed} onNavigate={onNavigate} />
             <NavItem to="/list" label="Minha lista" icon={Bookmark} collapsed={collapsed} onNavigate={onNavigate} />
             <NavItem to="/history" label="Histórico" icon={History} collapsed={collapsed} onNavigate={onNavigate} />
@@ -126,10 +134,14 @@ export function NavigationList({ collapsed = false, onNavigate }: { collapsed?: 
         </>
       )}
 
+      <ul className="mt-4 flex flex-col gap-0.5">
+        <NavItem to="/settings" label="Configurações" icon={Settings} collapsed={collapsed} onNavigate={onNavigate} />
+      </ul>
+
       {adminPages.length > 0 && (
         <>
-          <SectionLabel collapsed={collapsed}>Administração</SectionLabel>
-          <ul className="flex flex-col gap-0.5">
+          <SectionLabel id={`${id}-admin`} collapsed={collapsed}>Administração</SectionLabel>
+          <ul aria-labelledby={`${id}-admin`} className="flex flex-col gap-0.5">
             {adminPages.map((page) => (
               <NavItem
                 key={page.key}
@@ -152,7 +164,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
   return (
     <aside
       className={cn(
-        'sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-line bg-bg-soft transition-[width] duration-200 md:flex',
+        'ui-sidebar sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-line bg-bg-soft transition-[width] duration-200 md:flex',
         collapsed ? 'w-18' : 'w-64',
       )}
     >
@@ -170,6 +182,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
       <div className={cn('border-t border-line p-2', collapsed && 'flex justify-center')}>
         <UserMenu compact={collapsed} />
       </div>
+      {!collapsed && <VersionLabel className="px-4 pb-3" />}
     </aside>
   );
 }

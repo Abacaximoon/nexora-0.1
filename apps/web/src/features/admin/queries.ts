@@ -21,7 +21,8 @@ function useList<T>(queryKey: readonly string[], path: string, property: string,
   });
 }
 
-export const useLocations = () => useList<StorageLocation>(adminKeys.locations, '/api/storage/locations', 'locations');
+export const useLocations = (enabled = true) =>
+  useList<StorageLocation>(adminKeys.locations, '/api/storage/locations', 'locations', enabled);
 export const useAvailableRoots = () => useList<MediaRoot>(adminKeys.available, '/api/storage/available', 'roots');
 export const useRoles = (enabled = true) => useList<Role>(adminKeys.roles, '/api/admin/roles', 'roles', enabled);
 export const usePermissionCatalog = (enabled = true) =>

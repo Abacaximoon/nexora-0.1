@@ -4,6 +4,7 @@ import { JobsController, JobsService } from './admin/jobs';
 import { OverviewController, OverviewService } from './admin/overview';
 import { RolesController, RolesService } from './admin/roles';
 import { SessionsAdminController } from './admin/sessions';
+import { SettingsController } from './admin/settings';
 import { UsersController, UsersService } from './admin/users';
 import { AuthController } from './auth/auth.controller';
 import { AuthGuard } from './auth/auth.guard';
@@ -51,6 +52,7 @@ export class AppModule {
         UsersController,
         RolesController,
         SessionsAdminController,
+        SettingsController,
         OverviewController,
         JobsController,
         UploadsController,

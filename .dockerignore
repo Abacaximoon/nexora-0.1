@@ -1,4 +1,5 @@
 .git
+.github
 **/node_modules
 **/dist
 **/coverage
@@ -6,9 +7,15 @@
 **/*.tsbuildinfo
 .env
 .env.*
-!.env.example
 .tmp
 media
 data
 test-results
 playwright-report
+# Não usados no build: testes, documentação e arquivos de orquestração.
+tests
+**/test
+docs
+*.md
+playwright.config.ts
+compose.yaml

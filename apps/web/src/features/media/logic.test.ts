@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { formatClock } from '@/lib/format';
 import type { Episode, Season } from '@/lib/types';
-import { changedFields, findContinueEpisode, findNextEpisode, getResumeDecision, parseGenres, watchLink } from './logic';
+import { changedFields, findContinueEpisode, getResumeDecision, parseGenres, watchLink } from './logic';
 
 function episode(id: string, seasonNumber: number, number: number, extra: Partial<Episode> = {}): Episode {
   return {
@@ -61,11 +61,6 @@ describe('episódios', () => {
     season(2, [episode('c', 2, 1)]),
   ];
 
-  it('pula indisponíveis e passa à próxima temporada', () => {
-    expect(findNextEpisode(seasons, 'a')?.id).toBe('c');
-    expect(findNextEpisode(seasons, 'c')).toBeNull();
-    expect(findNextEpisode(seasons, 'sp')).toBeNull();
-  });
 
   it('sugere o primeiro não concluído, ignorando especiais no começo', () => {
     expect(findContinueEpisode(seasons)?.id).toBe('c');

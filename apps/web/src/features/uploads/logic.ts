@@ -1,31 +1,9 @@
 /** Regras puras das transferências (sem DOM nem rede). */
-import type { InboxStatus } from '@/features/inbox/logic';
+import type { InboxStatus, UploadDto } from '@/lib/types';
 
-export interface UploadDto {
-  id: string;
-  /** Só o dono retoma, cancela ou reprocessa. */
-  owned: boolean;
-  fileName: string;
-  sizeBytes: number;
-  receivedBytes: number;
-  status: 'PENDING' | 'UPLOADING' | 'PROCESSING' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
-  progressPercent: number;
-  mimeType: string | null;
-  libraryId: string | null;
-  libraryName: string | null;
-  mode: 'auto' | 'inbox';
-  processing: {
-    inboxFileId: string | null;
-    inboxStatus: InboxStatus | null;
-    mediaItemId: string | null;
-    error: string | null;
-  } | null;
-  createdAt: string;
-  updatedAt: string;
-  completedAt: string | null;
-}
+export type { UploadDto };
 
-export type UploadMode = 'auto' | 'inbox';
+export type UploadMode = UploadDto['mode'];
 
 export type Phase =
   | 'queued'
@@ -250,10 +228,11 @@ export function overallProgress(items: readonly Transfer[]) {
   return { sent, total, percent: total ? Math.floor((sent / total) * 100) : 0 };
 }
 
-/** 1,5–2 s no começo, depois recua até 15 s. `null` encerra o polling. */
-export function pollDelay(attempt: number): number | null {
-  if (attempt >= 200) return null;
+export const POLL_MAX_MS = 30_000;
+
+/** 1,5–2 s no começo, depois recua até o teto. Nunca desiste enquanto houver processamento. */
+export function pollDelay(attempt: number): number {
   if (attempt < 10) return 1500;
   if (attempt < 30) return 2000;
-  return Math.min(15_000, Math.round(2000 * 1.2 ** (attempt - 29)));
+  return Math.min(POLL_MAX_MS, Math.round(2000 * 1.2 ** (attempt - 29)));
 }

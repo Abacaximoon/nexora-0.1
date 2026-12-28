@@ -11,6 +11,7 @@ import type {
   SearchParams,
 } from '@/lib/types';
 import { getErrorMessage } from '@/lib/utils';
+import { updateCardsOptimistically } from './cardCache';
 
 export const mediaKey = (id: string) => ['media', id] as const;
 export const episodeKey = (id: string) => ['episode', id] as const;
@@ -29,7 +30,8 @@ export function useHome(enabled: boolean) {
     queryKey: ['home'],
     queryFn: ({ signal }) => apiFetch<HomeResponse>('/api/home', { signal }),
     enabled,
-    staleTime: 0,
+    // Reprodução e edições invalidam a chave; voltar ao início não precisa refazer tudo.
+    staleTime: 30_000,
   });
 }
 
@@ -100,13 +102,22 @@ export function useSetFlag() {
       const field = flag === 'favorite' ? 'isFavorite' : 'isInWatchlist';
       const previous = client.getQueryData<MediaDetail>(mediaKey(id));
       if (previous) client.setQueryData<MediaDetail>(mediaKey(id), { ...previous, [field]: on });
-      return { previous };
+      const restoreCards = await updateCardsOptimistically(client, id, { [field]: on });
+      return { previous, restoreCards };
     },
     onSuccess: (_data, { flag, on }) => toast.success(FLAG_MESSAGES[flag][on ? 0 : 1]),
     onError: (error, { id }, context) => {
+      context?.restoreCards?.();
       if (context?.previous) client.setQueryData(mediaKey(id), context.previous);
       toast.error('Não foi possível atualizar', getErrorMessage(error));
     },
-    onSettled: () => invalidateCatalog(client),
+    // Só o que muda de conteúdo é buscado agora; as demais grades já foram ajustadas e
+    // ficam apenas marcadas para a próxima visita.
+    onSettled: (_data, _error, { id, flag }) =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: ['me', flag === 'favorite' ? 'favorites' : 'watchlist'] }),
+        client.invalidateQueries({ queryKey: mediaKey(id) }),
+        ...['home', 'search', 'libraries'].map((key) => client.invalidateQueries({ queryKey: [key], refetchType: 'none' })),
+      ]),
   });
 }

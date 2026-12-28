@@ -26,6 +26,9 @@ const CHUNK_SIZE = 64 * 1024 * 1024;
 const RETRY_DELAYS = [0, 1000, 3000, 5000, 10_000, 20_000];
 const EMIT_MS = 250;
 const MAX_STORED = 200;
+/** Máximo aceito pela API; as páginas cobrem até 500 envios. */
+const PAGE_LIMIT = 100;
+const MAX_PAGES = 5;
 
 export interface Destination {
   libraryId: string | null;
@@ -110,6 +113,7 @@ export class UploadManager {
   private readonly emittedAt = new Map<string, number>();
   private pollTimer: number | undefined;
   private pollAttempt = 0;
+  private pollFailing = false;
   /** Muda a cada dispose: respostas antigas são descartadas. */
   private generation = 0;
   private sequence = 0;
@@ -131,6 +135,28 @@ export class UploadManager {
 
   getItems = () => this.items;
   getConcurrency = () => this.concurrency;
+  /** Há processamento pendente, mas o servidor não está respondendo (as tentativas continuam). */
+  getPollFailing = () => this.pollFailing;
+
+  private setPollFailing(value: boolean) {
+    if (this.pollFailing === value) return;
+    this.pollFailing = value;
+    this.emit();
+  }
+
+  /** Lê as páginas da listagem até `done` (ou acabarem). `null`: a sessão da fila mudou. */
+  private async listPages(done: (dtos: UploadDto[]) => boolean): Promise<{ dtos: UploadDto[]; complete: boolean } | null> {
+    const generation = this.generation;
+    const dtos: UploadDto[] = [];
+    for (let page = 1; page <= MAX_PAGES; page += 1) {
+      const result = await apiFetch<Paged<UploadDto>>(`${ENDPOINT}?page=${page}&limit=${PAGE_LIMIT}`);
+      if (generation !== this.generation) return null;
+      dtos.push(...result.items);
+      if (page >= (result.totalPages ?? 1)) return { dtos, complete: true };
+      if (done(dtos)) break;
+    }
+    return { dtos, complete: false };
+  }
 
   private emit() {
     for (const listener of this.listeners) listener();
@@ -428,12 +454,12 @@ export class UploadManager {
 
   /** Busca os envios conhecidos pelo servidor (inclusive os de antes de um F5). */
   async refresh(): Promise<void> {
-    const generation = this.generation;
-    const page = await apiFetch<Paged<UploadDto>>(`${ENDPOINT}?limit=50`);
-    if (generation !== this.generation) return;
+    const page = await this.listPages(() => false);
+    if (!page) return;
+    this.pollFailing = false;
     const state = this.persisted();
     const before = new Map(this.items.map((item) => [item.key, item.phase]));
-    this.commit(mergeServer(this.items, page.items, state.uploads, new Set(state.dismissed)));
+    this.commit(mergeServer(this.items, page.dtos, state.uploads, new Set(state.dismissed)));
     for (const item of this.items) {
       if (before.get(item.key) === 'processing' && item.phase !== 'processing') this.events.onOutcome(item);
     }
@@ -446,32 +472,53 @@ export class UploadManager {
       window.clearTimeout(this.pollTimer);
       this.pollTimer = undefined;
     }
-    if (this.pollTimer !== undefined || !this.items.some((item) => item.phase === 'processing')) return;
-    const delay = pollDelay(this.pollAttempt);
-    if (delay === null) return;
-    this.pollTimer = window.setTimeout(() => void this.poll(), delay);
+    if (this.pollTimer !== undefined) return;
+    if (!this.items.some((item) => item.phase === 'processing' && item.serverId)) {
+      this.setPollFailing(false);
+      return;
+    }
+    this.pollTimer = window.setTimeout(() => void this.poll(), pollDelay(this.pollAttempt));
   }
 
+  private applyPolled(key: string, dto: UploadDto) {
+    if (this.find(key)?.phase !== 'processing') return;
+    this.patch(key, serverState(dto));
+    const current = this.find(key);
+    if (current && current.phase !== 'processing') this.events.onOutcome(current);
+  }
+
+  /** Uma consulta em lote para tudo o que está em processamento. */
   private async poll() {
     const generation = this.generation;
-    const pending = this.items.filter((item) => item.phase === 'processing' && item.serverId).slice(0, 10);
-    await Promise.all(
-      pending.map(async (item) => {
+    const pending = this.items.filter((item) => item.phase === 'processing' && item.serverId);
+    try {
+      const page = await this.listPages((dtos) => pending.every((item) => dtos.some((dto) => dto.id === item.serverId)));
+      if (!page) return;
+      const byId = new Map(page.dtos.map((dto) => [dto.id, dto]));
+      const missing: Transfer[] = [];
+      for (const item of pending) {
+        const dto = byId.get(item.serverId!);
+        if (dto) this.applyPolled(item.key, dto);
+        else missing.push(item);
+      }
+      // Fora da listagem (antigos demais ou removidos): confirma um a um, poucos por rodada.
+      for (const item of missing.slice(0, 5)) {
         try {
           const dto = await apiFetch<UploadDto>(`${ENDPOINT}/${item.serverId}`);
-          if (generation !== this.generation || this.find(item.key)?.phase !== 'processing') return;
-          this.patch(item.key, serverState(dto));
-          const current = this.find(item.key);
-          if (current && current.phase !== 'processing') this.events.onOutcome(current);
+          if (generation !== this.generation) return;
+          this.applyPolled(item.key, dto);
         } catch (error) {
-          if (generation !== this.generation || !(error instanceof ApiError)) return;
-          if (error.status === 401) this.events.onUnauthorized();
-          if (error.status === 404) {
-            this.patch(item.key, { phase: 'failed', failure: 'gone', error: 'O envio não existe mais no servidor.' });
-          }
+          if (!(error instanceof ApiError) || error.status !== 404) throw error;
+          if (generation !== this.generation) return;
+          this.patch(item.key, { phase: 'failed', failure: 'gone', error: 'O envio não existe mais no servidor.' });
         }
-      }),
-    );
+      }
+      this.setPollFailing(false);
+    } catch (error) {
+      if (generation !== this.generation) return;
+      if (error instanceof ApiError && error.status === 401) return this.events.onUnauthorized();
+      this.setPollFailing(true);
+    }
     if (generation !== this.generation) return;
     // Um sucesso pode ter reiniciado o timer durante as requisições.
     window.clearTimeout(this.pollTimer);
@@ -489,6 +536,7 @@ export class UploadManager {
     this.generation += 1;
     window.clearTimeout(this.pollTimer);
     this.pollTimer = undefined;
+    this.pollFailing = false;
     for (const key of [...this.uploads.keys()]) this.release(key);
     this.files.clear();
     this.samples.clear();

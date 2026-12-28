@@ -46,6 +46,24 @@ describe('createProgressSaver', () => {
   });
 });
 
+describe('cadeia única de progresso', () => {
+  it('o salvamento ao sair espera o anterior, sem PUT fora de ordem', async () => {
+    let release = () => {};
+    const order: number[] = [];
+    const send = vi.fn((body: ProgressBody) => {
+      order.push(body.positionSeconds);
+      return order.length === 1 ? new Promise<void>((resolve) => (release = resolve)) : Promise.resolve();
+    });
+    const save = createProgressSaver(target, send, vi.fn());
+    const periodic = save(10, 100);
+    const leaving = save(30, 100);
+    expect(order).toEqual([10]);
+    release();
+    await Promise.all([periodic, leaving]);
+    expect(order).toEqual([10, 30]);
+  });
+});
+
 describe('resolveShortcut', () => {
   it('mapeia atalhos', () => {
     expect(resolveShortcut('K', 'other')).toEqual({ type: 'toggle' });

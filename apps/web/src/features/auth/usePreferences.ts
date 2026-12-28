@@ -1,17 +1,26 @@
 import { useEffect } from 'react';
-import type { SessionUser } from '@/lib/types';
+import { useDeviceReduceMotion } from '@/features/ui/motion';
+// A escolha do aparelho só vale antes de existir conta (assistente e login).
+import type { SessionUser, UiVariant } from '@/lib/types';
 
-/** Aplica destaque e movimento reduzido do perfil ao documento. */
-export function usePreferences(user: SessionUser | null | undefined): boolean {
+export function effectiveVariant(user: SessionUser | null | undefined, serverDefault?: UiVariant): UiVariant {
+  return user?.preferences?.uiVariant ?? serverDefault ?? 'MINIMAL';
+}
+
+/** Aplica interface, destaque e movimento reduzido ao documento. */
+export function usePreferences(user: SessionUser | null | undefined, serverDefault?: UiVariant): boolean {
   const accent = user?.preferences?.accentColor;
-  const reduceMotion = user?.preferences?.reduceMotion ?? false;
+  const deviceReduceMotion = useDeviceReduceMotion();
+  const reduceMotion = user ? (user.preferences?.reduceMotion ?? false) : deviceReduceMotion;
+  const variant = effectiveVariant(user, serverDefault);
 
   useEffect(() => {
     const root = document.documentElement;
     if (accent && /^#[0-9a-f]{6}$/i.test(accent)) root.style.setProperty('--accent', accent);
     else root.style.removeProperty('--accent');
     root.dataset.reduceMotion = String(reduceMotion);
-  }, [accent, reduceMotion]);
+    root.dataset.ui = variant.toLowerCase();
+  }, [accent, reduceMotion, variant]);
 
   return reduceMotion;
 }

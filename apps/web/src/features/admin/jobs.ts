@@ -1,5 +1,7 @@
-/** Contrato de apps/api/src/admin/jobs.ts. */
-export const JOB_TYPES = {
+/** Rótulos do contrato de apps/api/src/admin/jobs.ts (tipos em lib/types). */
+import type { JobState, JobType } from '@/lib/types';
+
+export const JOB_TYPES: Record<JobType, string> = {
   SCAN: 'Escaneamento',
   PROBE: 'Análise de arquivo',
   METADATA: 'Metadados',
@@ -9,29 +11,15 @@ export const JOB_TYPES = {
   BACKUP: 'Backup',
   IMPORT: 'Importação',
   CLEANUP: 'Limpeza',
-} as const;
+};
 
-export const JOB_STATUS = {
+export const JOB_STATUS: Record<JobState, { label: string; tone: 'neutral' | 'info' | 'success' | 'danger' }> = {
   QUEUED: { label: 'Na fila', tone: 'neutral' },
   RUNNING: { label: 'Executando', tone: 'info' },
   COMPLETED: { label: 'Concluído', tone: 'success' },
   FAILED: { label: 'Falha', tone: 'danger' },
   CANCELLED: { label: 'Cancelado', tone: 'neutral' },
-} as const;
-
-export interface Job {
-  id: string;
-  type: keyof typeof JOB_TYPES;
-  status: keyof typeof JOB_STATUS;
-  progress: number | null;
-  error: string | null;
-  attempts: number;
-  result: unknown;
-  targetId: string | null;
-  createdAt: string;
-  startedAt: string | null;
-  finishedAt: string | null;
-}
+};
 
 const COUNTERS: Record<string, string> = {
   found: 'encontrados',

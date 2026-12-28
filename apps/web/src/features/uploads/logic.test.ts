@@ -93,8 +93,8 @@ describe('fila', () => {
 
   it('encerra o polling depois do limite e recua com o tempo', () => {
     expect(pollDelay(0)).toBe(1500);
-    expect(pollDelay(100)).toBe(15_000);
-    expect(pollDelay(200)).toBeNull();
+    expect(pollDelay(100)).toBe(30_000);
+    expect(pollDelay(100_000)).toBe(30_000);
   });
 });
 

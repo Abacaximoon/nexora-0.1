@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { PlayableType, Prisma } from '@nexora/database';
 import { percentageOf, videoMimeType, type ProgressState } from '@nexora/media';
-import type { SessionUser } from '@nexora/shared';
+import type { NextEpisodeSummary, SessionUser } from '@nexora/shared';
 import { visibleItems } from '../core/access';
 import { AppError, badRequest, notFound } from '../core/errors';
 import { PrismaService } from '../core/prisma.service';
@@ -90,6 +90,8 @@ export interface Playable {
   title: string;
   subtitle: string | null;
   versions: VersionRow[];
+  /** Posição na série; só em episódios. */
+  episode?: { seriesId: string; seasonNumber: number; number: number };
 }
 
 const pad = (value: number) => String(value).padStart(2, '0');
@@ -132,6 +134,46 @@ export class PlayableService {
       title: episode.season.series.mediaItem.title,
       subtitle: episode.title ? `${code} · ${episode.title}` : code,
       versions: episode.versions,
+      episode: {
+        seriesId: episode.season.seriesId,
+        seasonNumber: episode.season.number,
+        number: episode.number,
+      },
+    };
+  }
+
+  /**
+   * Primeiro episódio disponível depois do atual, por temporada e número.
+   * Especiais (temporada 0) só continuam em especiais.
+   */
+  private async nextEpisode(
+    { seriesId, seasonNumber, number }: NonNullable<Playable['episode']>,
+    userId: string,
+  ): Promise<NextEpisodeSummary | null> {
+    const next = await this.prisma.episode.findFirst({
+      where: {
+        season: { seriesId, number: seasonNumber === 0 ? 0 : { not: 0 } },
+        OR: [
+          { season: { number: seasonNumber }, number: { gt: number } },
+          { season: { number: { gt: seasonNumber } } },
+        ],
+        versions: { some: { files: { some: { availability: 'AVAILABLE' } } } },
+      },
+      orderBy: [{ season: { number: 'asc' } }, { number: 'asc' }],
+      include: { season: true, versions: { include: versionInclude, orderBy: { createdAt: 'asc' } } },
+    });
+    if (!next) return null;
+    const progress = await this.prisma.playbackProgress.findUnique({
+      where: { userId_playableType_playableId: { userId, playableType: 'EPISODE', playableId: next.id } },
+    });
+    return {
+      id: next.id,
+      title: next.title,
+      seasonNumber: next.season.number,
+      number: next.number,
+      durationSeconds: playableVersion(next.versions)?.durationSeconds ?? null,
+      runtimeMinutes: next.runtimeMinutes,
+      progress: toProgress(progress),
     };
   }
 
@@ -184,6 +226,7 @@ export class PlayableService {
         percentage: state.percentage,
         completed: state.completed,
       },
+      nextEpisode: playable.episode ? await this.nextEpisode(playable.episode, user.id) : null,
     };
   }
 }

@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexora/database';
 import type { SessionUser } from '@nexora/shared';
 import { forbidden } from '../core/errors';
-import { isAdministrator } from '../libraries/mappers';
+import { isAdministrator } from '../core/access';
 
 /** Ninguém que não seja Administrator concede ou altera permissões que não possui. */
 export function assertWithinActor(actor: SessionUser, codes: Iterable<string>): void {

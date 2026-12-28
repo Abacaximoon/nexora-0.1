@@ -1,6 +1,8 @@
 /** Tipos e regras puras da Caixa de entrada (contrato de apps/api/src/inbox). */
 
-export type InboxStatus = 'NEW' | 'MATCHED' | 'NEEDS_REVIEW' | 'IMPORTED' | 'IGNORED';
+import type { InboxStatus } from '@/lib/types';
+
+export type { InboxStatus };
 export type InboxType = 'MOVIE' | 'SERIES';
 
 export interface ProbeInfo {

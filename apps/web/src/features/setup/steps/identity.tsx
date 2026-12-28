@@ -11,7 +11,7 @@ export function LanguageStep({ data, update }: StepProps) {
   return (
     <Field
       label="Idioma preferido"
-      hint="A escolha é salva no servidor. Nesta versão, a interface está disponível em português (Brasil)."
+      hint="Define idioma e região do servidor. Nesta versão, a interface está disponível apenas em português (Brasil)."
     >
       {(control) => (
         <Select
@@ -28,34 +28,33 @@ export function LanguageStep({ data, update }: StepProps) {
   );
 }
 
-export function ServerStep({ data, update, errors, status }: StepProps) {
+export function ServerStep({ data, update, errors, touch }: StepProps) {
   return (
     <>
       <Field label="Nome do servidor" hint="Aparece na tela de entrada e no topo do app." error={errors.serverName}>
         {(control) => (
-          <Input {...control} value={data.serverName} maxLength={60} onChange={(event) => update({ serverName: event.target.value })} />
+          <Input {...control} value={data.serverName} maxLength={60} onBlur={() => touch('serverName')} onChange={(event) => update({ serverName: event.target.value })} />
         )}
       </Field>
-      <p className="text-sm text-muted">Nexora versão {status.version}</p>
     </>
   );
 }
 
 const STRENGTH = ['', 'Insuficiente', 'Boa', 'Forte'];
 
-export function AdminStep({ data, update, errors }: StepProps) {
+export function AdminStep({ data, update, errors, touch }: StepProps) {
   const set = (patch: Partial<typeof data.admin>) => update({ admin: { ...data.admin, ...patch } });
   const strength = passwordStrength(data.admin.password);
   return (
     <>
       <Field label="Nome" error={errors.name}>
-        {(control) => <Input {...control} autoComplete="name" maxLength={80} value={data.admin.name} onChange={(event) => set({ name: event.target.value })} />}
+        {(control) => <Input {...control} autoComplete="name" maxLength={80} onBlur={() => touch('name')} value={data.admin.name} onChange={(event) => set({ name: event.target.value })} />}
       </Field>
       <Field label="E-mail" error={errors.email}>
-        {(control) => <Input {...control} type="email" autoComplete="username" value={data.admin.email} onChange={(event) => set({ email: event.target.value })} />}
+        {(control) => <Input {...control} type="email" autoComplete="username" onBlur={() => touch('email')} value={data.admin.email} onChange={(event) => set({ email: event.target.value })} />}
       </Field>
       <Field label="Senha" error={errors.password}>
-        {(control) => <PasswordInput {...control} autoComplete="new-password" value={data.admin.password} onChange={(event) => set({ password: event.target.value })} />}
+        {(control) => <PasswordInput {...control} autoComplete="new-password" value={data.admin.password} maxLength={128} onBlur={() => touch('password')} onChange={(event) => set({ password: event.target.value })} />}
       </Field>
       <div>
         <div aria-hidden className="flex gap-1">
@@ -86,7 +85,7 @@ export function AdminStep({ data, update, errors }: StepProps) {
         </ul>
       </div>
       <Field label="Confirmar senha" error={errors.confirm}>
-        {(control) => <PasswordInput {...control} autoComplete="new-password" value={data.admin.confirm} onChange={(event) => set({ confirm: event.target.value })} />}
+        {(control) => <PasswordInput {...control} autoComplete="new-password" value={data.admin.confirm} maxLength={128} onBlur={() => touch('confirm')} onChange={(event) => set({ confirm: event.target.value })} />}
       </Field>
     </>
   );

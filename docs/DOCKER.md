@@ -1,57 +1,41 @@
 # Docker
 
-Instalação prevista: imagem pronta `ghcr.io/abacaximoon/nexora-0.1:v0.1.0` (privada), stack com o
-`docker-compose.yml` completo no **Dockge** (ou `docker compose` direto). Status em 28/12/2026: o
-**build da imagem foi validado no job `docker` da CI** (run 52238077854: compose base+dev, build,
-inspeção FFprobe, arquivos e `sh -n`) e a `v0.1.0` foi **publicada como pacote privado** (run
-52238662305; digest `sha256:fbce3692dff2b3fa598dc3ba79ec62ebc14b24cad143c4be4efbde56a26644a0`;
-repo/pacote PRIVATE e leitura anônima negada na verificação pós-push). **Ainda sem teste —
-validação a cargo do usuário**: `pull` autenticado no host Docker, subida da stack e instalação no
-Dockge/Proxmox (entrypoint em runtime, PUID/PGID, healthchecks, SIGTERM, `:ro`).
+A instalação compila a imagem **localmente** (`nexora:0.2.0-beta.1`) a partir do código, com o
+`compose.yaml` da raiz, via `docker compose` ou Dockge. Não depende de GHCR nem de imagem privada.
+São 4 serviços (`nexora`, `nexora-worker`, `postgres`, `redis`); só a porta 8585 é publicada.
+
+**Estado:** o `compose.yaml` e o Dockerfile desta versão **ainda não foram executados em Docker**
+(build, subida, healthchecks, PUID/PGID e tamanho da imagem não medidos).
 
 ## Requisitos
 
-- Docker + Compose v2 (ou Dockge) em host Linux; FFmpeg/FFprobe já vão na imagem.
-- PostgreSQL >= 12 e Redis 7 sobem juntos no Compose (rede interna; não são expostos).
-- Para puxar a imagem: um PAT (classic) GitHub com escopo **`read:packages`** somente no ambiente
-  de pull (veja abaixo). Fora do Docker (dev), instale FFmpeg/FFprobe ou aponte `FFMPEG_PATH`/`FFPROBE_PATH`.
+- Docker + Compose v2 (ou Dockge) em host Linux (ou Docker Desktop); FFmpeg/FFprobe vão na imagem.
+- Acesso à internet no primeiro build (imagens base, pacotes apt e npm).
 
-## Pull da imagem privada (GHCR)
+## Passo a passo
 
-1. Gere o token em GitHub → Settings → Developer settings → Tokens (classic), escopo `read:packages`.
-2. Autentique o Docker **no host** (o token não vai para lugar nenhum arquivo do projeto):
-
-   ```sh
-   echo "$GHCR_TOKEN" | docker login ghcr.io -u <usuario-github> --password-stdin
-   ```
-
-3. No Dockge, o `docker login` precisa ser feito pelo usuário cujo arquivo de autenticação o
-   Dockge vê — a doc oficial do Dockge orienta montar `/root/.docker/` no container do Dockge
-   quando as stacks usam registros privados. **Nunca** escreva o token no `docker-compose.yml`,
-   no `.env` da stack ou em qualquer outro arquivo versionado.
-
-## Passo a passo no Dockge
-
-1. Nova stack → cole **somente** o conteúdo do `docker-compose.yml` do repositório. Não adicione o
-   `docker-compose.dev.yml`: ele existe apenas para compilar a imagem localmente fora do Dockge
-   (`docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build`).
-2. Gere o `.env` da stack (arquivo ao lado do compose, fora do git). `POSTGRES_PASSWORD` e
-   `REDIS_PASSWORD` devem ser **valores distintos, aleatórios, em hexadecimal** — use
-   `node scripts/generate-env.mjs` no repositório (gera segredos de 64 chars hex) ou outro gerador.
-   O Compose exige essas duas variáveis e monta `DATABASE_URL`/`REDIS_URL` internos sozinho.
-3. Ajuste no `.env`: `NEXORA_MEDIA_PATH` (pasta da biblioteca no host), `NEXORA_PORT` (padrão 8585),
-   `PUID`/`PGID`, `TZ`; `NEXORA_IMAGE` já vem como `ghcr.io/abacaximoon/nexora-0.1:v0.1.0`.
-4. Prepare a pasta de mídia no host e suba a stack:
-
-   ```sh
-   mkdir -p media && sudo chown -R 1000:1000 media
-   ```
-
+1. Obtenha o código do repositório no servidor. No Dockge, coloque-o na pasta da stack: o build
+   precisa do código, não apenas do `compose.yaml`.
+2. Crie o `.env` ao lado do `compose.yaml` (`node scripts/generate-env.mjs`, ou à mão).
+   Obrigatórios: `POSTGRES_PASSWORD` e `REDIS_PASSWORD`, distintos, aleatórios e em hexadecimal.
+3. Opcionais: `NEXORA_DATA_PATH` (padrão `./data`), `NEXORA_PORT` (8585), `PUID`/`PGID` (1000), `TZ`.
+4. Suba: `docker compose up -d --build`.
 5. Acesse `http://SEU_HOST:8585`. A primeira pessoa a concluir o assistente vira administradora:
    faça o setup **antes** de expor o servidor a redes não confiáveis.
 
 Para parar sem perder dados: **Stop** na stack (ou `docker compose down`). `docker compose down -v`
-apaga os volumes nomeados, inclusive o banco.
+apaga os volumes nomeados, inclusive o banco (não apaga `NEXORA_DATA_PATH`).
+
+## Atualizando de uma instalação 0.1.0
+
+O projeto Compose continua `nexora`: `config`, `postgres-data` e `redis-data` são reaproveitados e
+as migrações são aditivas. **Uploads, cache, transcode e backups deixaram de ser volumes nomeados**
+e passam a ficar em `NEXORA_DATA_PATH`. Antes de subir a nova versão, com a stack parada, copie o
+conteúdo do volume `nexora_uploads` (e de `nexora_backups`, se usado) para
+`<NEXORA_DATA_PATH>/uploads`; sem isso, envios pendentes e itens da Caixa de Entrada ficam sem
+arquivo. Se a biblioteca usava `NEXORA_MEDIA_PATH`, mova-a para `<NEXORA_DATA_PATH>/media` (dentro
+do contêiner continua `/media`). Instalações que usavam `/HD/nexora` só precisam de
+`NEXORA_DATA_PATH=/HD/nexora`. Faça backup do banco antes.
 
 ## Endereços e primeiros passos
 
@@ -69,17 +53,21 @@ pendentes em `/inbox` e clique em **Salvar na biblioteca**.
 
 ## Volumes
 
-| Caminho | Conteúdo |
+| No contêiner | No host |
 |---|---|
-| `/media` | Biblioteca (`NEXORA_MEDIA_PATH`, padrão `./media`) |
-| `/config`, `/cache`, `/transcode`, `/uploads`, `/backups` | Dados da aplicação (volumes nomeados) |
-| `postgres-data`, `redis-data` | Banco e filas |
+| `/media`, `/uploads`, `/cache`, `/transcode`, `/backups` | `<NEXORA_DATA_PATH>/<mesmo nome>`, criadas automaticamente |
+| `/config`, `postgres-data`, `redis-data` | Volumes nomeados do Docker |
+
+Garanta que `NEXORA_DATA_PATH` esteja no disco certo: se um HD estiver desmontado, o Docker cria
+pastas vazias no caminho.
 
 ## Permissões
 
-O processo roda como `PUID:PGID` (padrão 1000:1000). O entrypoint ajusta a posse dos volumes da
-aplicação, mas nunca faz `chown` em `/media`. Crie a pasta antes e dê permissão no host (comando
-acima). Para somente leitura, monte `:ro`; o local aparecerá como `READ_ONLY`.
+O processo roda como `PUID:PGID` (padrão 1000:1000). O entrypoint ajusta a posse de `/config`,
+`/cache`, `/transcode`, `/uploads` e `/backups`. Em `/media`, só muda o dono quando a pasta está
+vazia e pertence a root (recém-criada pelo Docker); bibliotecas existentes não são tocadas e
+precisam dar permissão a `PUID:PGID`. Para somente leitura, acrescente `:ro` ao volume; o local
+aparecerá como `READ_ONLY`.
 
 ## Proxy reverso e login
 
@@ -116,7 +104,7 @@ Atrás de um proxy reverso, libere corpos grandes (ex.: nginx `client_max_body_s
 
 O envio exige `Content-Length` (sem `chunked`). `NEXORA_UPLOAD_RESERVE_BYTES` (padrão 512 MiB) é o
 espaço que os uploads nunca consomem; sem folga, a API responde 507 e o envio pode ser retomado.
-Os volumes `uploads`, `postgres-data` e `redis-data` normalmente ficam no mesmo disco do host:
+As pastas sob `NEXORA_DATA_PATH`, `postgres-data` e `redis-data` normalmente ficam no mesmo disco do host:
 dimensione a reserva para o banco continuar gravando. A reserva não cobre a cópia para `/media`.
 
 `NEXORA_REQUEST_TIMEOUT_SECONDS` (padrão 6 h) limita o tempo para receber uma requisição; um envio
@@ -133,13 +121,13 @@ Duas bibliotecas não podem usar a mesma pasta, nem uma dentro da outra, no mesm
 
 ## Backup (ainda sem rotina no produto)
 
-Não existe rota, job nem UI de backup/restauração (o volume `/backups` e a tabela `Backup` são
-preparados para o futuro). Para proteger dados manualmente, copie:
+Não existe rota, job nem UI de backup/restauração (a pasta `/backups` sob `NEXORA_DATA_PATH` e a
+tabela `Backup` são preparados para o futuro). Para proteger dados manualmente, copie:
 
 - o dump do PostgreSQL (`pg_dump` do banco `nexora`);
 - o conteúdo de Redis (AOF em `redis-data`) para o estado das filas;
-- os volumes `config` e `uploads`;
-- a pasta da mídia em si (a fonte da verdade dos arquivos).
+- o volume nomeado `config` e as pastas de `NEXORA_DATA_PATH` (sobretudo `uploads`);
+- a pasta da mídia em si (a fonte da verdade dos arquivos, em `NEXORA_DATA_PATH/media`).
 
 ## Limitações atuais
 
@@ -148,5 +136,4 @@ preparados para o futuro). Para proteger dados manualmente, copie:
 - Sem exclusão de obras nem lixeira de mídia; `.trash` de uploads é limpo manualmente.
 - Conversão SRT→VTT acontece em memória, com teto de 10 MiB por legenda.
 - Em destinos sem hardlink (exFAT, alguns SMB), a publicação usa renomeação com trava.
-- A imagem foi **buildada na CI e publicada como pacote privado** (28/12/2026), mas subir a stack,
-  autenticar o pull no host e instalar no Dockge/Proxmox **não foi testado** — valide no seu ambiente.
+- O build e a subida desta versão em Docker/Dockge **não foram testados** — valide no seu ambiente.

@@ -1,64 +1,72 @@
 import { Button } from '@/components/ui/button';
 import { libraryTypeLabel } from '@/features/libraries/meta';
-import { ACCENTS, STEPS, type StepId } from '../model';
+import { UI_VARIANT_INFO } from '@/features/ui/VariantPicker';
+import { ACCENTS, STEPS, type SetupData, type StepId } from '../model';
 import type { StepProps } from './types';
 
-export function ReviewStep({ data, status, onEdit }: StepProps & { onEdit: (index: number) => void }) {
-  const transcoding = (status.hardware?.ffmpeg ?? false) && data.transcode.enabled;
+function summary(step: StepId, data: SetupData, ffmpeg: boolean): string[] {
   const onOff = (value: boolean) => (value ? 'ligada' : 'desligada');
-  const sections: { step: StepId; lines: string[] }[] = [
-    { step: 'language', lines: [data.language === 'pt-BR' ? 'Português (Brasil)' : 'English (United States)'] },
-    { step: 'server', lines: [data.serverName] },
-    { step: 'admin', lines: [`${data.admin.name} · ${data.admin.email}`, 'Senha definida'] },
-    {
-      step: 'directories',
-      lines: data.storage.length ? data.storage.map((location) => `${location.name}: ${location.path}`) : ['Nenhum local'],
-    },
-    {
-      step: 'libraries',
-      lines: data.libraries.length
+  const language = data.language === 'pt-BR' ? 'Português (Brasil)' : 'English (United States)';
+  const admin = [`${data.admin.name} · ${data.admin.email}`, data.admin.password ? 'Senha definida' : 'Senha pendente'];
+  switch (step) {
+    case 'account':
+      return [data.serverName, ...admin];
+    case 'language':
+      return [language];
+    case 'server':
+      return [data.serverName];
+    case 'admin':
+      return admin;
+    case 'directories':
+      return data.storage.length ? data.storage.map((location) => `${location.name}: ${location.path}`) : ['Nenhum local'];
+    case 'libraries':
+      return data.libraries.length
         ? data.libraries.map((library) => `${library.name} (${libraryTypeLabel(library.type)})`)
-        : ['Nenhuma biblioteca'],
-    },
-    {
-      step: 'organization',
-      lines: [
+        : ['Nenhuma biblioteca'];
+    case 'organization':
+      return [
         `Organização automática ${onOff(data.defaults.autoOrganize)}`,
         `Monitoramento: ${data.defaults.watchEnabled ? 'ligado' : 'desligado'}`,
-      ],
-    },
-    {
-      step: 'transcode',
-      lines: [
-        transcoding
-          ? `Habilitada · aceleração ${data.transcode.hardwareAcceleration === 'auto' ? 'automática' : 'nenhuma'} · até ${data.transcode.maxConcurrent} sessão(ões)`
-          : 'Desabilitada',
-      ],
-    },
-    { step: 'appearance', lines: [ACCENTS.find((accent) => accent.value === data.accentColor)?.label ?? data.accentColor] },
-  ];
+      ];
+    case 'metadata':
+      return ['Identificação local pelos nomes dos arquivos'];
+    case 'hardware':
+      return [`Aceleração ${data.transcode.hardwareAcceleration === 'auto' ? 'automática' : 'desativada'}`];
+    case 'transcode':
+      return [
+        ffmpeg && data.transcode.enabled ? `Habilitada, até ${data.transcode.maxConcurrent} sessão(ões)` : 'Desabilitada',
+      ];
+    case 'appearance':
+      return [
+        `Interface ${UI_VARIANT_INFO[data.uiVariant].label}`,
+        ACCENTS.find((accent) => accent.value === data.accentColor)?.label ?? data.accentColor,
+      ];
+    case 'review':
+      return [];
+  }
+}
 
+export function ReviewStep({ data, status, steps, onEdit }: StepProps & { steps: readonly StepId[]; onEdit: (step: StepId) => void }) {
+  const ffmpeg = status.hardware?.ffmpeg ?? false;
   return (
-    <dl className="divide-y divide-line rounded-md border border-line">
-      {sections.map(({ step, lines }) => {
-        const index = STEPS.findIndex((item) => item.id === step);
-        const label = STEPS[index]!.label;
-        return (
+    <dl className="panel divide-y divide-line">
+      {steps
+        .filter((step) => step !== 'review')
+        .map((step) => (
           <div key={step} className="flex items-start justify-between gap-3 p-3">
             <div className="min-w-0">
-              <dt className="text-xs text-muted">{label}</dt>
+              <dt className="text-xs text-muted">{STEPS[step].label}</dt>
               <dd className="text-sm break-words">
-                {lines.map((line, lineIndex) => (
-                  <p key={lineIndex}>{line}</p>
+                {summary(step, data, ffmpeg).map((line, index) => (
+                  <p key={index}>{line}</p>
                 ))}
               </dd>
             </div>
-            <Button variant="ghost" size="sm" onClick={() => onEdit(index)} aria-label={`Editar ${label}`}>
+            <Button variant="ghost" size="sm" onClick={() => onEdit(step)} aria-label={`Editar ${STEPS[step].label}`}>
               Editar
             </Button>
           </div>
-        );
-      })}
+        ))}
     </dl>
   );
 }

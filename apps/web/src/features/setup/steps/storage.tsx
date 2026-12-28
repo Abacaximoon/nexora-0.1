@@ -6,7 +6,7 @@ import { formatBytes } from '@/lib/format';
 import type { DirectoryEntry, MediaRoot } from '@/lib/types';
 import type { StepProps } from './types';
 
-function DirectoryOption({ data, update, errors, entry }: StepProps & { entry: DirectoryEntry }) {
+function DirectoryOption({ data, update, errors, touch, entry }: StepProps & { entry: DirectoryEntry }) {
   const selected = data.storage.find((location) => location.path === entry.path);
   return (
     <li>
@@ -35,6 +35,7 @@ function DirectoryOption({ data, update, errors, entry }: StepProps & { entry: D
               {...control}
               value={selected.name}
               maxLength={80}
+              onBlur={() => touch(`storage:${entry.path}`)}
               onChange={(event) =>
                 update({
                   storage: data.storage.map((location) =>
@@ -47,6 +48,37 @@ function DirectoryOption({ data, update, errors, entry }: StepProps & { entry: D
         </Field>
       )}
     </li>
+  );
+}
+
+/** Resumo dos locais escolhidos, com o nível de acesso detectado. */
+function StorageSummary({ data, status }: StepProps) {
+  const entries = (status.availableRoots ?? []).flatMap((root) => [root, ...root.subdirectories]);
+  return (
+    <>
+      {data.storage.length === 0 ? (
+        <Notice>Nenhum local selecionado. Você pode adicionar depois em Administração → Armazenamento.</Notice>
+      ) : (
+        <ul aria-label="Locais selecionados" className="divide-y divide-line rounded-md border border-line">
+          {data.storage.map((location) => {
+            const writable = entries.find((entry) => entry.path === location.path)?.writable;
+            return (
+              <li key={location.path} className="flex flex-wrap items-center justify-between gap-2 p-3">
+                <div className="min-w-0">
+                  <p className="font-medium break-words">{location.name}</p>
+                  <p className="text-xs break-all text-muted">{location.path}</p>
+                </div>
+                <Badge tone={writable ? 'success' : 'warning'}>{writable ? 'Leitura e escrita' : 'Somente leitura'}</Badge>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <Notice tone="warning">
+        Locais somente leitura servem para assistir e indexar, mas não permitem organizar arquivos. Uploads e
+        transcodificação usam os volumes próprios configurados no Docker Compose, não estas pastas.
+      </Notice>
+    </>
   );
 }
 
@@ -64,7 +96,7 @@ export function DirectoriesStep(props: StepProps) {
   return (
     <>
       <p className="text-sm text-muted">
-        Selecione as pastas que o Nexora poderá usar. Só aparecem as raízes liberadas no servidor. Esta etapa é opcional.
+        Selecione as pastas que o Nexora poderá usar. Só aparecem as raízes liberadas no servidor; as raízes legíveis já vêm marcadas. Esta etapa é opcional.
       </p>
       {roots.map((root) => (
         <fieldset key={root.path} className="min-w-0 rounded-md border border-line p-3">
@@ -85,36 +117,7 @@ export function DirectoriesStep(props: StepProps) {
           )}
         </fieldset>
       ))}
-    </>
-  );
-}
-
-export function StorageSummaryStep({ data, status }: StepProps) {
-  const entries = (status.availableRoots ?? []).flatMap((root) => [root, ...root.subdirectories]);
-  return (
-    <>
-      {data.storage.length === 0 ? (
-        <Notice>Nenhum local selecionado. Você pode adicionar depois em Administração → Armazenamento.</Notice>
-      ) : (
-        <ul className="divide-y divide-line rounded-md border border-line">
-          {data.storage.map((location) => {
-            const writable = entries.find((entry) => entry.path === location.path)?.writable;
-            return (
-              <li key={location.path} className="flex flex-wrap items-center justify-between gap-2 p-3">
-                <div className="min-w-0">
-                  <p className="font-medium break-words">{location.name}</p>
-                  <p className="text-xs break-all text-muted">{location.path}</p>
-                </div>
-                <Badge tone={writable ? 'success' : 'warning'}>{writable ? 'Leitura e escrita' : 'Somente leitura'}</Badge>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      <Notice tone="warning">
-        Locais somente leitura servem para assistir e indexar, mas não permitem organizar arquivos. Uploads e
-        transcodificação usam os volumes próprios configurados no Docker Compose, não estas pastas.
-      </Notice>
+      <StorageSummary {...props} />
     </>
   );
 }

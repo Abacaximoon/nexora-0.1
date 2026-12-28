@@ -1,7 +1,8 @@
 import { motion } from 'framer-motion';
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+
 import { NexoraLogo } from '@/components/brand/NexoraLogo';
+import { VersionLabel } from '@/components/brand/VersionLabel';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/form';
 import { Notice } from '@/components/ui/states';
@@ -11,6 +12,7 @@ import { useLogin, useSetupStatus } from '@/features/auth/session';
 import { ApiError } from '@/lib/api';
 import { useDocumentTitle } from '@/lib/hooks';
 import { getErrorMessage } from '@/lib/utils';
+import { DEV_NOTICE } from '@/lib/version';
 
 export function LoginPage() {
   useDocumentTitle('Entrar');
@@ -24,6 +26,11 @@ export function LoginPage() {
     if (!login.isPending) login.mutate({ email: email.trim(), password, deviceName: deviceName() });
   };
 
+  // Digitar de novo descarta o erro da tentativa anterior.
+  const clearError = () => {
+    if (login.isError) login.reset();
+  };
+
   // Credenciais recusadas recebem texto genérico, sem revelar se o e-mail existe.
   const error = login.error
     ? login.error instanceof ApiError && (login.error.status === 401 || login.error.status === 400)
@@ -32,7 +39,7 @@ export function LoginPage() {
     : null;
 
   return (
-    <main className="flex min-h-dvh items-center justify-center p-4">
+    <main className="ui-login flex min-h-dvh items-center justify-center p-4">
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center gap-2 text-center">
           <NexoraLogo />
@@ -43,23 +50,23 @@ export function LoginPage() {
           {error && <Notice tone="danger">{error}</Notice>}
           <Field label="E-mail">
             {(control) => (
-              <Input {...control} type="email" name="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} />
+              <Input {...control} type="email" name="email" autoComplete="username" required value={email} onChange={(event) => { setEmail(event.target.value); clearError(); }} />
             )}
           </Field>
           <Field label="Senha">
             {(control) => (
-              <PasswordInput {...control} name="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} />
+              <PasswordInput {...control} name="password" autoComplete="current-password" required value={password} onChange={(event) => { setPassword(event.target.value); clearError(); }} />
             )}
           </Field>
           <Button type="submit" variant="primary" size="lg" loading={login.isPending}>
             Entrar
           </Button>
-          {setup.data?.needsSetup && (
-            <Link to="/setup" className="text-center text-sm underline">
-              Configurar servidor
-            </Link>
-          )}
+
         </form>
+        <footer className="mt-5 flex flex-col items-center gap-2 text-center">
+          <VersionLabel className="justify-center" />
+          <p className="text-xs text-muted">{DEV_NOTICE}</p>
+        </footer>
       </motion.div>
     </main>
   );

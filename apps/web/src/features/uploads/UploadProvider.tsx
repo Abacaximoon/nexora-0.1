@@ -7,7 +7,7 @@ import { adminKeys } from '@/features/admin/queries';
 import { sessionKey, useCan, useCurrentUser } from '@/features/auth/session';
 import { invalidateCatalog } from '@/features/media/queries';
 import { UploadContext, type UploadApi } from './context';
-import { addToSelection, collectDrop, type Candidate, type Selection } from './files';
+import { addToSelection, collectDrop, FORMAT_NAMES, type Candidate, type Selection } from './files';
 import { isActivity } from './logic';
 import { UploadManager } from './manager';
 import { SendDialog } from './SendDialog';
@@ -43,6 +43,17 @@ function Session({ userId, children }: { userId: string; children: ReactNode }) 
   );
 
   useEffect(() => {
+    let invalidation: number | undefined;
+    // Vários envios podem terminar juntos: uma única rodada de atualização.
+    const refreshViews = () => {
+      invalidation ??= window.setTimeout(() => {
+        invalidation = undefined;
+        void invalidateCatalog(client);
+        for (const queryKey of [['inbox'], adminKeys.overview, ['admin', 'jobs']]) {
+          void client.invalidateQueries({ queryKey });
+        }
+      }, 300);
+    };
     manager.setEvents({
       onOutcome: (item) => {
         // Envios alheios (visíveis ao Administrator) atualizam as listas sem notificar.
@@ -51,13 +62,11 @@ function Session({ userId, children }: { userId: string; children: ReactNode }) 
           else if (item.phase === 'awaiting') toast.success('Enviado para a Caixa de entrada', item.name);
           else if (item.phase === 'failed') toast.error(`Falha em ${item.name}`, item.error);
         }
-        void invalidateCatalog(client);
-        for (const queryKey of [['inbox'], adminKeys.overview, ['admin', 'jobs']]) {
-          void client.invalidateQueries({ queryKey });
-        }
+        refreshViews();
       },
       onUnauthorized: () => client.setQueryData(sessionKey, null),
     });
+    return () => window.clearTimeout(invalidation);
   }, [manager, client, toast]);
 
   useEffect(() => {
@@ -71,6 +80,8 @@ function Session({ userId, children }: { userId: string; children: ReactNode }) 
       if (manager.hasPendingBytes()) event.preventDefault();
     };
     const online = () => {
+      // A conexão voltou: consulta já o que ficou em processamento.
+      if (canUpload) void manager.refresh().catch(() => undefined);
       for (const item of manager.getItems()) {
         if (item.phase === 'failed' && item.failure === 'network' && item.hasFile) void manager.retry(item.key);
       }
@@ -81,7 +92,7 @@ function Session({ userId, children }: { userId: string; children: ReactNode }) 
       window.removeEventListener('beforeunload', warn);
       window.removeEventListener('online', online);
     };
-  }, [manager]);
+  }, [manager, canUpload]);
 
   const acceptDrop = canUpload && !immersive;
   const depth = useRef(0);
@@ -192,7 +203,7 @@ function Session({ userId, children }: { userId: string; children: ReactNode }) 
             <UploadCloud aria-hidden className="size-12 text-brand" />
             <p className="font-display text-2xl font-bold">Solte para enviar</p>
             <p className="text-sm text-muted">
-              Apenas vídeos suportados serão aceitos (MP4, MKV, AVI, MOV, WebM, MPEG, M4V, TS, M2TS). Esc cancela.
+              Apenas vídeos suportados serão aceitos ({FORMAT_NAMES}). Esc cancela.
             </p>
           </div>
         </div>

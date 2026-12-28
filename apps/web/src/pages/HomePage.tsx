@@ -10,6 +10,7 @@ import { useLibraries } from '@/features/libraries/queries';
 import { MediaRow } from '@/features/media/MediaRow';
 import { useHome } from '@/features/media/queries';
 import { useDocumentTitle } from '@/lib/hooks';
+import { StaleNotice } from '@/features/media/StaleNotice';
 
 function greeting(hour: number) {
   if (hour >= 5 && hour < 12) return 'Bom dia';
@@ -39,7 +40,7 @@ function RowsSkeleton() {
 function Libraries() {
   const can = useCan();
   const libraries = useLibraries();
-  const canManage = can('admin.access') && can('library.manage');
+  const canManage = can('library.manage');
 
   if (libraries.isPending) return <Skeleton className="h-44" />;
   if (libraries.isError) return <ErrorState error={libraries.error} onRetry={() => void libraries.refetch()} />;
@@ -107,6 +108,7 @@ export function HomePage() {
   return (
     <>
       <PageHeader title={`${greeting(new Date().getHours())}, ${user.name.split(' ')[0]}`} description="Seu acervo, no seu servidor." />
+      {home.isError && home.data && <StaleNotice onRetry={() => void home.refetch()} />}
       {content}
     </>
   );

@@ -131,7 +131,7 @@ export function UsersPanel() {
       ) : users.data.length === 0 ? (
         <EmptyState title="Nenhum usuário" />
       ) : (
-        <ul className="panel divide-y divide-line">
+        <ul className="ui-rows panel divide-y divide-line">
           {users.data.map((user) => (
             <li key={user.id} className="flex items-center gap-3 p-3 sm:px-4">
               <Avatar name={user.name} />

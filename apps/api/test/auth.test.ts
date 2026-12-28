@@ -85,7 +85,10 @@ describe('sessões', () => {
     user: { id: 'u', isActive: true, role: { id: 'r', name: 'User', permissions: [] }, preference: null },
   };
   const service = (session: object) =>
-    new SessionService({ session: { findUnique: async () => session } } as never, env as never);
+    new SessionService(
+      { session: { findUnique: async () => session }, serverSetting: { findUnique: async () => null } } as never,
+      env as never,
+    );
 
   it('grava apenas o hash do token', async () => {
     const create = vi.fn();

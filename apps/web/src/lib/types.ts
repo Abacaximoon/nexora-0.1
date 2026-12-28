@@ -27,6 +27,74 @@ export type MediaType =
 
 export type StorageStatus = 'READY' | 'READ_ONLY' | 'MISSING' | 'UNAVAILABLE';
 
+export type UiVariant = 'MINIMAL' | 'BETA';
+
+export interface UiSettings {
+  defaultUiVariant: UiVariant;
+}
+
+export const ACCENT_COLORS = ['#397BFF', '#895CFF', '#5F6CFF', '#32D296'] as const;
+export type AccentColor = (typeof ACCENT_COLORS)[number];
+
+/** Corpo de PATCH /api/auth/preferences: omitido mantém, `null` volta ao padrão. */
+export interface PreferencesPatch {
+  uiVariant?: UiVariant | null;
+  accentColor?: AccentColor | null;
+  reduceMotion?: boolean | null;
+}
+
+export type InboxStatus = 'NEW' | 'MATCHED' | 'NEEDS_REVIEW' | 'IMPORTED' | 'IGNORED';
+
+export interface UploadDto {
+  id: string;
+  /** Só o dono retoma, cancela ou reprocessa. */
+  owned: boolean;
+  fileName: string;
+  sizeBytes: number;
+  receivedBytes: number;
+  status: 'PENDING' | 'UPLOADING' | 'PROCESSING' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
+  progressPercent: number;
+  mimeType: string | null;
+  libraryId: string | null;
+  libraryName: string | null;
+  mode: 'auto' | 'inbox';
+  processing: {
+    inboxFileId: string | null;
+    inboxStatus: InboxStatus | null;
+    mediaItemId: string | null;
+    error: string | null;
+  } | null;
+  createdAt: string;
+  updatedAt: string;
+  completedAt: string | null;
+}
+
+export type JobType =
+  | 'SCAN'
+  | 'PROBE'
+  | 'METADATA'
+  | 'THUMBNAIL'
+  | 'SUBTITLE'
+  | 'TRANSCODE'
+  | 'BACKUP'
+  | 'IMPORT'
+  | 'CLEANUP';
+export type JobState = 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
+
+export interface Job {
+  id: string;
+  type: JobType;
+  status: JobState;
+  progress: number | null;
+  error: string | null;
+  attempts: number;
+  result: unknown;
+  targetId: string | null;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+}
+
 export interface SessionUser {
   id: string;
   name: string;
@@ -40,6 +108,10 @@ export interface SessionUser {
     accentColor: string;
     reduceMotion: boolean;
     coverSize: string;
+    /** Interface efetiva. */
+    uiVariant: UiVariant;
+    /** Escolha do usuário; null segue o padrão do servidor. */
+    uiVariantOverride: UiVariant | null;
   };
 }
 
@@ -75,6 +147,8 @@ export interface SetupStatus {
   serverName: string | null;
   language: string | null;
   version: string;
+  versionName: string;
+  defaultUiVariant: UiVariant;
   availableRoots?: MediaRoot[];
   hardware?: HardwareInfo;
 }
@@ -145,7 +219,8 @@ export interface StorageLocation {
   isReadOnlyDetected: boolean;
   totalBytes: number | null;
   freeBytes: number | null;
-  usedBytes: number | null;
+  /** Soma dos arquivos das bibliotecas neste local. */
+  usedBytes: number;
   filesystemId: string | null;
   lastCheckedAt: string | null;
   libraryUsage: LibraryUsage[];
@@ -179,7 +254,7 @@ export interface AdminOverview {
     status: StorageStatus;
     totalBytes: number | null;
     freeBytes: number | null;
-    usedBytes: number | null;
+    usedBytes: number;
     readOnly: boolean;
     libraryUsage: LibraryUsage[];
   }[];
@@ -412,6 +487,17 @@ export interface PlaybackResume {
   completed: boolean;
 }
 
+/** Próximo episódio disponível, escolhido pelo servidor (especiais continuam em especiais). */
+export interface NextEpisode {
+  id: string;
+  title: string | null;
+  seasonNumber: number;
+  number: number;
+  durationSeconds: number | null;
+  runtimeMinutes: number | null;
+  progress: Progress | null;
+}
+
 export interface PlaybackInfo {
   /** O backend hoje só responde DIRECT_PLAY; HLS fica preparado para a transcodificação. */
   method: 'DIRECT_PLAY' | 'HLS';
@@ -426,6 +512,8 @@ export interface PlaybackInfo {
   subtitleTracks: PlaybackSubtitle[];
   chapters: { title: string | null; startSeconds: number; endSeconds: number | null }[];
   resume: PlaybackResume | null;
+  /** Sempre `null` em filmes. */
+  nextEpisode: NextEpisode | null;
 }
 
 export interface HistoryItem {

@@ -50,7 +50,7 @@ jobs:
       - name: Construir a imagem (local, sem push)
         env:
           DOCKER_BUILDKIT: "1"
-        run: docker build --pull --provenance=false --sbom=false -f infrastructure/docker/Dockerfile.download -t nexora:verify .
+        run: docker build --pull --provenance=false --sbom=false -f infrastructure/docker/Dockerfile -t nexora:verify .
 
       - name: Inspecionar todas as camadas
         run: |
@@ -71,14 +71,14 @@ jobs:
 
       - name: Subir a stack com a imagem verificada (migrações, API, worker e SPA)
         env:
-          NEXORA_IMAGE: nexora:verify
-          NEXORA_MEDIA_PATH: ${{ runner.temp }}/media
+          NEXORA_LOCAL_IMAGE: nexora:verify
+          NEXORA_PULL_POLICY: never
+          NEXORA_DATA_PATH: ${{ runner.temp }}/nexora-data
         run: |
-          mkdir -p "$NEXORA_MEDIA_PATH"
           export POSTGRES_PASSWORD="$(openssl rand -hex 32)" REDIS_PASSWORD="$(openssl rand -hex 32)"
-          compose() { docker compose -p verify -f docker-compose.download.yml "$@"; }
+          compose() { docker compose -p verify -f compose.yaml "$@"; }
           trap 'code=$?; [ "$code" = 0 ] || compose logs --no-color --tail 100; compose down -v; exit $code' EXIT
-          compose up -d --wait --wait-timeout 300
+          compose up -d --no-build --wait --wait-timeout 300
           curl -fsS http://127.0.0.1:8585/api/health
           curl -fsS -H 'Accept: text/html' http://127.0.0.1:8585/ | grep -q 'id="root"'
 

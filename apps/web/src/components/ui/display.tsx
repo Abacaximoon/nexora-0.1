@@ -45,7 +45,9 @@ export function Progress({ value, label, tone = 'info' }: { value: number; label
     <RadixProgress.Root
       value={clamped}
       aria-label={label}
-      className="h-1.5 w-full overflow-hidden rounded-full bg-surface-2"
+      data-tone={tone}
+      data-complete={clamped >= 100 || undefined}
+      className="ui-progress h-1.5 w-full overflow-hidden rounded-full bg-surface-2"
     >
       <RadixProgress.Indicator
         className={cn(

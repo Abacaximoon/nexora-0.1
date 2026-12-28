@@ -1,9 +1,10 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+
 import { useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { SkeletonList } from '@/components/ui/display';
 import { PageHeader } from '@/components/ui/headers';
+import { Pagination } from '@/components/ui/pagination';
 import { EmptyState, ErrorState } from '@/components/ui/states';
 import { adminKeys } from '@/features/admin/queries';
 import { apiFetch } from '@/lib/api';
@@ -40,7 +41,7 @@ export default function LogsPage() {
             role="region"
             aria-label="Tabela de auditoria"
             tabIndex={0}
-            className={cn('panel overflow-x-auto', logs.isPlaceholderData && 'opacity-60')}
+            className={cn('ui-table panel overflow-x-auto', logs.isPlaceholderData && 'opacity-60')}
           >
             <table className="w-full min-w-2xl text-left text-sm">
               <caption className="sr-only">Registros de auditoria</caption>
@@ -69,20 +70,8 @@ export default function LogsPage() {
               </tbody>
             </table>
           </div>
-          <nav aria-label="Paginação" className="mt-4 flex flex-wrap items-center justify-between gap-3">
-            <span className="text-sm text-muted">
-              {logs.data.total.toLocaleString('pt-BR')} registros · página {page} de {Math.max(1, logs.data.totalPages)}
-            </span>
-            <div className="flex gap-2">
-              <Button size="sm" disabled={page <= 1} onClick={() => setParams({ page: String(page - 1) })} icon={<ChevronLeft aria-hidden className="size-4" />}>
-                Anterior
-              </Button>
-              <Button size="sm" disabled={page >= logs.data.totalPages} onClick={() => setParams({ page: String(page + 1) })}>
-                Próxima
-                <ChevronRight aria-hidden className="size-4" />
-              </Button>
-            </div>
-          </nav>
+          <p className="mt-3 text-center text-sm text-muted">{logs.data.total.toLocaleString('pt-BR')} registros</p>
+          <Pagination page={page} totalPages={logs.data.totalPages} onChange={(next) => setParams({ page: String(next) })} />
         </>
       )}
     </>

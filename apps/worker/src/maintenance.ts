@@ -62,19 +62,27 @@ export async function reprocessInbox(context: Context, inboxFileId: string): Pro
 
 async function expireUploads(context: Context): Promise<number> {
   const { prisma, env } = context;
-  const expired = await prisma.uploadSession.findMany({
-    where: { status: { in: ['PENDING', 'UPLOADING'] }, expiresAt: { lt: new Date() } },
-    select: { id: true },
-  });
+  const stale = {
+    status: { in: ['PENDING' as const, 'UPLOADING' as const] },
+    expiresAt: { lt: new Date() },
+  };
+  const expired = await prisma.uploadSession.findMany({ where: stale, select: { id: true } });
+  let cancelled = 0;
   for (const { id } of expired) {
-    // Só parciais; arquivos em .incoming e .trash nunca são apagados aqui.
-    await rm(resolveUpload(env.uploadsDir, uploadFiles.partial(id)), { force: true });
-    await prisma.uploadSession.update({
-      where: { id },
+    // Condicional: o upload pode ter sido concluído ou retomado depois da consulta.
+    const { count } = await prisma.uploadSession.updateMany({
+      where: { id, ...stale },
       data: { status: 'CANCELLED', error: 'Upload expirado.' },
     });
+    if (!count) continue;
+    cancelled += 1;
+    // Só parciais; arquivos em .incoming e .trash nunca são apagados aqui.
+    // Um arquivo preso (ex.: aberto no Windows) não interrompe o restante da limpeza.
+    await rm(resolveUpload(env.uploadsDir, uploadFiles.partial(id)), { force: true }).catch((error: unknown) =>
+      log('warn', 'Parcial expirado não removido', { uploadId: id, error: (error as Error).message }),
+    );
   }
-  return expired.length;
+  return cancelled;
 }
 
 /** Republica jobs que o Redis perdeu e retoma uploads sem job (ex.: queda entre gravar e enfileirar). */

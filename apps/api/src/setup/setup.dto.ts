@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
+import { UI_VARIANTS, type UiVariant } from '@nexora/shared';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -84,4 +85,8 @@ export class SetupDto {
   @ApiPropertyOptional({ type: SetupAppearanceDto })
   @Optional() @IsObject() @ValidateNested() @Type(() => SetupAppearanceDto)
   appearance?: SetupAppearanceDto;
+
+  /** Interface padrão do servidor. */
+  @ApiPropertyOptional({ enum: UI_VARIANTS }) @Optional() @IsIn(UI_VARIANTS)
+  uiVariant?: UiVariant;
 }

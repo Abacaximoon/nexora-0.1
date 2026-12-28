@@ -2,9 +2,34 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), aderente a [SemVer](https://semver.org/lang/pt-BR/) quando o projeto começar a publicar versões.
 
-**Importante:** em 28/12/2026 o projeto ganhou seu primeiro versionamento e publicação de artefato: push em `Abacaximoon/nexora-0.1` (`main` commit `5dac6e1`, tag `v0.1.0`) e imagem **privada** no GHCR. Ainda **não há release GitHub pública nem versão estável anunciada**; `0.1.0` é a versão declarada nos `package.json`.
+**Importante:** em 28/12/2026 a linha 0.1 recebeu seu primeiro versionamento e publicação de artefato: push em `Abacaximoon/nexora-0.1` (`main` commit `5dac6e1`, tag `v0.1.0`) e imagem **privada** no GHCR. A versão atual dos `package.json` é **`0.2.0-beta.1`** (fase de desenvolvimento local privado): desta árvore **não houve push, tag, imagem nem release** — e ainda não há release pública nem versão estável anunciada.
 
-## [Não lançado]
+## [0.2.0-beta.1] - não publicado
+
+Desenvolvimento local (registro de 28/12/2026). Apresentação "Nexora 0.2.0 Beta"; nada desta versão foi publicado, enviado ao GitHub ou executado em Docker.
+
+### Adicionado
+
+- **Duas interfaces completas** sobre a mesma API/rotas/dados: **Minimalista** (visual original, pequenos ajustes) e **Beta** (nova: cinematográfica, animada, shell recolhível, home dinâmica com hero/carrosséis/"continuar assistindo", experiência de primeiro acesso com arrastar-e-soltar, guia e pendências). Seleção por usuário em Configurações (`PATCH /api/auth/preferences`), padrão do servidor em Administração → Aparência (`settings.manage`); `data-ui` no `<html>`, tokens/classes `ui-*`; o bundle da Beta é carregado sob demanda (a Minimalista não baixa seu JS). Respeita `reduceMotion` do usuário (persistido) e `prefers-reduced-motion`.
+- **Assistente de instalação novo**: boas-vindas, modos rápido (4 etapas) e avançado (11 etapas), progresso em %, etapas obrigatórias/opcionais, validação em tempo real, textos de ajuda, restaurar recomendados, voltar sem perder dados, resumo editável, retomada por rascunho em `localStorage` **sem a senha** (nunca persistida) e tela de conclusão. Metadados externos e transcodificação seguem não implementados e o assistente informa isso.
+- Selos visuais de beta: "Nexora 0.2.0 Beta" com selo BETA e aviso de versão de desenvolvimento em login, wizard, Configurações, Sobre e admin; `versionName` em health e setup status; versão única no `package.json` raiz com `npm run version:sync` (workspaces/lockfile/`compose.yaml`; o teste `scripts/version.test.mjs` acusa divergência).
+- Preferências expandidas: `uiVariant`, `uiVariantOverride`, `accentColor` (paleta `#397BFF` padrão, `#895CFF`, `#5F6CFF`, `#32D296`) e `reduceMotion`. `PATCH /api/auth/preferences` aceita os três novos campos (`null` = volta ao padrão; omitido mantém). Cor padrão unificada em `#397BFF` (migração `20261231000000_default_accent_color`, só o default da coluna — valores gravados não mudam).
+- `GET /api/episodes/:id/playback` devolve `nextEpisode` (id, título, temporada, número, duração e progresso do próximo episódio disponível; seleção no backend, especiais não emendam com temporadas regulares).
+- Migração aditiva `20261230000000_ui_variant` (enum `MINIMAL|BETA`, coluna nullable = segue o padrão do servidor). Bancos da 0.1.0 aplicam as duas migrações novas com `prisma migrate deploy` sem perda (validado na integração, que também exercita upgrade desde a migração inicial e `migrate diff` sem diferença).
+
+### Alterado
+
+- Docker/Compose consolidados em **um único `compose.yaml`** (4 serviços: `nexora`, `nexora-worker`, `postgres:17-bookworm`, `redis:7-bookworm`) com **build local** da imagem `nexora:0.2.0-beta.1` — sem registro/GHCR como caminho de instalação; o worker reutiliza a mesma imagem; só a porta 8585 é publicada; PostgreSQL/Redis em rede interna; healthchecks, `restart`, logs limitados; apenas `POSTGRES_PASSWORD`/`REDIS_PASSWORD` obrigatórios. Um único `NEXORA_DATA_PATH` (padrão `./data`) abriga `media/uploads/cache/transcode/backups` com subpastas criadas automaticamente; `config`, `postgres-data` e `redis-data` seguem volumes nomeados. Antes eram 4 arquivos compose (~400 linhas somadas) + `Dockerfile.download`; removidos `docker-compose*.yml` e o `Dockerfile.download`. O Dockerfile único (multi-stage) produz runtime enxuto (sem fontes/testes/docs; mantém FFmpeg, Prisma, entrypoint, PUID/PGID e migrações).
+- Content Manager passou a acessar o gerenciamento de bibliotecas e armazenamento (correção de permissão).
+- Limpeza de código: removidos o barrel `apps/web/src/components/ui/index.ts`, `useDebounce` (debounce unificado) e `findNextEpisode` (a lógica foi para o backend). `hls.js` mantido, carregado só sob demanda para um futuro HLS.
+
+### Corrigido
+
+- Auditoria da interface/fluxos: busca e "Voltar" na biblioteca com limite 200; debounce unificado; uploads com polling em lote (não param mais para sempre em "Processando"), central acompanhando até 500 envios em páginas de 100 e aviso de falha de rede; player com retry contínuo, legenda aplicada após retry, controles ocultos ficam inertes, menu "Mais" e painel inferior em telas estreitas, gravação de progresso serializada e "próximo episódio" sem baixar a série inteira; diálogos não fecham durante loading, com scroll e z-index corrigidos; acessibilidade (headings, "Mais" ativo, `aria-live` na paginação, área de clique de checkbox); estados de erro/refetch com `StaleNotice`; invalidação de cache específica e cards otimistas.
+- A limpeza do worker não cancela mais um upload retomado ou concluído durante a expiração, e uma falha ao apagar um parcial não a interrompe.
+- `npm run lint` agora com 0 erros e **0 avisos** (os 2 `react-hooks/exhaustive-deps` da 0.1 foram resolvidos).
+
+## [0.1.0]
 
 Tudo abaixo estava na árvore de desenvolvimento até o primeiro push, em 28/12/2026 (`5dac6e1`, tag `v0.1.0`).
 
@@ -12,7 +37,7 @@ Tudo abaixo estava na árvore de desenvolvimento até o primeiro push, em 28/12/
 
 - **Infraestrutura (v0.1)**: monorepo npm workspaces; schema Prisma com migrações `20261227000000_init`, `20261228000000_media_pipeline` e `20261229000000_processing_job_target_index`; scripts `generate-env.mjs`, `integration.mjs` e `run-optional.mjs`; Dockerfile multiestágio, entrypoint com PUID/PGID via gosu/tini e docker-compose com API, worker, PostgreSQL 17 e Redis 7 (rede interna, healthchecks, logging rotacionado) — **escritos e revisados; build validado na CI em 28/12/2026, execução da stack segue sem teste**.
 - **Setup atômico**: `POST /api/setup` em transação única com advisory lock (`pg_advisory_xact_lock`), dupla checagem do flag `setup.completed`, criação de admin, papéis, locais e bibliotecas, pastas criadas só após aceite do banco e desfazidas em caso de falha; assistente frontend com 12 etapas validadas.
-- **Autenticação e acesso**: login argon2id (64 MiB, 3 iterações) com semáforo de concorrência, sessões opacas com hash SHA-256, cookie `HttpOnly`/`SameSite=Lax`/`Secure` condicional, dispositivos, bloqueio progressivo (5→1 min, 8→5 min, 11→15 min), limite por IP, dummy hash para tempo uniforme; RBAC com 19 permissões e papéis padrão (Administrator, Content Manager, User, Guest, Kids) + `LibraryAccess` por biblioteca.
+- **Autenticação e acesso**: login argon2id (64 MiB, 3 iterações) com semáforo de concorrência, sessões opacas com hash SHA-256, cookie `HttpOnly`/`SameSite=Lax`/`Secure` condicional, dispositivos, bloqueio progressivo (5→1 min, 8→5 min, 11→15 min), limite por IP, dummy hash para tempo uniforme; RBAC com 18 permissões e papéis padrão (Administrator, Content Manager, User, Guest, Kids) + `LibraryAccess` por biblioteca.
 - **Armazenamento e bibliotecas**: locais com status `READY/READ_ONLY/MISSING/UNAVAILABLE`, uso por biblioteca, checagem manual, detecção de montagem desmontada via `filesystemId`, bibliotecas com múltiplos diretórios e pastas sem sobreposição.
 - **Ingestão (v0.2 + adiantamento v0.3)**: servidor tus 1.0.0 (creation+termination) com reserva de espaço, locks por upload, retomada via `HEAD`, expiração configurável; central de transferências com pausa/continuação/cancelamento/reprocessamento e blocos de 64 MiB; importação automática com confiança ≥ 0.8; Caixa de Entrada com pré-visualização em streaming (Range), edição de sugestão, reprocessar, commit (inclusive no lugar, sem mover arquivos do armazenamento), ignorar/restaurar com lixeira lógica; scan de bibliotecas idempotente que preserva arquivos e decisões manuais; legendas sidecar `.pt-BR.srt` etc.
 - **Catálogo e reprodução**: busca com `pg_trgm` sem sensibilidade a acento, filtros (tipo, gênero, ano, assistido, ordenações), Início com fileiras, detalhe de filme/série com temporadas/episódios, favoritos/minha lista, progresso com conclusão em ≥ 95%, histórico em sessões; streaming Direct Play com Range/HEAD, conversão SRT→VTT (≤ 10 MiB, UTF-8/UTF-16/CP1252), player com atalhos, PiP, tela cheia, velocidade, próximo episódio e retomada.

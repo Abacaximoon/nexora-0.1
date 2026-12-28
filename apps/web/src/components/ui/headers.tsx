@@ -12,7 +12,7 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <header className="ui-page-header mb-6 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
         {eyebrow && <div className="mb-1.5 text-sm font-medium text-muted">{eyebrow}</div>}
         <h1 className="text-2xl font-bold break-words sm:text-3xl">{title}</h1>

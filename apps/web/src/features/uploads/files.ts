@@ -18,6 +18,11 @@ export const ACCEPT = Object.keys(MIME_BY_EXTENSION)
   .map((extension) => `.${extension}`)
   .join(',');
 
+/** Lista para textos da interface, sempre a partir dos formatos realmente aceitos. */
+export const FORMAT_NAMES = Object.keys(MIME_BY_EXTENSION)
+  .map((extension) => extension.toUpperCase())
+  .join(', ');
+
 const extensionOf = (name: string) => name.slice(name.lastIndexOf('.') + 1).toLowerCase();
 
 export const isSupportedVideo = (name: string) => name.includes('.') && extensionOf(name) in MIME_BY_EXTENSION;

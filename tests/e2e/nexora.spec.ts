@@ -10,6 +10,13 @@ const EPISODE_1 = 'Serie.Teste.S01E01.1080p.mkv';
 const EPISODE_2 = 'Serie.Teste.S01E02.1080p.mkv';
 const EDITED_TITLE = 'Filme Editado E2E';
 const INBOX_TITLE = 'Filme da Inbox E2E';
+const VERSION_NAME = 'Nexora 0.2.0 Beta';
+/** Só pastas de teste: o E2E grava arquivos na raiz de mídia do servidor. */
+const E2E_ROOT = /[\\/]nexora-e2e[^\\/]*[\\/]media$/;
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Raiz informada pelo próprio servidor antes do setup (depois ele deixa de expô-la). */
+let mediaRoot = '';
 
 const MEDIA_DIR = process.env.E2E_MEDIA_DIR ?? path.join(tmpdir(), 'opencode', 'nexora-test-media');
 const EVIDENCE = path.join('test-results', 'e2e');
@@ -132,6 +139,48 @@ async function withCopy(source: string, name: string, run: (file: string) => Pro
   }
 }
 
+const html = (page: Page) => page.locator('html');
+
+interface Preferences {
+  uiVariant: 'MINIMAL' | 'BETA';
+  uiVariantOverride: 'MINIMAL' | 'BETA' | null;
+  accentColor: string;
+  reduceMotion: boolean;
+}
+
+async function preferences(page: Page): Promise<Preferences> {
+  const response = await page.request.get('/api/auth/me');
+  expect(response.ok()).toBeTruthy();
+  return ((await response.json()) as { user: { preferences: Preferences } }).user.preferences;
+}
+
+/** Aciona um controle de Configurações pelo teclado e espera o servidor gravar. */
+async function savePreference(page: Page, control: Locator) {
+  const saved = page.waitForResponse(
+    (response) => response.url().endsWith('/api/auth/preferences') && response.request().method() === 'PATCH',
+  );
+  await control.focus();
+  await page.keyboard.press('Space');
+  expect((await saved).ok()).toBeTruthy();
+}
+
+async function chooseInterface(page: Page, name: 'Minimalista' | 'Beta') {
+  await page.goto('/settings');
+  const radio = page.getByRole('radio', { name, exact: true });
+  await savePreference(page, radio);
+  await expect(radio).toBeChecked();
+  await expect(html(page)).toHaveAttribute('data-ui', name === 'Beta' ? 'beta' : 'minimal');
+}
+
+async function expectNoHorizontalScroll(page: Page, route: string) {
+  await expect(page.getByRole('status', { name: /Carregando/ })).toHaveCount(0);
+  await expect(page.locator('.skeleton')).toHaveCount(0);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+    `rolagem horizontal em ${route}`,
+  ).toBeLessThanOrEqual(1);
+}
+
 const videoTime = (page: Page) => page.locator('video').evaluate((video: HTMLVideoElement) => video.currentTime);
 
 async function pauseVideo(page: Page) {
@@ -148,36 +197,69 @@ test.describe.serial('Nexora de ponta a ponta', () => {
     const status = await (await page.request.get('/api/setup/status')).json();
     expect(status.needsSetup, 'o servidor precisa estar limpo (needsSetup: true)').toBe(true);
 
+    const roots = (status.availableRoots as { path: string }[]).map((root) => root.path);
+    mediaRoot = roots.find((root) => E2E_ROOT.test(root)) ?? '';
+    expect(mediaRoot, `raiz de mídia de teste entre ${roots.join(', ')}`).toBeTruthy();
+    expect(status.versionName).toBe(VERSION_NAME);
+
     await page.goto('/');
     await expect(page).toHaveURL(/\/setup$/);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Boas-vindas ao Nexora');
+    await expect(page.getByText(VERSION_NAME)).toBeVisible();
+    await shot(page, '00-setup-boas-vindas');
     const title = page.getByRole('heading', { level: 1 });
     const next = page.getByRole('button', { name: 'Avançar' });
     const step = async (name: string) => {
       await expect(title).toHaveText(name);
     };
 
-    await step('Idioma');
+    // Modo rápido: quatro etapas, começando pela conta; voltar retorna à escolha do modo.
+    await page.getByRole('button', { name: /Configuração rápida/ }).click();
+    await step('Administrador e servidor');
+    await expect(page.getByText('Etapa 1 de 4')).toBeVisible();
+    await next.click();
+    await step('Administrador e servidor');
+    await expect(page.getByLabel('E-mail')).toHaveAttribute('aria-invalid', 'true');
+    await page.getByRole('button', { name: 'Voltar', exact: true }).click();
+
+    await page.getByRole('button', { name: /Configuração avançada/ }).click();
+    await expect(page.getByText('Etapa 1 de 11')).toBeVisible();
+    await expect(page.getByText(VERSION_NAME)).toBeVisible();
+    await step('Idioma e região');
     await expect(page.getByRole('combobox', { name: 'Idioma preferido' })).toContainText('Português (Brasil)');
     await next.click();
 
-    await step('Servidor');
+    await step('Identificação do servidor');
     await page.getByLabel('Nome do servidor').fill('Nexora E2E');
     await next.click();
 
-    await step('Administrador');
+    await step('Conta administrativa');
     await page.getByLabel('Nome', { exact: true }).fill(ADMIN.name);
     await page.getByLabel('E-mail').fill(ADMIN.email);
     await page.getByLabel('Senha', { exact: true }).fill(ADMIN.password);
     await page.getByLabel('Confirmar senha', { exact: true }).fill(ADMIN.password);
     await next.click();
+    await step('Diretórios e armazenamento');
 
-    await step('Diretórios');
-    const root = page.getByRole('checkbox', { name: /nexora-e2e[\\/]media/ });
-    await root.click();
-    await expect(root).toBeChecked();
+    // Recarregar retoma o rascunho, mas a senha nunca fica guardada no navegador.
+    const stored = await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]));
+    expect(stored).toContain('Nexora E2E');
+    expect(stored).not.toContain(ADMIN.password);
+    await page.reload();
+    await page.getByRole('button', { name: 'Continuar de onde parei' }).click();
+    await step('Conta administrativa');
+    await expect(page.getByText('Por segurança, a senha não é salva.')).toBeVisible();
+    await expect(page.getByLabel('E-mail')).toHaveValue(ADMIN.email);
+    await expect(page.getByLabel('Senha', { exact: true })).toHaveValue('');
+    await page.getByLabel('Senha', { exact: true }).fill(ADMIN.password);
+    await page.getByLabel('Confirmar senha', { exact: true }).fill(ADMIN.password);
     await next.click();
 
-    await step('Armazenamento');
+    await step('Diretórios e armazenamento');
+    const root = page.getByRole('checkbox', { name: new RegExp(`${escapeRegExp(mediaRoot)}$`) });
+    // Raízes legíveis já vêm marcadas como recomendação.
+    if (!(await root.isChecked())) await root.click();
+    await expect(root).toBeChecked();
     await expect(page.locator('form')).toContainText('Leitura e escrita');
     await next.click();
 
@@ -197,16 +279,26 @@ test.describe.serial('Nexora de ponta a ponta', () => {
     }
     await next.click();
 
-    for (const name of ['Organização', 'Metadados', 'Hardware', 'Transcodificação', 'Aparência']) {
+    for (const name of ['Organização automática', 'Metadados', 'Hardware e aceleração', 'Transcodificação']) {
       await step(name);
       await next.click();
     }
 
-    await step('Revisão');
+    await step('Interface e personalização');
+    // O padrão do servidor segue Minimalista; a Beta é escolhida depois, por conta.
+    await expect(page.getByRole('radio', { name: 'Minimalista', exact: true })).toBeChecked();
+    await expect(page.getByRole('radio', { name: 'Beta', exact: true })).not.toBeChecked();
+    await expect(page.getByRole('radio', { name: 'Azul Nexora' })).toBeChecked();
+    await next.click();
+
+    await step('Revisão e conclusão');
     await expect(page.locator('form')).toContainText('Filmes (Filmes)');
     await expect(page.locator('form')).toContainText('Séries (Séries)');
     await shot(page, '01-setup-revisao');
     await page.getByRole('button', { name: 'Concluir' }).click();
+    await expect(title).toHaveText('Tudo pronto');
+    await expect(page.getByText(VERSION_NAME)).toBeVisible();
+    await page.getByRole('button', { name: 'Entrar no Nexora' }).click();
 
     await expect(title).toContainText(/(Bom dia|Boa tarde|Boa noite), Admin/);
     await expect(page).not.toHaveURL(/setup/);
@@ -216,6 +308,8 @@ test.describe.serial('Nexora de ponta a ponta', () => {
       ['Filmes', true],
       ['Séries', true],
     ]);
+    await expect(html(page)).toHaveAttribute('data-ui', 'minimal');
+    await expect(page.getByText(VERSION_NAME).filter({ visible: true }).first()).toBeVisible();
     adminCookies = await page.context().cookies();
     await shot(page, '02-inicio-apos-setup');
   });
@@ -309,6 +403,20 @@ test.describe.serial('Nexora de ponta a ponta', () => {
     await expect(episodes.getByRole('link', { name: /^Assistir episódio 2:/ })).toBeVisible();
     await expect(episodes.getByText('Indisponível')).toHaveCount(0);
     await shot(page, '08-serie');
+
+    const playback = page.waitForResponse((response) => /\/api\/episodes\/[^/]+\/playback/.test(response.url()));
+    await episodes.getByRole('link', { name: /^Assistir episódio 1:/ }).click();
+    const { nextEpisode } = (await (await playback).json()) as { nextEpisode: { id: string; number: number } };
+    expect(nextEpisode.number).toBe(2);
+    await page.getByRole('button', { name: 'Assistir', exact: true }).click();
+    await page.waitForFunction(() => (document.querySelector('video')?.currentTime ?? 0) > 0.5, undefined, { polling: 50 });
+    await pauseVideo(page);
+    await page.getByRole('button', { name: 'Próximo episódio' }).click();
+    await expect(page).toHaveURL(new RegExp(`/watch/episode/${nextEpisode.id}$`));
+    await expect(page.getByText(/S01E02/).first()).toBeAttached();
+    await expect.poll(() => videoTime(page)).toBeGreaterThan(0);
+    // O último episódio não oferece um próximo.
+    await expect(page.getByRole('button', { name: 'Próximo episódio' })).toHaveCount(0);
   });
 
   test('5. caixa de entrada: revisar e salvar na biblioteca', async ({ page }) => {
@@ -399,7 +507,8 @@ test.describe.serial('Nexora de ponta a ponta', () => {
     await asAdmin(page);
     const series = await library(page, 'Séries');
     const folder = series.folders[0]!.path;
-    expect(folder).toMatch(/nexora-e2e[\\/]media[\\/]series$/);
+    expect(mediaRoot, 'o teste 1 informa a raiz de mídia').toBeTruthy();
+    expect(folder).toBe(path.join(mediaRoot, 'series'));
     const target = path.join(folder, 'Serie.Teste.S01E03.1080p.mkv');
     copyFileSync(media(EPISODE_1), target);
     // O scan ignora arquivos modificados há poucos segundos (cópia em andamento).
@@ -421,7 +530,54 @@ test.describe.serial('Nexora de ponta a ponta', () => {
     await shot(page, '15-serie-3-episodios');
   });
 
-  test('9. usuário comum, acesso às bibliotecas e permissões', async ({ page }) => {
+  test('9. interfaces Beta e Minimalista, destaque e animações por conta', async ({ page }) => {
+    await asAdmin(page);
+    await page.goto('/settings');
+    await expect(page.getByRole('radio', { name: 'Seguir o padrão do servidor' })).toBeChecked();
+    await expect(page.getByRole('main').getByText(VERSION_NAME)).toBeVisible();
+
+    await chooseInterface(page, 'Beta');
+    expect(await preferences(page)).toMatchObject({ uiVariant: 'BETA', uiVariantOverride: 'BETA' });
+    await page.reload();
+    await expect(html(page)).toHaveAttribute('data-ui', 'beta');
+    await expect(page.getByRole('radio', { name: 'Beta', exact: true })).toBeChecked();
+
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Olá, Admin');
+    await expect(page.getByRole('region', { name: 'Destaques' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Buscar no acervo' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^(Desafixar menu|Fixar menu aberto)$/ })).toBeVisible();
+    await expect(page.getByText(VERSION_NAME).filter({ visible: true }).first()).toBeVisible();
+    await expectNoHorizontalScroll(page, '/ (Beta)');
+    await shot(page, '16-beta-inicio');
+    await page.goto('/admin');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Visão geral');
+    await expect(page.getByRole('region', { name: 'Números do acervo' })).toBeVisible();
+    await shot(page, '17-beta-admin');
+
+    // Contrato de preferências no servidor real: grava, sobrevive ao recarregamento e volta.
+    await page.goto('/settings');
+    await savePreference(page, page.getByRole('radio', { name: 'Verde' }));
+    await savePreference(page, page.getByRole('switch', { name: /Reduzir animações/ }));
+    await page.reload();
+    await expect(html(page)).toHaveAttribute('data-reduce-motion', 'true');
+    expect(await html(page).evaluate((element) => element.style.getPropertyValue('--accent'))).toBe('#32D296');
+    expect(await preferences(page)).toMatchObject({ accentColor: '#32D296', reduceMotion: true });
+    await savePreference(page, page.getByRole('radio', { name: 'Azul' }));
+    await savePreference(page, page.getByRole('switch', { name: /Reduzir animações/ }));
+    expect(await preferences(page)).toMatchObject({ accentColor: '#397BFF', reduceMotion: false });
+
+    await chooseInterface(page, 'Minimalista');
+    await page.reload();
+    await expect(html(page)).toHaveAttribute('data-ui', 'minimal');
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(/Bom dia|Boa tarde|Boa noite/);
+    await expect(page.getByRole('region', { name: 'Destaques' })).toHaveCount(0);
+    expect(await preferences(page)).toMatchObject({ uiVariant: 'MINIMAL', uiVariantOverride: 'MINIMAL' });
+    await shot(page, '18-minimalista-de-volta');
+  });
+
+  test('10. usuário comum, acesso às bibliotecas e permissões', async ({ page }) => {
     await asAdmin(page);
     await page.goto('/admin/users');
     await page.getByRole('button', { name: 'Novo usuário' }).click();
@@ -448,6 +604,7 @@ test.describe.serial('Nexora de ponta a ponta', () => {
 
     await logout(page, ADMIN.name);
     adminCookies = [];
+    await expect(page.getByText(VERSION_NAME)).toBeVisible();
     await login(page, USER);
     const nav = page.getByRole('navigation', { name: 'Principal' });
     await expect(nav.getByRole('link', { name: 'Filmes', exact: true })).toBeVisible();
@@ -458,12 +615,12 @@ test.describe.serial('Nexora de ponta a ponta', () => {
     await nav.getByRole('link', { name: 'Filmes', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Filmes');
     await expect(page.getByRole('heading', { level: 3, name: EDITED_TITLE })).toBeVisible();
-    await shot(page, '16-usuario-biblioteca');
+    await shot(page, '19-usuario-biblioteca');
 
     await page.goto('/admin');
     await expect(page.getByRole('heading', { name: '403 · Acesso negado' })).toBeVisible();
     expect((await page.request.get('/api/admin/overview')).status()).toBe(403);
-    await shot(page, '17-usuario-403');
+    await shot(page, '20-usuario-403');
 
     await logout(page, USER.name);
     await login(page, ADMIN);
@@ -474,7 +631,7 @@ test.describe.serial('Nexora de ponta a ponta', () => {
 test.describe('celular', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-  test('10. telas principais sem rolagem horizontal e navegação móvel', async ({ page }) => {
+  test('11. telas principais sem rolagem horizontal e navegação móvel', async ({ page }) => {
     await asAdmin(page);
     const films = await library(page, 'Filmes');
     for (const [route, heading, file] of [
@@ -487,12 +644,7 @@ test.describe('celular', () => {
       await page.goto(route);
       await expect(page.getByRole('heading', { level: 1 })).toContainText(heading);
       // Mede depois de os dados chegarem, não só o esqueleto.
-      await expect(page.getByRole('status', { name: /Carregando/ })).toHaveCount(0);
-      await expect(page.locator('.skeleton')).toHaveCount(0);
-      expect(
-        await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
-        `rolagem horizontal em ${route}`,
-      ).toBeLessThanOrEqual(1);
+      await expectNoHorizontalScroll(page, route);
       await expect(page.getByRole('navigation', { name: 'Atalhos' })).toBeVisible();
       await shot(page, file);
     }
@@ -501,5 +653,22 @@ test.describe('celular', () => {
     await expect(menu.getByRole('link', { name: 'Caixa de entrada' })).toBeVisible();
     await expect(menu.getByRole('link', { name: 'Processamento' })).toBeVisible();
     await shot(page, 'm-menu');
+    await page.keyboard.press('Escape');
+
+    await chooseInterface(page, 'Beta');
+    for (const [route, file] of [
+      ['/', 'm-beta-inicio'],
+      [`/libraries/${films.id}`, 'm-beta-biblioteca'],
+      ['/inbox', 'm-beta-inbox'],
+      ['/admin', 'm-beta-admin'],
+      ['/settings', 'm-beta-configuracoes'],
+    ] as const) {
+      await page.goto(route);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await expectNoHorizontalScroll(page, `${route} (Beta)`);
+      await expect(page.getByRole('navigation', { name: 'Atalhos' })).toBeVisible();
+      await shot(page, file);
+    }
+    await chooseInterface(page, 'Minimalista');
   });
 });

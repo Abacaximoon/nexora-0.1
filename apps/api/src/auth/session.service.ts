@@ -5,7 +5,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { ENV, type AppEnv } from '../core/env';
 import { PrismaService } from '../core/prisma.service';
 import type { AuthContext, ClientMeta } from '../core/request';
-import { toSessionUser, userWithAccess } from './session-user';
+import { loadSessionUser, userWithAccess } from './session-user';
 
 export const SESSION_COOKIE = 'nexora_session';
 const TOUCH_INTERVAL_MS = 60_000;
@@ -60,7 +60,7 @@ export class SessionService {
     if (now - session.lastSeenAt.getTime() > TOUCH_INTERVAL_MS) {
       await this.prisma.session.updateMany({ where: { id: session.id }, data: { lastSeenAt: new Date(now) } });
     }
-    return { sessionId: session.id, user: toSessionUser(session.user) };
+    return { sessionId: session.id, user: await loadSessionUser(this.prisma, session.user) };
   }
 
   async revoke(sessionId: string): Promise<void> {

@@ -10,8 +10,8 @@ export interface ProgressBody {
 }
 
 /**
- * Salva o progresso sem chamadas concorrentes nem repetidas: enquanto uma está em curso, só a mais
- * recente fica na fila. `immediate` ignora a fila, para quando a página está sendo fechada.
+ * Salva o progresso em uma única cadeia, sem chamadas concorrentes nem repetidas: enquanto uma está em
+ * curso, só a mais recente espera a vez. Assim um PUT antigo nunca chega depois de um novo.
  */
 export function createProgressSaver(
   target: { playableType: PlayableType; playableId: string },
@@ -41,11 +41,7 @@ export function createProgressSaver(
     running = null;
   };
 
-  return function save(
-    position: number,
-    duration: number,
-    { ended = false, immediate = false }: { ended?: boolean; immediate?: boolean } = {},
-  ): Promise<void> {
+  return function save(position: number, duration: number, { ended = false }: { ended?: boolean } = {}): Promise<void> {
     if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(position)) return running ?? Promise.resolve();
     const positionSeconds = ended ? duration : Math.min(Math.max(position, 0), duration);
     // Menos de 1s não deve apagar o ponto salvo anteriormente.
@@ -55,10 +51,6 @@ export function createProgressSaver(
     if (key === lastKey) return running ?? Promise.resolve();
     lastKey = key;
     const body: ProgressBody = { ...target, positionSeconds, durationSeconds: duration, completed };
-    if (immediate) {
-      queued = null;
-      return post(body);
-    }
     if (running) {
       queued = body;
       return running;

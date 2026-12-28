@@ -107,7 +107,7 @@ export default function InboxPage() {
               <p role="status" className="mb-2 text-sm text-muted">
                 {list.data.total.toLocaleString('pt-BR')} {list.data.total === 1 ? 'item' : 'itens'}
               </p>
-              <ul className={cn('panel divide-y divide-line', list.isPlaceholderData && 'opacity-60')} aria-busy={list.isPlaceholderData}>
+              <ul className={cn('ui-rows panel divide-y divide-line', list.isPlaceholderData && 'opacity-60')} aria-busy={list.isPlaceholderData}>
                 {list.data.items.map((item) => {
                   const meta = STATUS_META[item.status];
                   const summary = suggestionSummary(item.suggestion);
@@ -143,7 +143,7 @@ export default function InboxPage() {
         </div>
 
         {wide && (
-          <section aria-label="Detalhes do item" className="panel sticky top-18 max-h-[calc(100dvh-5.5rem)] overflow-y-auto p-4">
+          <section aria-label="Detalhes do item" className="ui-inbox-detail panel sticky top-18 max-h-[calc(100dvh-5.5rem)] overflow-y-auto p-4">
             {panel}
           </section>
         )}

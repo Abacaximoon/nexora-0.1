@@ -1,6 +1,6 @@
 import * as RadixDialog from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
-import { memo, useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, IconButton, buttonClass } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/dialog';
@@ -68,7 +68,7 @@ const Row = memo(function Row({ item, onReselect, onCancel, onNavigate }: RowPro
   };
 
   return (
-    <li className="flex flex-col gap-2 py-3">
+    <li className="ui-transfer-row flex flex-col gap-2 py-3" data-phase={phase}>
       <div className="flex items-start justify-between gap-2">
         <p className="min-w-0 text-sm font-medium break-all">{item.name}</p>
         <Badge tone={TONES[phase]}>{statusLabel(item)}</Badge>
@@ -150,7 +150,7 @@ export function TransferCenter({ open, onOpenChange }: { open: boolean; onOpenCh
         <RadixDialog.Content
           {...returnFocus}
           aria-describedby={undefined}
-          className="fixed inset-x-0 bottom-0 z-50 flex max-h-[88dvh] flex-col rounded-t-xl border border-line-strong bg-bg-soft shadow-overlay sm:inset-y-0 sm:left-auto sm:max-h-none sm:w-[26rem] sm:rounded-none sm:border-y-0 sm:border-r-0"
+          className="ui-transfer fixed inset-x-0 bottom-0 z-50 flex max-h-[88dvh] flex-col rounded-t-xl border border-line-strong bg-bg-soft shadow-overlay sm:inset-y-0 sm:left-auto sm:max-h-none sm:w-[26rem] sm:rounded-none sm:border-y-0 sm:border-r-0"
         >
           <CenterBody onClose={() => onOpenChange(false)} />
         </RadixDialog.Content>
@@ -163,6 +163,7 @@ function CenterBody({ onClose }: { onClose: () => void }) {
   const { manager, openSend } = useUploads();
   const toast = useToast();
   const items = useTransfers((list) => list);
+  const pollFailing = useSyncExternalStore(manager.subscribe, manager.getPollFailing);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState<Transfer | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -248,6 +249,11 @@ function CenterBody({ onClose }: { onClose: () => void }) {
             <Button size="sm" onClick={load}>
               Tentar novamente
             </Button>
+          </div>
+        )}
+        {pollFailing && !loadError && (
+          <div className="mt-3">
+            <Notice tone="warning">Sem contato com o servidor para acompanhar o processamento. Novas tentativas continuam automaticamente.</Notice>
           </div>
         )}
         {sorted.length === 0 ? (

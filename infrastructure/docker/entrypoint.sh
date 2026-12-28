@@ -12,7 +12,11 @@ if [ "$(id -u)" = "0" ]; then
   fi
   groupmod -o -g "$PGID" nexora
   usermod -o -u "$PUID" -g "$PGID" nexora
-  # /media fica de fora: as permissões da biblioteca pertencem ao usuário do host.
+  # /media: as permissões da biblioteca pertencem ao usuário do host. A única exceção é a pasta
+  # que o Docker acabou de criar (vazia e de root), para que os envios possam ser importados.
+  if [ -d /media ] && [ "$(stat -c %u /media)" = "0" ] && [ -z "$(ls -A /media)" ]; then
+    chown "$PUID:$PGID" /media || echo "Não foi possível ajustar o dono de /media." >&2
+  fi
   for dir in /config /cache /transcode /uploads /backups; do
     chown "$PUID:$PGID" "$dir"
   done

@@ -12,6 +12,7 @@ import { EpisodeEditDialog, MediaEditDialog } from '@/features/media/EditDialogs
 import { EpisodeList } from '@/features/media/EpisodeList';
 import { episodeCode, findContinueEpisode, getResumeDecision, orderSeasons, watchEpisodeLink } from '@/features/media/logic';
 import { useMediaDetail, useSetFlag } from '@/features/media/queries';
+import { StaleNotice } from '@/features/media/StaleNotice';
 import { TechnicalSheet, versionLabel } from '@/features/media/TechnicalSheet';
 import { formatClock, formatDuration } from '@/lib/format';
 import { useDocumentTitle } from '@/lib/hooks';
@@ -35,7 +36,16 @@ export function MediaPage() {
   }
   // Uma falha ao atualizar não apaga o que já está na tela.
   if (!media.data) return <ErrorState title="Não foi possível abrir esta mídia" error={media.error} onRetry={() => void media.refetch()} />;
-  return <Detail key={media.data.id} media={media.data} />;
+  return (
+    <>
+      {media.isError && (
+        <div className="mb-8">
+          <StaleNotice onRetry={() => void media.refetch()} />
+        </div>
+      )}
+      <Detail key={media.data.id} media={media.data} />
+    </>
+  );
 }
 
 function Detail({ media }: { media: MediaDetail }) {
@@ -81,15 +91,21 @@ function Detail({ media }: { media: MediaDetail }) {
 
   return (
     <article>
-      <div className="relative -mx-4 -mt-6 mb-8 overflow-hidden bg-linear-to-br from-[#1a2442] via-bg-soft to-[#1f1836] sm:-mx-6 lg:-mx-10">
+      <div className="ui-detail-hero relative -mx-4 -mt-6 mb-8 overflow-hidden bg-linear-to-br from-[#1a2442] via-bg-soft to-[#1f1836] sm:-mx-6 lg:-mx-10">
         {media.backdropUrl && (
           <div aria-hidden className="absolute inset-0">
             <Artwork src={media.backdropUrl} title={media.title} showTitle={false} className="opacity-45" />
           </div>
         )}
+        {!media.backdropUrl && media.posterUrl && (
+          // Sem imagem de fundo: a Beta usa o próprio pôster desfocado.
+          <div aria-hidden className="absolute inset-0 hidden scale-110 opacity-40 blur-2xl beta:block">
+            <Artwork src={media.posterUrl} title={media.title} showTitle={false} />
+          </div>
+        )}
         <div aria-hidden className="absolute inset-0 bg-linear-to-t from-bg via-bg/70 to-bg/20" />
         <div className="relative flex min-h-96 flex-col items-start justify-end gap-6 px-4 pt-16 pb-6 sm:flex-row sm:items-end sm:justify-start sm:px-6 lg:px-10">
-          <div className="aspect-2/3 w-36 shrink-0 overflow-hidden rounded-lg border border-line-strong bg-surface shadow-overlay sm:w-52">
+          <div className="ui-detail-poster aspect-2/3 w-36 shrink-0 overflow-hidden rounded-lg border border-line-strong bg-surface shadow-overlay sm:w-52">
             <Artwork src={media.posterUrl} title={media.title} alt={`Pôster de ${media.title}`} />
           </div>
           <div className="min-w-0 max-w-3xl">

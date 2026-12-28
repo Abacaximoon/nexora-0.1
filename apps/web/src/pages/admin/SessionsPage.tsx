@@ -43,7 +43,7 @@ export default function SessionsPage() {
       ) : sessions.data.length === 0 ? (
         <EmptyState title="Nenhuma sessão ativa" />
       ) : (
-        <ul className="panel divide-y divide-line">
+        <ul className="ui-rows panel divide-y divide-line">
           {sessions.data.map((session) => (
             <li key={session.id} className="flex flex-wrap items-center gap-3 p-4">
               <MonitorSmartphone aria-hidden className="size-5 text-muted" />

@@ -50,7 +50,7 @@ export function MediaRow({ section }: { section: HomeSection }) {
   };
 
   return (
-    <section aria-labelledby={titleId} className="min-w-0">
+    <section aria-labelledby={titleId} className="ui-row min-w-0">
       <div className="mb-3 flex min-h-10 items-center justify-between gap-3">
         <h2 id={titleId} className="text-lg font-semibold">
           {section.title}
@@ -70,7 +70,8 @@ export function MediaRow({ section }: { section: HomeSection }) {
         ref={listRef}
         onScroll={measure}
         onKeyDown={onKeyDown}
-        className="-mx-1 flex snap-x snap-proximity gap-4 overflow-x-auto scroll-px-1 px-1 pt-1 pb-3"
+        aria-label={`Carrossel: ${section.title}. Use as setas para navegar.`}
+        className="ui-row-list -mx-1 flex snap-x snap-proximity gap-4 overflow-x-auto scroll-px-1 px-1 pt-1 pb-3"
       >
         {section.items.map((item) => {
           const play = continuing && can('playback.watch');

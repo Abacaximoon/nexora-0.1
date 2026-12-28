@@ -2,17 +2,18 @@ import { lazy } from 'react';
 import { createBrowserRouter, Outlet } from 'react-router-dom';
 import { AdminLayout } from '@/components/layout/AdminLayout';
 import { AppShell } from '@/components/layout/AppShell';
-import { ADMIN_PAGES } from '@/components/layout/navigation';
+import { ADMIN_PAGES, ADMIN_PERMISSIONS } from '@/components/layout/navigation';
 import { FavoritesPage, WatchlistPage } from '@/pages/FlaggedPage';
 import { ExplorePage } from '@/pages/ExplorePage';
 import { HistoryPage } from '@/pages/HistoryPage';
-import { HomePage } from '@/pages/HomePage';
+import { HomeRoute } from '@/pages/HomeRoute';
 import { UploadProvider } from '@/features/uploads/UploadProvider';
 import { LibraryPage } from '@/pages/LibraryPage';
 import { LoginPage } from '@/pages/LoginPage';
 import { MediaPage } from '@/pages/MediaPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { RouteErrorPage } from '@/pages/RouteErrorPage';
+import { SettingsPage } from '@/pages/SettingsPage';
 import { AuthGate, GuestGate, RequirePermission, RootGate, SetupGate } from './guards';
 
 const SetupPage = lazy(() => import('@/pages/SetupPage'));
@@ -24,6 +25,7 @@ const UsersPage = lazy(() => import('@/pages/admin/UsersPage'));
 const SessionsPage = lazy(() => import('@/pages/admin/SessionsPage'));
 const LogsPage = lazy(() => import('@/pages/admin/LogsPage'));
 const JobsPage = lazy(() => import('@/pages/admin/JobsPage'));
+const AppearancePage = lazy(() => import('@/pages/admin/AppearancePage'));
 const InboxPage = lazy(() => import('@/pages/InboxPage'));
 
 const adminElements = {
@@ -34,6 +36,7 @@ const adminElements = {
   sessions: <SessionsPage />,
   logs: <LogsPage />,
   jobs: <JobsPage />,
+  appearance: <AppearancePage />,
 };
 
 export const router = createBrowserRouter([
@@ -74,7 +77,8 @@ export const router = createBrowserRouter([
                   {
                     errorElement: <RouteErrorPage />,
                     children: [
-                      { index: true, element: <HomePage /> },
+                      { index: true, element: <HomeRoute /> },
+                      { path: 'settings', element: <SettingsPage /> },
                       {
                         element: <RequirePermission anyOf={['library.view']} />,
                         children: [
@@ -89,7 +93,7 @@ export const router = createBrowserRouter([
                       },
                       {
                         path: 'admin',
-                        element: <RequirePermission anyOf={['admin.access']} />,
+                        element: <RequirePermission anyOf={ADMIN_PERMISSIONS} />,
                         children: [
                           {
                             element: <AdminLayout />,

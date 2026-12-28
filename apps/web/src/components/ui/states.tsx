@@ -17,7 +17,7 @@ export function EmptyState({
   className?: string;
 }) {
   return (
-    <div className={cn('flex flex-col items-center gap-3 rounded-lg border border-dashed border-line-strong px-6 py-12 text-center', className)}>
+    <div className={cn('ui-empty flex flex-col items-center gap-3 rounded-lg border border-dashed border-line-strong px-6 py-12 text-center', className)}>
       <div aria-hidden className="text-muted">
         {icon ?? <Inbox className="size-8" />}
       </div>
@@ -38,7 +38,7 @@ export function ErrorState({
   onRetry?: () => void;
 }) {
   return (
-    <div role="alert" className="flex flex-col items-center gap-3 rounded-lg border border-danger/40 px-6 py-10 text-center">
+    <div role="alert" className="ui-error flex flex-col items-center gap-3 rounded-lg border border-danger/40 px-6 py-10 text-center">
       <TriangleAlert aria-hidden className="size-8 text-danger" />
       <h2 className="text-lg font-semibold">{title}</h2>
       <p className="max-w-md text-sm text-muted">{getErrorMessage(error)}</p>

@@ -4,7 +4,7 @@ Este arquivo orienta agentes de IA e robôs que trabalham neste repositório. A 
 
 ## Estado do projeto
 
-O Nexora está **abaixo de v1.0** (fatia vertical da v0.2 + adiantamentos da v0.3 em `0.1.0` no `package.json`). Não descreva funcionalidades planejadas como se existissem. Funcionalidades listadas como "não implementadas" em `README.md`/`TASKS.md` continuam não implementadas até alguém codar e testar.
+O Nexora está **abaixo de v1.0** (fatia vertical da v0.2 + adiantamentos da v0.3 em `0.2.0-beta.1` no `package.json`). A fase 0.2 é **desenvolvimento local privado**: nada foi publicado/pushed desta árvore; a tag `v0.1.0` e a imagem GHCR privada de 28/12/2026 são registros históricos da linha 0.1. Não descreva funcionalidades planejadas como se existissem. Funcionalidades listadas como "não implementadas" em `README.md`/`TASKS.md` continuam não implementadas até alguém codar e testar.
 
 ## Estrutura
 
@@ -12,15 +12,20 @@ O Nexora está **abaixo de v1.0** (fatia vertical da v0.2 + adiantamentos da v0.
 apps/api        NestJS 11 (controllers em módulos por domínio: setup, auth, storage,
                 libraries, uploads, inbox, media, stream, playback, catalog, admin)
 apps/worker     BullMQ: import-upload, scan-library, reprocess-inbox, cleanup
-apps/web        React 19 + Vite (features/ por domínio, pages/, components/ui = design system)
+apps/web        React 19 + Vite (features/ por domínio, pages/, components/ui = design system;
+                duas interfaces sobre a mesma API: MINIMAL e BETA via `data-ui` no <html> —
+                o JS da Beta é carregado sob demanda e a Minimalista não o baixa)
 packages/database  Prisma schema + migrations
 packages/shared    Contratos de tipos, permissões, parser de nomes de mídia, senha
 packages/config    loadEnv validado
 packages/media     PathGuard, walk, ffprobe, tus, legendas, Range, arquivos atômicos
 packages/catalog   Registro de mídia, importação, disponibilidade, jobs, Inbox
-scripts/           generate-env.mjs, integration.mjs, run-optional.mjs
+scripts/           generate-env.mjs, integration.mjs, run-optional.mjs, version.mjs (sync),
+                   check-image.mjs, check-ghcr-private.mjs (e os testes *.test.mjs da raiz)
+compose.yaml       Único arquivo de instalação (4 serviços; build local da imagem nexora:<versão>)
+infrastructure/docker  Dockerfile, entrypoint.sh, assemble-runtime.mjs, runtime-rules.mjs, smoke.cjs
 tests/e2e          Playwright (playwright.config.ts na raiz; exige app em execução e estado limpo)
-docs/              DOCKER.md, API.md
+docs/              DOCKER.md, API.md, LICENSES.md
 ```
 
 ## Comandos
@@ -36,7 +41,7 @@ npm run prisma:migrate:dev    # gerar/aplicar migração em dev
 npm run dev:api / dev:worker  # desenvolvimento; web: npm run dev -w @nexora/web
 ```
 
-Node >= 24. A pasta `.github/workflows/` traz CI (`ci.yml`: lint, typecheck, testes, integração, E2E com Chromium, build de imagem sem push, `npm audit`) e publicação apenas manual (`publish-ghcr.yml`: dispatch na tag `v0.1.0` com `confirm`) — escritos, validados com actionlint 1.7.12 e **executados com sucesso em 28/12/2026 no GitHub** (push `main` commit `5dac6e1`, tag `v0.1.0`; run da CI 52238077854 verde; run de publicação 52238662305 publicou `ghcr.io/abacaximoon/nexora-0.1:v0.1.0` como pacote **privado** — repo/pacote PRIVATE e leitura anônima negada na verificação pós-push). Mantenha a barra local antes de cada push: `lint`, typecheck, testes e, quando o ambiente permitir, a integração (`test:e2e` exige app em execução e estado limpo).
+Node >= 24. A pasta `.github/workflows/` traz CI (`ci.yml`: lint, typecheck, testes, integração, E2E com Chromium, validação do `compose.yaml` único e build da imagem **sem publicar**, `npm audit`) e dois workflows de publicação **somente manuais e travados na tag `v0.1.0`** (`publish-ghcr.yml`, `publish-download-image.yml`). Registro histórico (linha 0.1): validados com actionlint 1.7.12 e executados com sucesso em 28/12/2026 (push `main` commit `5dac6e1`, tag `v0.1.0`; run da CI 52238077854 verde; run de publicação 52238662305 publicou `ghcr.io/abacaximoon/nexora-0.1:v0.1.0` como pacote **privado** — repo/pacote PRIVATE e leitura anônima negada na verificação pós-push). **A árvore 0.2.0-beta.1 não foi enviada ao GitHub nem publicada**; a restrição atual é desenvolvimento local privado, sem push/publicação externa (publicação futura só com autorização). A versão mora só no `package.json` raiz: rode `npm run version:sync` após alterá-la (replica em workspaces, lockfile e `compose.yaml`); `npm test` falha se houver divergência. Mantenha a barra local antes de qualquer push: `lint`, typecheck, testes e, quando o ambiente permitir, a integração (`test:e2e` exige app em execução e estado limpo). No Windows, parar API/worker antes de mexer no backend: rodar `prisma generate` com o app aberto falha com EPERM (binário em uso).
 
 ## Regras de qualidade (obrigatórias)
 

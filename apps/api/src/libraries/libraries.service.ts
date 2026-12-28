@@ -8,17 +8,14 @@ import {
   type SessionUser,
 } from '@nexora/shared';
 import { CardsService } from '../catalog/cards.service';
+import { isAdministrator, visibleLibraries } from '../core/access';
 import { AuditService } from '../core/audit.service';
 import { badRequest, conflict, notFound } from '../core/errors';
 import { PrismaService } from '../core/prisma.service';
 import { StorageService, type PlannedFolder } from '../storage/storage.service';
 import type { CreateLibraryDto, ItemsQueryDto, LibraryFolderInput, UpdateLibraryDto } from './library.dto';
 import { assertNoOverlap, assertRolesExist, insertLibrary, uniqueFolders, type FolderRecord } from './library.writer';
-import {
-  isAdministrator,
-  libraryInclude,
-  toLibraryDto,
-} from './mappers';
+import { libraryInclude, toLibraryDto } from './mappers';
 
 @Injectable()
 export class LibrariesService {
@@ -29,13 +26,9 @@ export class LibrariesService {
     private readonly cards: CardsService,
   ) {}
 
-  private visibleTo(user: SessionUser): Prisma.LibraryWhereInput {
-    return isAdministrator(user) ? {} : { access: { some: { roleId: user.role.id } } };
-  }
-
   async list(user: SessionUser): Promise<LibraryDto[]> {
     const libraries = await this.prisma.library.findMany({
-      where: this.visibleTo(user),
+      where: visibleLibraries(user),
       include: libraryInclude,
       orderBy: { name: 'asc' },
     });
@@ -45,7 +38,7 @@ export class LibrariesService {
   /** Bibliotecas sem acesso respondem 404 para não revelar que existem. */
   async get(id: string, user: SessionUser): Promise<LibraryDto> {
     const library = await this.prisma.library.findFirst({
-      where: { id, ...this.visibleTo(user) },
+      where: { id, ...visibleLibraries(user) },
       include: libraryInclude,
     });
     if (!library) throw notFound('Biblioteca não encontrada.');

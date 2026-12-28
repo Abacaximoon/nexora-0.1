@@ -18,7 +18,7 @@ export function EpisodeList({
   onEdit?: (episode: Episode) => void;
 }) {
   return (
-    <ol className="divide-y divide-line">
+    <ol className="ui-list ui-episodes divide-y divide-line">
       {episodes.map((episode) => {
         const title = episode.title || `Episódio ${episode.number}`;
         const unavailable = episode.availability === 'UNAVAILABLE';

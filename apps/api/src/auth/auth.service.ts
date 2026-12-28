@@ -7,7 +7,7 @@ import { PrismaService } from '../core/prisma.service';
 import type { ClientMeta } from '../core/request';
 import { hashPassword, verifyPassword } from './password';
 import { RateLimiter } from './rate-limit';
-import { toSessionUser, userWithAccess } from './session-user';
+import { loadSessionUser, userWithAccess } from './session-user';
 import { SessionService } from './session.service';
 
 /** Bloqueio progressivo; o contador só zera com um login bem-sucedido. */
@@ -68,7 +68,7 @@ export class AuthService {
     this.ipLimiter.refund(ipKey);
     const session = await this.sessions.create(user.id, meta);
     await this.audit.record({ action: 'auth.login', userId: user.id, ip: meta.ip });
-    return { user: toSessionUser(user), ...session };
+    return { user: await loadSessionUser(this.prisma, user), ...session };
   }
 
   private async registerFailure(userId: string): Promise<void> {

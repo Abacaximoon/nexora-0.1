@@ -4,9 +4,9 @@ import { languageName } from '@/features/media/logic';
 import { formatBytes, formatClock } from '@/lib/format';
 import type { MediaVersionInfo, PlaybackInfo, PlaybackSubtitle } from '@/lib/types';
 import type { PlayerPrefs } from './prefs';
-import { SHORTCUT_HELP } from './shortcuts';
+import { availableShortcuts, type ShortcutSupport } from './shortcuts';
 
-export type PanelName = 'captions' | 'settings' | 'info' | 'help';
+export type PanelName = 'captions' | 'settings' | 'info' | 'help' | 'more';
 
 export const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
@@ -14,20 +14,16 @@ export const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
 export function Panel({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    closeRef.current?.focus();
-    return () => {
-      if (previous?.isConnected) previous.focus();
-    };
-  }, []);
+  // Quem devolve o foco é o player: o botão que abriu pode estar em outro painel.
+  useEffect(() => closeRef.current?.focus(), []);
   return (
     <div
       role="dialog"
       aria-labelledby={titleId}
-      className="absolute top-16 right-2 bottom-28 z-30 flex w-80 max-w-[calc(100%-1rem)] flex-col justify-end sm:right-4"
+      // Em telas estreitas vira uma folha inferior (a barra de controles fica oculta enquanto isso).
+      className="absolute inset-x-0 top-16 bottom-0 z-30 flex flex-col justify-end sm:right-4 sm:bottom-28 sm:left-auto sm:w-80"
     >
-      <div className="flex max-h-full flex-col rounded-lg border border-line-strong bg-bg-soft shadow-overlay">
+      <div className="ui-player-panel flex max-h-full flex-col rounded-t-xl border border-line-strong bg-bg-soft pb-[env(safe-area-inset-bottom)] shadow-overlay sm:rounded-lg sm:pb-0">
         <div className="flex items-center justify-between gap-2 border-b border-line py-1 pr-1 pl-4">
           <h2 id={titleId} className="text-sm font-semibold">
             {title}
@@ -208,10 +204,10 @@ export function InfoPanel({ playback, version }: { playback: PlaybackInfo; versi
   );
 }
 
-export function HelpPanel() {
+export function HelpPanel(support: ShortcutSupport) {
   return (
     <dl className="text-sm">
-      {SHORTCUT_HELP.map(([keys, description]) => (
+      {availableShortcuts(support).map(([keys, description]) => (
         <div key={keys} className="flex justify-between gap-3 py-1.5">
           <dt className="shrink-0 font-medium">{keys}</dt>
           <dd className="text-right text-muted">{description}</dd>

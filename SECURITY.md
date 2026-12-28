@@ -5,7 +5,7 @@
 | Versão | Suporte |
 |---|---|
 | `1.x` | Não existe ainda — o projeto é pré-1.0 |
-| `0.1.0` (desenvolvimento) | Branch atual do repositório; correções são aplicadas na linha de desenvolvimento, sem backport |
+| `0.2.0-beta.1` (desenvolvimento) | Branch atual do repositório; correções são aplicadas na linha de desenvolvimento, sem backport |
 
 Como não há releases publicados, qualquer relatório considera o estado do branch principal.
 
@@ -33,7 +33,7 @@ Não publique a vulnerabilidade em issues, fóruns ou PRs antes da correção. N
 
 ### Autorização
 
-- Guard global NestJS; cada rota declara permissões (`@RequirePermissions`, `@RequireAnyPermission`) — os 19 códigos vivem em `packages/shared/src/permissions.ts`; papéis padrão Administrator/Content Manager/User/Guest/Kids com seed idempotente.
+- Guard global NestJS; cada rota declara permissões (`@RequirePermissions`, `@RequireAnyPermission`) — os 18 códigos vivem em `packages/shared/src/permissions.ts`; papéis padrão Administrator/Content Manager/User/Guest/Kids com seed idempotente. Preferências de interface (`uiVariant`/`accentColor`/`reduceMotion`) são por usuário (`PATCH /api/auth/preferences`, só a própria conta) e o padrão do servidor exige `settings.manage`.
 - **Escopo de dados no backend**: `visibleLibraries`/`visibleItems` restringem catálogo, busca, home, playback, uploads e Inbox por `LibraryAccess` (Administrator vê tudo); recurso inacessível responde 404 (não 403) para não revelar existência; uploads são do dono (ou Administrator para leitura; cancelar/reprocessar só o dono); decisões da Inbox exigem papel **e** acesso à biblioteca (`canDecide`).
 - Regras administrativas: ninguém concede permissões que não possui (`assertWithinActor`); alterações que podem remover o último Administrator são serializadas por advisory lock; papéis de sistema não são excluídos casualmente.
 
@@ -67,18 +67,18 @@ Não publique a vulnerabilidade em issues, fóruns ou PRs antes da correção. N
 - **Swagger e `/api/openapi.json` são públicos** — expõem o contrato da API. Aceitável em LAN/VPN; avalie proteger antes de qualquer exposição maior.
 - Sem CSP (SPA em same-origin; conteúdo de mídia é binário), sem verificação de integridade de subresources, sem rotação automática de cookie além do TTL.
 - A checagem de `Origin` não cobre clientes não-navegador (API direta) — a proteção real deles é a sessão em cookie.
-- **Docker/Compose não foram executados no host de desenvolvimento** (sem Docker ali). O **build da imagem foi validado na CI** (job `docker`, run 52238077854, 28/12/2026: configs base+dev, build, inspeção FFprobe, arquivos e `sh -n` no entrypoint); porém subida da stack em runtime, healthchecks, SIGTERM, hardlink cross-volume real e montagens somente leitura **seguem sem teste** — verificação de implantação cabe ao usuário.
-- **CI executada e verde no GitHub em 28/12/2026** (run 52238077854, commit `5dac6e1`/tag `v0.1.0`): `.github/workflows/ci.yml` (jobs `quality` — lint, typecheck, testes, build, integração com Postgres 17/Redis/FFmpeg —, `e2e` — Playwright/Chromium —, `docker` — valida Compose e faz build da imagem sem publicar — e `audit`) passou. `publish-ghcr.yml` foi restrito a dispatch manual na tag `v0.1.0` com `confirm=true`; a execução 52238662305 publicou a imagem **privada** `ghcr.io/abacaximoon/nexora-0.1:v0.1.0` com verificação pós-push (repo e pacote PRIVATE, leitura anônima negada; digest `sha256:fbce3692dff2b3fa598dc3ba79ec62ebc14b24cad143c4be4efbde56a26644a0`). Não há release pública nem licença definida.
-- **Auditoria de dependências**: `npm audit --omit=dev --audit-level=critical` passa (0 críticas em produção; o job `audit` da CI bloqueia só isso). O relatório completo, incluindo dev/ferramentas, ainda acusa **2 críticas, 6 altas e 4 moderadas** (cadeia Prisma CLI/BullMQ/Vitest) — limitação conhecida a corrigir na estabilização.
+- **Docker/Compose não foram executados no host de desenvolvimento** (sem Docker ali). O **build da imagem foi validado na CI da linha 0.1** (job `docker`, run 52238077854, 28/12/2026: configs base+dev da época, build, inspeção FFprobe, arquivos e `sh -n` no entrypoint). Na 0.2.0-beta.1 o `compose.yaml` único e o Dockerfile consolidado **nunca foram construídos nem subidos** (a árvore não rodou na CI nesta fase); subida da stack em runtime, healthchecks, SIGTERM, hardlink cross-volume real e montagens somente leitura **seguem sem teste** — verificação de implantação cabe ao usuário.
+- **CI executada e verde no GitHub em 28/12/2026 na linha 0.1** (run 52238077854, commit `5dac6e1`/tag `v0.1.0`): `.github/workflows/ci.yml` (jobs `quality` — lint, typecheck, testes, build, integração com Postgres 17/Redis/FFmpeg —, `e2e` — Playwright/Chromium —, `docker` — valida Compose e faz build da imagem sem publicar — e `audit`) passou. `publish-ghcr.yml` foi restrito a dispatch manual na tag `v0.1.0` com `confirm=true`; a execução 52238662305 publicou a imagem **privada** `ghcr.io/abacaximoon/nexora-0.1:v0.1.0` com verificação pós-push (repo e pacote PRIVATE, leitura anônima negada; digest `sha256:fbce3692dff2b3fa598dc3ba79ec62ebc14b24cad143c4be4efbde56a26644a0`). Não há release pública nem licença definida. **A fase 0.2.0-beta.1 não teve nenhum push, execução de CI ou publicação**: desenvolvimento local privado, sem acesso a remoto; publicação futura só com autorização explícita do dono.
+- **Auditoria de dependências** (registro de 28/12/2026): `npm audit --omit=dev --audit-level=critical` passa (0 críticas em produção; o job `audit` da CI bloqueia só isso). O relatório completo, incluindo dev/ferramentas, ainda acusa **2 críticas, 6 altas e 4 moderadas** (cadeia Prisma CLI/BullMQ/Vitest) — limitação conhecida a corrigir na estabilização.
 
 ### O que já foi verificado vs. pendente (28/12/2026)
 
 | Verificado no host de desenvolvimento | Ainda não verificado |
 |---|---|
-| Integração real (137 verificações, 0 falhas) com PostgreSQL 17.6 + Redis 8.12.2 + FFmpeg 9.1, incluindo PathGuard, traversal, origem falsa de probe, limites de sessão e RBAC | Subida da stack em Docker no host (pull autenticado, Dockge/Proxmox) — os workflows em runner já passaram em 28/12/2026 |
-| E2E Playwright 10/10 (Chromium, desktop + 390×844) contra a aplicação completa; job `e2e` da CI verde | Docker/Linux em runtime: entrypoint, PUID/PGID, healthchecks, SIGTERM, `:ro`, hardlink real (build validado no job `docker`) |
-| Persistência de dados após reinício de API e worker | Multi-instância, TLS/proxy real, navegador Safari/Firefox, acessibilidade completa |
-| `npm audit` de produção sem críticas; `generate-env` gera segredos adequados | Leitura autenticada da imagem publicada por outro ambiente e rotação do PAT de pull (publicação v0.1.0 privada feita em 28/12/2026 com confirmação explícita) |
+| Integração real na 0.2.0-beta.1 (**154 verificações, 0 falhas**, 28/12/2026) com PostgreSQL 17.6 + Redis 8.12.2 + FFmpeg 9.1, incluindo **upgrade desde a migração inicial com dados preexistentes** e `migrate diff` sem diferença, PathGuard, traversal, limites de sessão e RBAC (registro anterior da linha 0.1: 137 verificações) | Subida da stack em Docker no host — a CI que validou o build da imagem rodou **apenas na linha 0.1** (28/12/2026); a árvore 0.2 não tem execução de CI nem de Docker |
+| E2E Playwright **11/11 em duas execuções** (Chromium, desktop + celular emulado; segunda com servidor recriado do zero; cobre as **duas interfaces**, permissões de usuário comum e mobile sem rolagem horizontal) | Docker/Linux em runtime: entrypoint, PUID/PGID, healthchecks, SIGTERM, `:ro`, hardlink real; E2E do Content Manager, multi-navegador, aparelho real/iOS, leitor de tela e zoom 200% |
+| Persistência de dados após reinício de API e worker (registro 28/12/2026, linha 0.1) | Multi-instância, TLS/proxy real |
+| `npm audit` de produção sem críticas; `generate-env` gera segredos adequados | Leitura autenticada da imagem v0.1.0 publicada por outro ambiente e rotação do PAT de pull (publicação v0.1.0 privada feita em 28/12/2026 com confirmação explícita — evento histórico) |
 
 ## Boas práticas de implantação
 

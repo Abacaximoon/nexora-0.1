@@ -1,6 +1,6 @@
 # Desenvolvimento
 
-Guia do ambiente local. Estado do projeto: pré-v1.0, fatia vertical v0.2 ("Biblioteca funcional") + adiantamentos da v0.3 ("Upload avançado") — ver README.md. **A stack em si não foi executada em Docker neste ambiente de desenvolvimento** — tudo que depende de runtime Docker está marcado. Há lint (`npm run lint`), testes gravados em 28/12/2026 (typecheck/build limpos, 166 unitários, integração 137/137, **E2E 10/10**) e workflows `.github/workflows/` que **rodaram com sucesso no GitHub em 28/12/2026** (run 52238077854, push `main` `5dac6e1` + tag `v0.1.0`; o build da imagem foi validado no job `docker`).
+Guia do ambiente local. Estado do projeto: pré-v1.0 em `0.2.0-beta.1` — fatia vertical v0.2 ("Biblioteca funcional") + adiantamentos da v0.3 ("Upload avançado") + as duas interfaces e o assistente novo (ver README.md). Fase de **desenvolvimento local privado**: nada da 0.2 foi enviado ao GitHub, publicado ou executado em Docker neste ambiente. Resultados gravados em 28/12/2026 (reexecução na árvore 0.2.0-beta.1): lint **0 erros / 0 avisos**, typecheck limpo, **~218 unitários + 1 skip**, integração **154 verificações, 0 falhas**, **E2E 11/11 em duas execuções**. Os workflows `.github/workflows/` rodaram com sucesso no GitHub apenas na linha 0.1 (28/12/2026, run 52238077854, push `5dac6e1` + tag `v0.1.0` — registro histórico; naquela CI o build da imagem foi validado no job `docker`).
 
 ## Pré-requisitos
 
@@ -46,7 +46,7 @@ Unitários não precisam de banco/Redis/FFmpeg (mocks), exceto casos auto-saltad
 
 - `packages/media/test/probe-safety.test.ts` pula o teste real de ffprobe sem `FFMPEG_PATH`/`FFPROBE_PATH` (`it.skipIf`).
 
-Resultados registrados em 28/12/2026: `npm run lint` com saída 0 (2 avisos `react-hooks/exhaustive-deps`: `Player.tsx`, `ExplorePage.tsx`); `npm run typecheck` e `npm run build` com saída 0 (o Vite avisa de chunks > 500 kB: principal ~798 kB; `hls.js` ~597 kB sob demanda); unitários somando **166** (shared 17, media 51 com env — sem env, 50+1 skip —, api 62, worker 1, web 35).
+Resultados registrados em 28/12/2026 (árvore `0.2.0-beta.1`): `npm run lint` com saída 0, **sem avisos** (os 2 `react-hooks/exhaustive-deps` da linha 0.1 foram resolvidos); `npm run typecheck` e `npm run build` com saída 0 — o Vite avisa de chunk > 500 kB: `index` ~817,87 kB (263,67 kB gzip), `hls.js` ~597,45 kB carregado **somente sob demanda** (HLS futuro) e CSS ~75,78 kB; unitários somando **~218 passando + 1 skip**, por workspace: shared 17, media 50 (+1 skip sem `FFMPEG_PATH`/`FFPROBE_PATH`), api 78, worker 1, web 62 e scripts 10 (`node --test`: versão, verificação de imagem e de privacidade do GHCR). O teste de versão falha se `package.json`/workspaces/lockfile/`compose.yaml` divergirem.
 
 ### Integração real
 
@@ -59,18 +59,18 @@ FFMPEG_PATH=/caminho/ffmpeg  FFPROBE_PATH=/caminho/ffprobe
 NEXORA_TEST_DIR=/caminho/scratch                        # opcional (padrão: tmp do sistema)
 ```
 
-**Aviso: o script dá `DROP SCHEMA public` no banco informado e `FLUSHDB` na DB do Redis indicada.** Ele também exercita o upgrade a partir da migração inicial com dados preexistentes. Última execução registrada (28/12/2026, PostgreSQL 17.6 + Redis 8.12.2 + FFmpeg 9.1): **137 verificações OK, 0 falhas**.
+**Aviso: o script dá `DROP SCHEMA public` no banco informado e `FLUSHDB` na DB do Redis indicada.** Ele também exercita o upgrade desde a migração inicial com dados preexistentes e confere `prisma migrate diff` (migrações × schema) sem diferença. Última execução registrada (28/12/2026, árvore 0.2.0-beta.1, PostgreSQL 17.6 + Redis 8.12.2 + FFmpeg 9.1): **154 verificações OK, 0 falhas** (registro anterior na linha 0.1: 137).
 
 ### E2E (Playwright)
 
-O repositório contém `playwright.config.ts` e `tests/e2e/nexora.spec.ts` (10 cenários: setup assistido, upload pela UI, player/progresso/histórico, série, Inbox com commit/ignorar/restaurar, explorar/admin/jobs, scan, usuários/permissões e telas 390×844 sem scroll horizontal). O que o código exige:
+O repositório contém `playwright.config.ts` e `tests/e2e/nexora.spec.ts` (**11 cenários**: setup pelo assistente, upload de filme com edição/favoritos/minha lista, player/progresso/retomada/histórico, série com dois episódios, Caixa de Entrada revisar/salvar, ignorar/restaurar, explorar/visão geral/jobs, escanear pasta, **as duas interfaces (Beta e Minimalista) + destaque e animações por conta**, usuário comum/permissões e, em perfil móvel, telas principais sem rolagem horizontal). O que o código exige:
 
 - `@playwright/test` 1.66.1 (devDependency do `package.json` raiz; binários do navegador instalados separadamente com `npx playwright install chromium`);
 - **aplicação já em execução** (config não usa `webServer`): API + worker + frontend servidos (build `dist` do web ou Vite com proxy) — `E2E_BASE_URL` (padrão `http://127.0.0.1:8585`);
 - **servidor limpo**: o teste 1 exige `needsSetup: true`; credenciais de teste do assistente são fixas no spec;
 - pastas de mídia com vídeos reais: `E2E_MEDIA_DIR` (padrão `<tmp>/opencode/nexora-test-media`) com `Filme.Teste.2025.1080p.mp4`, `Serie.Teste.S01E01.1080p.mkv`, `Serie.Teste.S01E02.1080p.mkv`; evidências em `test-results/e2e`, artefatos do Playwright em `test-results/artifacts` (apagada a cada execução).
 
-Execução: `npm run test:e2e` (script raiz; equivale a `playwright test`). **Resultado registrado em 28/12/2026: 10/10 testes aprovados em uma única execução (34,4 s)** contra API+worker+PostgreSQL+Redis+FFmpeg em execução e servidor limpo; sem erros de JavaScript nas páginas (apenas o 401 esperado de `/api/auth/me` antes do login). Evidências gravadas em `test-results/e2e/` (17 PNGs desktop, 6 mobile, `console.log`) — a pasta é ignorada pelo git. Atenções: rodar de novo exige **servidor limpo novamente**; o job `e2e` do workflow `ci.yml` documenta o preparo completo (gera os vídeos com FFmpeg, migra, sobe API+worker) e **passou na execução da CI em 28/12/2026** (run 52238077854). Cobertura ainda não coberta pelo E2E: reprodução de MKV no navegador, seleção de pasta inteira pelo diálogo do SO, pausar/retomar upload na UI, papéis Guest/Kids/Content Manager, outros navegadores e auditoria completa de acessibilidade/teclado (no mobile só navegação/overflow).
+Execução: `npm run test:e2e` (script raiz; equivale a `playwright test`). **Resultados registrados em 28/12/2026 na árvore 0.2.0-beta.1: 11/11 aprovados em duas execuções completas** (Windows, Node 24.23.0; a segunda contra um servidor **recriado do zero**), contra API+worker+PostgreSQL+Redis+FFmpeg em execução e estado limpo; no console das páginas só o 401 esperado de `/api/auth/me` antes do login (conferido nas execuções). Evidências em `test-results/e2e/` — pasta ignorada pelo git. Atenções: rodar de novo exige **servidor limpo novamente**; o job `e2e` do workflow `ci.yml` documenta o preparo completo (gera os vídeos com FFmpeg, migra, sobe API+worker) — passou na execução da CI **da linha 0.1** em 28/12/2026 (run 52238077854, registro histórico; a árvore 0.2 ainda não rodou na CI). Cobertura ainda não coberta pelo E2E: **fluxo do Content Manager**, reprodução de MKV no navegador, seleção de pasta inteira pelo diálogo do SO, pausar/retomar upload na UI, papéis Guest/Kids, outros navegadores e auditoria completa de acessibilidade/teclado (no mobile só navegação/overflow); no assistente, o modo rápido não foi conduzido até o fim em execução automatizada (o setup ocorre 1× por servidor) e a opção "reduzir animações" escolhida no assistente não foi exercitada.
 
 ## Estrutura do projeto
 
@@ -106,7 +106,7 @@ Toda a lista comentada está em `.env.example`; a leitura/validação (com erros
 | `CORS_ORIGINS` | vazio | só para origens externas reais |
 | `TRUST_PROXY` | 0 | nº de proxies confiáveis; ver SECURITY.md |
 | `FFMPEG_PATH` / `FFPROBE_PATH` | PATH | |
-| Docker: `NEXORA_IMAGE`, `NEXORA_MEDIA_PATH`, `PUID`, `PGID`, `TZ`, `POSTGRES_PASSWORD`, `REDIS_PASSWORD` | ver `.env.example`/compose | segredos gerados por `scripts/generate-env.mjs` |
+| Docker: `NEXORA_DATA_PATH`, `PUID`, `PGID`, `TZ`, `POSTGRES_PASSWORD`, `REDIS_PASSWORD` | ver `.env.example`/`compose.yaml` | só as senhas são obrigatórias |
 
 ## Depuração
 
@@ -119,14 +119,18 @@ Toda a lista comentada está em `.env.example`; a leitura/validação (com erros
 
 ## Docker (não executado neste ambiente)
 
-`docker-compose.dev.yml` é apenas um override de build (mesmo `Dockerfile` para api e worker). Uso previsto:
-
 ```sh
 node scripts/generate-env.mjs
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+docker compose up -d --build
 ```
 
-**Nunca executados** (nem localmente — sem Docker no host Windows — nem no GitHub): o job `docker` do `ci.yml` faz compose config + build + inspeção de conteúdo da imagem, mas os workflows ainda não rodaram. Antes de confiar, valide: build da imagem, entrypoint (migrate → api; worker sem migrate), healthchecks, PUID/PGID, posse de `/uploads`, SIGTERM e comportamento com `:ro` em `/media`.
+Detalhes em docs/DOCKER.md.
+
+## Versão
+
+A versão fica só no `package.json` raiz. Para mudá-la, edite-a e rode `npm run version:sync`
+(replica nos workspaces, no lockfile e no `compose.yaml`); `npm test` falha se houver divergência.
+A API e o worker leem a versão em tempo de execução (`@nexora/config`).
 
 ## Solução de problemas comuns
 
@@ -139,6 +143,7 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
 | Vídeo não toca no navegador | Direct Play: codec/contêiner não suportado (HEVC/MKV); transcodificação ainda não existe |
 | Todos os logins compartilham bloqueio atrás de proxy | `TRUST_PROXY=0` — ajuste para o número real de proxies |
 | Login com muitos 429 em teste automatizado | os RateLimiters são por IP/15 min; use um IP ou aguarde; testes de login reaproveitam sessão |
+| `EPERM` no `prisma generate` (Windows) ao editar o backend | a API/worker em execução mantém o client travado — pare os processos antes de regenerar |
 | `pg_trgm` falha ao migrar | usuário do banco sem privilégio para criar extensão (ou PostgreSQL < 12) |
 | E2E falha no teste 1 | servidor não está limpo (`needsSetup` false) — aponte para instância zerada |
 | Mídia some após trocar disco | local ficou `UNAVAILABLE` por design; confira status em Administração → Armazenamento e refaça o check |

@@ -265,6 +265,8 @@ export class UploadsService implements OnModuleInit {
       }
       // Todo o restante do upload precisa caber, não só este bloco.
       await this.assertSpace(total - current);
+      // Renova o prazo antes de gravar: a limpeza do worker não expira um envio em andamento.
+      await this.prisma.uploadSession.update({ where: { id }, data: { expiresAt: this.expiry() } });
 
       const received = await this.receive(upload, request, current, current + announced);
       if (received === total) await this.finalize(upload);

@@ -8,6 +8,7 @@ import { Select } from '@/components/ui/select';
 import { Notice } from '@/components/ui/states';
 import { useToast } from '@/components/ui/toast';
 import { COVER_OPTIONS, LAYOUT_OPTIONS, LIBRARY_ICONS, TYPE_OPTIONS, defaultIconFor } from '@/features/libraries/meta';
+import { useCan } from '@/features/auth/session';
 import { librariesKey } from '@/features/libraries/queries';
 import { apiFetch } from '@/lib/api';
 import type { Library, LibraryInput, LibraryLayout, LibraryType } from '@/lib/types';
@@ -25,8 +26,11 @@ const FORM_ID = 'library-form';
 export function LibraryFormDialog({ library, onClose }: { library: Library | null; onClose: () => void }) {
   const toast = useToast();
   const queryClient = useQueryClient();
-  const locations = useLocations();
-  const roles = useRoles();
+  const can = useCan();
+  const canStorage = can('storage.manage');
+  const canRoles = can('role.manage');
+  const locations = useLocations(canStorage);
+  const roles = useRoles(canRoles);
 
   const [name, setName] = useState(library?.name ?? '');
   const [description, setDescription] = useState(library?.description ?? '');
@@ -178,6 +182,12 @@ export function LibraryFormDialog({ library, onClose }: { library: Library | nul
           <legend className="mb-1.5 text-sm font-medium">Diretórios</legend>
           {locations.isError && <Notice tone="danger">Não foi possível listar os locais: {getErrorMessage(locations.error)}</Notice>}
           {locations.data?.length === 0 && <Notice tone="warning">Nenhum local cadastrado. Adicione um em Armazenamento.</Notice>}
+          {!canStorage && (
+            <Notice tone="warning">
+              Seu papel não permite listar os locais de armazenamento: só aparecem os que esta biblioteca já usa. Para usar outro, peça a
+              quem tem a permissão “Gerenciar armazenamento”.
+            </Notice>
+          )}
           {folders.map((folder, index) => (
             <div key={folder.key} className="flex flex-col gap-2 rounded-md border border-line p-3 sm:flex-row sm:items-end">
               <Field label={`Local do diretório ${index + 1}`} className="flex-1">
@@ -224,7 +234,11 @@ export function LibraryFormDialog({ library, onClose }: { library: Library | nul
             </div>
           ) : (
             <p className="mt-1 text-sm text-muted">
-              {roles.isError ? ` ${getErrorMessage(roles.error)} O acesso atual será mantido.` : 'Carregando papéis…'}
+              {!canRoles
+                ? 'Seu papel não permite listar papéis. O acesso atual será mantido.'
+                : roles.isError
+                  ? ` ${getErrorMessage(roles.error)} O acesso atual será mantido.`
+                  : 'Carregando papéis…'}
             </p>
           )}
         </fieldset>

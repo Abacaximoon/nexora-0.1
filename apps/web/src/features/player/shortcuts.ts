@@ -58,6 +58,18 @@ export function resolveShortcut(key: string, focus: FocusKind): PlayerAction | n
   }
 }
 
+export interface ShortcutSupport {
+  fullscreen: boolean;
+  pip: boolean;
+  captions: boolean;
+}
+
+/** A ajuda só lista o que funciona neste navegador e neste arquivo. */
+export const availableShortcuts = (support: ShortcutSupport) =>
+  SHORTCUT_HELP.filter(
+    ([keys]) => (keys !== 'F' || support.fullscreen) && (keys !== 'P' || support.pip) && (keys !== 'C' || support.captions),
+  );
+
 export const SHORTCUT_HELP: [string, string][] = [
   ['Espaço ou K', 'Reproduzir ou pausar'],
   ['← / →', 'Voltar ou avançar 5 segundos'],

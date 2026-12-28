@@ -88,7 +88,8 @@ export function Checkbox({ checked, onChange, label, description, disabled }: To
         checked={checked}
         disabled={disabled}
         onCheckedChange={(value) => onChange(value === true)}
-        className="flex size-5 shrink-0 items-center justify-center rounded-sm border border-line-strong bg-bg-soft disabled:opacity-50 data-[state=checked]:border-brand data-[state=checked]:bg-brand"
+        // O pseudo-elemento amplia a área de toque para 28px sem mudar o desenho.
+        className="relative flex size-5 shrink-0 after:absolute after:-inset-1 items-center justify-center rounded-sm border border-line-strong bg-bg-soft disabled:opacity-50 data-[state=checked]:border-brand data-[state=checked]:bg-brand"
       >
         <RadixCheckbox.Indicator>
           <Check aria-hidden className="size-4 text-white" />

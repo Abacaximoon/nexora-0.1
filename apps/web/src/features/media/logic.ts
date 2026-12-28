@@ -29,16 +29,6 @@ function orderedEpisodes(seasons: Season[]): Episode[] {
 
 const available = (episode: Episode) => episode.availability === 'AVAILABLE';
 
-/** Próximo disponível depois do atual. Especiais não continuam episódios regulares. */
-export function findNextEpisode(seasons: Season[], currentId: string): Episode | null {
-  const episodes = orderedEpisodes(seasons);
-  const index = episodes.findIndex((episode) => episode.id === currentId);
-  if (index < 0) return null;
-  const special = episodes[index]!.seasonNumber === 0;
-  return (
-    episodes.slice(index + 1).find((episode) => available(episode) && (episode.seasonNumber === 0) === special) ?? null
-  );
-}
 
 /** Episódio sugerido no topo do detalhe da série. */
 export function findContinueEpisode(seasons: Season[]): Episode | null {

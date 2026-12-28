@@ -7,11 +7,11 @@ import { Pagination } from '@/components/ui/pagination';
 import { Select } from '@/components/ui/select';
 import { EmptyState, ErrorState, Notice } from '@/components/ui/states';
 import { useToast } from '@/components/ui/toast';
-import { JOB_STATUS, JOB_TYPES, resultSummary, type Job } from '@/features/admin/jobs';
+import { JOB_STATUS, JOB_TYPES, resultSummary } from '@/features/admin/jobs';
 import { apiFetch } from '@/lib/api';
 import { formatDate } from '@/lib/format';
 import { useDocumentTitle } from '@/lib/hooks';
-import type { Paged } from '@/lib/types';
+import type { Job, Paged } from '@/lib/types';
 import { getErrorMessage } from '@/lib/utils';
 
 export default function JobsPage() {
@@ -80,7 +80,7 @@ export default function JobsPage() {
       ) : (
         <>
           {jobs.isError && <Notice tone="warning">Exibindo os últimos dados recebidos. {getErrorMessage(jobs.error)}</Notice>}
-          <ul className="panel divide-y divide-line" aria-busy={jobs.isPlaceholderData}>
+          <ul className="ui-rows panel divide-y divide-line" aria-busy={jobs.isPlaceholderData}>
             {jobs.data.items.map((job) => {
               const status = JOB_STATUS[job.status];
               const summary = resultSummary(job.result);

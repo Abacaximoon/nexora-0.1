@@ -3,12 +3,12 @@ import { useCallback, useRef } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Button, buttonClass } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
-import { findNextEpisode } from '@/features/media/logic';
+
 import { useEpisodeDetail, useMediaDetail } from '@/features/media/queries';
 import { Player } from '@/features/player/Player';
 import { ApiError, apiFetch } from '@/lib/api';
 import { useDocumentTitle } from '@/lib/hooks';
-import type { Episode, PlayableType, PlaybackInfo } from '@/lib/types';
+import type { NextEpisode, PlayableType, PlaybackInfo } from '@/lib/types';
 import { getErrorMessage } from '@/lib/utils';
 
 function errorReason(error: unknown): string {
@@ -44,16 +44,16 @@ export default function WatchPage({ type }: { type: PlayableType }) {
 
   const episode = useEpisodeDetail(isEpisode ? id : undefined);
   const seriesId = episode.data?.series.id;
-  const media = useMediaDetail(isEpisode ? seriesId : id);
+  const media = useMediaDetail(isEpisode ? undefined : id);
 
-  const nextEpisode = isEpisode && media.data?.series ? findNextEpisode(media.data.series.seasons, id) : null;
+  const nextEpisode = isEpisode ? (playback.data?.nextEpisode ?? null) : null;
   const backTo = isEpisode ? (seriesId ? `/media/${seriesId}` : '/') : `/media/${id}`;
   const versions = isEpisode ? episode.data?.versions : media.data?.versions;
 
   useDocumentTitle(playback.data ? [playback.data.title, playback.data.subtitle].filter(Boolean).join(' · ') : 'Player');
 
   const onNext = useCallback(
-    (next: Episode) => void navigate(`/watch/episode/${next.id}`, { replace: true, state: { autostart: true } }),
+    (next: NextEpisode) => void navigate(`/watch/episode/${next.id}`, { replace: true, state: { autostart: true } }),
     [navigate],
   );
 

@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexora/database';
-import { ADMINISTRATOR_ROLE, type LibraryDto, type MediaCard, type SessionUser } from '@nexora/shared';
+import { type LibraryDto, type MediaCard, type SessionUser } from '@nexora/shared';
 import path from 'node:path';
 
 export const libraryInclude = {
@@ -9,8 +9,6 @@ export const libraryInclude = {
 } satisfies Prisma.LibraryInclude;
 
 export type LibraryRow = Prisma.LibraryGetPayload<{ include: typeof libraryInclude }>;
-
-export const isAdministrator = (user: SessionUser) => user.role.name === ADMINISTRATOR_ROLE;
 
 export function toLibraryDto(library: LibraryRow, viewer: SessionUser): LibraryDto {
   // Caminhos do servidor e papéis só interessam a quem gerencia.

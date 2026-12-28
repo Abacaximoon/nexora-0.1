@@ -1,7 +1,10 @@
-# Instalação com imagem pronta (Dockge ou docker compose), sem build.
-# Defina no .env POSTGRES_PASSWORD e REDIS_PASSWORD (somente letras e números: entram em URLs).
-# A imagem é privada: antes, o servidor precisa de "docker login ghcr.io" com um token read:packages.
+# Instalação local (Dockge ou "docker compose up -d --build") a partir do código-fonte.
+# A imagem é compilada na própria máquina; nada é baixado de registro privado.
+# Obrigatório no .env: POSTGRES_PASSWORD e REDIS_PASSWORD (somente letras e números: entram em URLs).
 name: nexora
+
+# Atualizada por "npm run version:sync" a partir do package.json.
+x-version: &version 0.2.0-beta.1
 
 x-logging: &logging
   driver: json-file
@@ -10,7 +13,7 @@ x-logging: &logging
     max-file: "3"
 
 x-app: &app
-  image: ${NEXORA_IMAGE:-ghcr.io/abacaximoon/nexora-0.1:v0.1.0}
+  image: ${NEXORA_LOCAL_IMAGE:-nexora:0.2.0-beta.1}
   restart: unless-stopped
   logging: *logging
   security_opt:
@@ -38,15 +41,23 @@ x-app: &app
     REDIS_URL: redis://:${REDIS_PASSWORD:?defina no .env}@redis:6379
   volumes:
     - config:/config
-    - cache:/cache
-    - transcode:/transcode
-    - uploads:/uploads
-    - backups:/backups
-    - ${NEXORA_MEDIA_PATH:-./media}:/media
+    # Um único diretório no host; as subpastas são criadas automaticamente.
+    - ${NEXORA_DATA_PATH:-./data}/media:/media
+    - ${NEXORA_DATA_PATH:-./data}/uploads:/uploads
+    - ${NEXORA_DATA_PATH:-./data}/cache:/cache
+    - ${NEXORA_DATA_PATH:-./data}/transcode:/transcode
+    - ${NEXORA_DATA_PATH:-./data}/backups:/backups
 
 services:
   nexora:
     <<: *app
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile
+      args:
+        NEXORA_VERSION: *version
+    # "build": recompila quando o código muda e nunca procura a imagem em um registro.
+    pull_policy: ${NEXORA_PULL_POLICY:-build}
     command: ["api"]
     ports:
       - "${NEXORA_PORT:-8585}:8585"
@@ -63,9 +74,10 @@ services:
       retries: 5
       start_period: 60s
 
-  # Mesma imagem; só a API aplica migrações, por isso o worker espera ela ficar saudável.
+  # Mesma imagem (compilada pelo serviço "nexora"). Só a API aplica migrações.
   nexora-worker:
     <<: *app
+    pull_policy: never
     command: ["worker"]
     networks: [backend]
     stop_grace_period: 60s
@@ -124,9 +136,5 @@ networks:
 
 volumes:
   config:
-  cache:
-  transcode:
-  uploads:
-  backups:
   postgres-data:
   redis-data:

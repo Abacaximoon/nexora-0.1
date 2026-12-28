@@ -9,7 +9,7 @@ import { join, resolve } from 'node:path';
 import { setArgon2Concurrency } from './auth/password';
 import { SESSION_COOKIE } from './auth/session.service';
 import type { AppEnv } from './core/env';
-import { APP_VERSION } from './core/version';
+import { APP_VERSION, APP_VERSION_NAME } from './core/version';
 
 export function configureApp(app: NestExpressApplication, env: AppEnv): void {
   if (env.trustProxy) app.set('trust proxy', env.trustProxy);
@@ -43,6 +43,7 @@ export function configureApp(app: NestExpressApplication, env: AppEnv): void {
 
   const document = new DocumentBuilder()
     .setTitle('Nexora API')
+    .setDescription(APP_VERSION_NAME)
     .setVersion(APP_VERSION)
     .addCookieAuth(SESSION_COOKIE)
     .build();

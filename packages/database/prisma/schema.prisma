@@ -7,6 +7,11 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum UiVariant {
+  MINIMAL
+  BETA
+}
+
 enum LibraryType {
   MOVIE
   SERIES
@@ -222,9 +227,11 @@ model UserPreference {
   userId       String  @id @db.Uuid
   language     String  @default("pt-BR")
   theme        String  @default("dark")
-  accentColor  String  @default("#7c5cff")
+  accentColor  String  @default("#397BFF")
   reduceMotion Boolean @default(false)
   coverSize    String  @default("medium")
+  /// NULL = segue o padrão do servidor (ServerSetting "ui.defaultVariant").
+  uiVariant    UiVariant?
   user         User    @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 

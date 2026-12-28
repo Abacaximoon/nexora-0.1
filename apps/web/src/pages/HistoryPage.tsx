@@ -50,7 +50,7 @@ export function HistoryPage() {
         />
       ) : (
         <>
-          <ol className="max-w-4xl divide-y divide-line">
+          <ol className="ui-list max-w-4xl divide-y divide-line">
             {history.data.items.map((item) => (
               <li key={item.id} className="flex flex-wrap items-center gap-4 py-4">
                 <div aria-hidden className="aspect-video w-32 shrink-0 overflow-hidden rounded-md bg-surface sm:w-40">

@@ -1,5 +1,7 @@
 import path from 'node:path';
 
+export * from './version';
+
 export interface AppEnv {
   nodeEnv: string;
   port: number;

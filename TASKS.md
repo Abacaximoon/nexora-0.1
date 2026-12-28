@@ -127,3 +127,9 @@ Transcodificação/remux/HLS real · aceleração por hardware · artes geradas 
 
 - `package.json` raiz: descrição corrigida para UTF-8 ("Servidor de mídia pessoal self-hosted").
 - `media-name.ts`: parou de remover `.wmv`/`.flv`/`.iso` (não suportadas por `VIDEO_EXTENSIONS`), com teste novo.
+
+## Distribuição para download — 28/12/2026 (atualização)
+
+- A [CI de d1c7b8a](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52241577044) passou nos quatro trabalhos. O relatório completo de dependências não é bloqueante.
+- A [imagem separada](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52241584341) `ghcr.io/abacaximoon/nexora:v0.1.0` passou pela inspeção das camadas e pelo teste da stack no runner Linux, com SPA, API, PostgreSQL e Redis saudáveis. Digest: `sha256:e452ed46a20c11233ba732dfe380926e557f622ca33ad5845c401949415c4aa1`.
+- O pacote novo ainda estava privado após o envio. Pendente: liberar somente `nexora`, verificar download anônimo e testar no Dockge. Manter `nexora-0.1` e o repositório privados. Usar `docker-compose.download.yml` e remover a variável `NEXORA_IMAGE` antiga do `.env` ou atualizar seu valor.

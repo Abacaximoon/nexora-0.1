@@ -2,11 +2,11 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), aderente a [SemVer](https://semver.org/lang/pt-BR/) quando o projeto começar a publicar versões.
 
-**Importante:** em 28/12/2026 a linha 0.1 recebeu seu primeiro versionamento e publicação de artefato: push em `Abacaximoon/nexora-0.1` (`main` commit `5dac6e1`, tag `v0.1.0`) e imagem **privada** no GHCR. A versão atual dos `package.json` é **`0.2.0-beta.2`**: até o registro desta entrada, **não houve push, tag, imagem nem release desta árvore**. O dono **autorizou o envio ao repositório privado no GitHub** — `main`, tag `v0.2.0-beta.2` e pré-release privada **somente de código-fonte** (sem imagem de contêiner e sem deploy); a execução e os resultados de CI dessa fase se consultam nos GitHub Actions, não aqui. Ainda não há release pública nem versão estável anunciada.
+O Nexora permanece em desenvolvimento, sem versão estável. A imagem privada da linha `v0.1.0` no GHCR não foi substituída pela Beta 2.
 
-## [0.2.0-beta.2] - pré-release privada de código-fonte (autorizada; sem imagem, sem deploy)
+## [0.2.0-beta.2] - pré-release privada de código-fonte
 
-Desenvolvimento local (a stack desta árvore segue sem execução em Docker neste host); no momento desta redação o push/tag ainda não havia sido executado, e esta entrada não afirma que ele ou alguma corrida de CI já ocorreram (consultar os GitHub Actions). Escopo autorizado: **código-fonte** no repositório privado (`main` + tag `v0.2.0-beta.2` + pré-release privada de código-fonte), **sem imagem Docker e sem deploy**. As suítes foram ampliadas nesta árvore (unitários, integração e E2E com 19 cenários + 2 opt-in); **os resultados de execução ficam registrados em `TASKS.md`** e não são afirmados aqui.
+Para instalar a tag `v0.2.0-beta.2`, use o código completo e siga o [guia de atualização](docs/DOCKER.md). Esta versão não atualiza servidores automaticamente. Os [resultados locais](TASKS.md) incluem testes unitários, integração e 21 cenários no Chromium.
 
 ### Adicionado
 

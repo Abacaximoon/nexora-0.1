@@ -2,7 +2,7 @@
 
 > **Projeto em desenvolvimento — Nexora 0.2.0 Beta** (versão técnica `0.2.0-beta.2`).
 > Esta é uma versão de desenvolvimento do Nexora. Algumas funcionalidades podem apresentar instabilidades ou sofrer alterações.
-> Até o registro deste texto, nada da fase 0.2 havia sido enviado. O dono **autorizou a publicação privada de código-fonte** no GitHub (branch `main`, tag `v0.2.0-beta.2` e pré-release privada **somente de código-fonte** — sem imagem Docker e sem deploy). Esta página não afirma que o push/tag ou alguma execução de CI já ocorreram: as corridas se consultam nos GitHub Actions do repositório.
+> **A Beta 2 é uma pré-release privada de código-fonte.** Não inclui imagem Docker. O botão **Update** do Dockge não baixa o código da nova versão. Se você já usa o Nexora, leia o [guia de atualização](docs/DOCKER.md#o-botão-update-do-dockge-instala-a-beta-2) antes de trocar o Compose.
 
 O Nexora é um servidor pessoal de filmes, séries e vídeos. Você guarda os arquivos no seu próprio servidor e usa o navegador para organizar a biblioteca, assistir e continuar de onde parou. A partir da 0.2 há **duas interfaces completas** compartilhando a mesma API: **Beta** (nova, cinematográfica, animada) e **Minimalista** (visual original), escolhidas por usuário ou pelo padrão do servidor.
 
@@ -52,7 +52,7 @@ npm run dev -w @nexora/web                    # Vite em http://localhost:5173 (p
 - Sem backup/restauração automatizado (rotina manual em [docs/DOCKER.md](docs/DOCKER.md)), sem salas sincronizadas/WebSocket (o frontend faz polling), sem controle parental, 2FA, notificações e apps de TV.
 - **Execute uma única instância da API**: as travas de upload e da Caixa de Entrada são em memória.
 - Retomar upload após recarregar a página exige reselecionar o mesmo arquivo (a sessão retomada é a mesma, sem duplicar o envio).
-- A stack em Docker/Dockge **não foi testada nesta 0.2.0-beta.2**. Historicamente, a CI da linha 0.1 rodou verde em 28/12/2026 ([run 52238077854](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52238077854)) e publicou uma imagem **privada** de teste — nada disso se aplica à 0.2: a autorização da fase cobre **somente pré-release privada de código-fonte**, sem imagem de contêiner e sem deploy; as execuções de CI da 0.2 se consultam nos GitHub Actions.
+- A atualização da stack em Docker/Dockge com dados de uma instalação anterior **não foi validada**. Consulte os [testes locais](TASKS.md) e os [resultados da CI](https://github.com/Abacaximoon/nexora-0.1/actions).
 - Testes E2E cobrem Chromium (desktop e celular emulado); Safari/Firefox, aparelho real, leitor de tela e zoom 200% não foram validados.
 - O projeto é privado e ainda não tem licença de distribuição pública.
 

@@ -1,16 +1,17 @@
 name: Publicar imagem atual no GHCR
 
-# Publica ghcr.io/abacaximoon/nexora-private:<tag> e :latest num pacote PRIVADO novo, somente manual:
+# Publica ghcr.io/abacaximoon/nexora:<tag> e :latest no pacote PÚBLICO já existente, somente manual:
 #   Actions > "Publicar imagem atual no GHCR" > Run workflow (branch main), informar a tag e
 #   marcar "confirm".
+# ATENÇÃO: a imagem Docker é PÚBLICA (qualquer pessoa baixa sem login, inclusive o JavaScript
+# compilado); o repositório com o código-fonte continua privado.
 # A tag precisa ser igual à versão do package.json, estar em main e ter o CI verde. ":latest" passa a
-# apontar para a tag publicada por último, mesmo que ela seja mais antiga. Nada altera visibilidade:
-# antes do push o pacote precisa ser privado ou não existir; depois, é confirmado como privado.
+# apontar para a tag publicada por último, mesmo que ela seja mais antiga. Nada altera visibilidade.
 on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: Confirmo publicar a imagem privada e atualizar "latest"
+        description: Confirmo publicar a imagem PÚBLICA e atualizar "latest"
         type: boolean
         required: true
         default: false
@@ -30,8 +31,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  GHCR_PACKAGE: nexora-private
-  IMAGE: ghcr.io/abacaximoon/nexora-private
+  GHCR_PACKAGE: nexora
+  IMAGE: ghcr.io/abacaximoon/nexora
   # O input nunca é interpolado em scripts: chega ao shell só como variável.
   TAG: ${{ inputs.tag }}
 
@@ -98,12 +99,8 @@ jobs:
           node-version: 24
           package-manager-cache: false
 
-      - name: Exigir repositório e pacote privados
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          node --test scripts/check-ghcr-private.test.mjs scripts/check-image.test.mjs
-          node scripts/check-ghcr-private.mjs pre
+      - name: Testar a inspeção da imagem
+        run: node --test scripts/check-image.test.mjs
 
       - name: Construir a imagem (local, sem push)
         env:
@@ -153,16 +150,18 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          node scripts/check-ghcr-private.mjs pre
           echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           for name in "$TAG" latest; do
             docker tag nexora:verify "$IMAGE:$name"
             docker push "$IMAGE:$name"
           done
 
-      # Também após falha no login ou push parcial.
-      - name: Conferir que o pacote ficou privado
-        if: always() && steps.push.outcome != 'skipped'
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node scripts/check-ghcr-private.mjs post
+      # Sem credenciais: prova que o pacote é público e que as duas tags estão visíveis.
+      - name: Conferir leitura anônima das tags publicadas
+        run: |
+          repository="${IMAGE#ghcr.io/}"
+          token="$(curl -fsS --retry 5 --retry-all-errors \
+            "https://ghcr.io/token?service=ghcr.io&scope=repository:$repository:pull" | jq -er .token)"
+          curl -fsS --retry 5 --retry-all-errors -H "Authorization: Bearer $token" \
+            "https://ghcr.io/v2/$repository/tags/list?n=1000" |
+            jq -e --arg tag "$TAG" '(.tags | index($tag) != null) and (.tags | index("latest") != null)'

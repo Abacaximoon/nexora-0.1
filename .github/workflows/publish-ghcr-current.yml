@@ -1,0 +1,167 @@
+name: Publicar imagem atual no GHCR
+
+# Publica ghcr.io/abacaximoon/nexora:<tag> e :latest no pacote PRIVADO já existente, somente manual:
+#   Actions > "Publicar imagem atual no GHCR" > Run workflow (branch main), informar a tag e
+#   marcar "confirm".
+# A tag precisa ser igual à versão do package.json, estar em main e ter o CI verde. ":latest" passa a
+# apontar para a tag publicada por último, mesmo que ela seja mais antiga. Nada altera visibilidade.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Confirmo publicar a imagem privada e atualizar "latest"
+        type: boolean
+        required: true
+        default: false
+      tag:
+        description: Tag do Git a publicar
+        type: string
+        required: true
+        default: v0.2.0-beta.3
+
+permissions:
+  contents: read
+  packages: write
+  actions: read # consultar o resultado do CI
+
+concurrency:
+  group: publish-ghcr-current
+  cancel-in-progress: false
+
+env:
+  GHCR_PACKAGE: nexora
+  IMAGE: ghcr.io/abacaximoon/nexora
+  # O input nunca é interpolado em scripts: chega ao shell só como variável.
+  TAG: ${{ inputs.tag }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  publish:
+    if: >-
+      inputs.confirm && github.ref == 'refs/heads/main' &&
+      github.repository == 'Abacaximoon/nexora-0.1' && github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      # v0.0.x e v0.1.x ficam de fora para não sobrescrever a imagem histórica v0.1.0.
+      - name: Validar o formato da tag
+        run: |
+          number='(0|[1-9][0-9]*)'
+          pattern="^v$number\.$number\.$number(-(alpha|beta|rc)\.$number)?$"
+          if ! [[ "$TAG" =~ $pattern ]] || [[ "$TAG" =~ ^v0\.[01]\. ]]; then
+            echo "Tag não permitida. Use vX.Y.Z ou vX.Y.Z-(alpha|beta|rc).N, a partir da v0.2.0." >&2
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Conferir commit, versão e origem em main
+        run: |
+          commit="$(git rev-parse HEAD)"
+          if [ "$commit" != "$(git rev-parse --verify "refs/tags/$TAG^{commit}")" ]; then
+            echo "O checkout não corresponde à tag." >&2
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$commit" refs/remotes/origin/main; then
+            echo "O commit da tag não está em main." >&2
+            exit 1
+          fi
+          version="$(jq -er .version package.json)"
+          if [ "$TAG" != "v$version" ]; then
+            echo "A tag não corresponde à versão do package.json." >&2
+            exit 1
+          fi
+          echo "COMMIT=$commit" >> "$GITHUB_ENV"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Exigir CI aprovado neste commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          runs="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$COMMIT" \
+            --branch main --event push --status success --json databaseId --jq length)"
+          if [ "$runs" -lt 1 ]; then
+            echo "Não há execução do CI com sucesso para $COMMIT em main." >&2
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Exigir repositório e pacote privados
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node --test scripts/check-ghcr-private.test.mjs scripts/check-image.test.mjs
+          node scripts/check-ghcr-private.mjs pre
+
+      - name: Construir a imagem (local, sem push)
+        env:
+          DOCKER_BUILDKIT: "1"
+        run: >-
+          docker build --pull --provenance=false --sbom=false
+          --build-arg "NEXORA_VERSION=$VERSION"
+          -f infrastructure/docker/Dockerfile -t nexora:verify .
+
+      - name: Inspecionar todas as camadas
+        run: |
+          mkdir "$RUNNER_TEMP/image"
+          docker save nexora:verify -o "$RUNNER_TEMP/image.tar"
+          tar -xf "$RUNNER_TEMP/image.tar" -C "$RUNNER_TEMP/image"
+          node scripts/check-image.mjs "$RUNNER_TEMP/image"
+
+      - name: Links, dependências, nativos, Prisma e FFmpeg
+        run: |
+          docker run --rm -i --network none --entrypoint node nexora:verify - < infrastructure/docker/smoke.cjs
+          docker run --rm --network none --entrypoint sh nexora:verify -ec '
+            sh -n /usr/local/bin/nexora-entrypoint
+            node node_modules/prisma/build/index.js --version
+            ffmpeg -v error -f lavfi -i testsrc=duration=1:size=64x64:rate=5 -c:v mpeg4 /tmp/a.mp4
+            ffprobe -v error -protocol_whitelist file -show_format /tmp/a.mp4
+          '
+
+      - name: Subir a stack com a imagem verificada (migrações, API, worker e SPA)
+        env:
+          NEXORA_LOCAL_IMAGE: nexora:verify
+          NEXORA_PULL_POLICY: never
+          NEXORA_DATA_PATH: ${{ runner.temp }}/nexora-data
+        run: |
+          POSTGRES_PASSWORD="$(openssl rand -hex 32)"
+          REDIS_PASSWORD="$(openssl rand -hex 32)"
+          export POSTGRES_PASSWORD REDIS_PASSWORD
+          compose() { docker compose -p verify -f compose.yaml "$@"; }
+          trap 'code=$?; [ "$code" = 0 ] || compose logs --no-color --tail 100; compose down -v; exit $code' EXIT
+          compose up -d --no-build --wait --wait-timeout 300
+          health="$(curl -fsS http://127.0.0.1:8585/api/health)"
+          echo "$health"
+          echo "$health" | jq -e --arg version "$VERSION" '.status == "ok" and .version == $version'
+          curl -fsS -H 'Accept: text/html' -o "$RUNNER_TEMP/index.html" http://127.0.0.1:8585/
+          grep -q 'id="root"' "$RUNNER_TEMP/index.html"
+
+      - name: Publicar a imagem verificada
+        id: push
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node scripts/check-ghcr-private.mjs pre
+          echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for name in "$TAG" latest; do
+            docker tag nexora:verify "$IMAGE:$name"
+            docker push "$IMAGE:$name"
+          done
+
+      # Também após falha no login ou push parcial.
+      - name: Conferir que o pacote ficou privado
+        if: always() && steps.push.outcome != 'skipped'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/check-ghcr-private.mjs post

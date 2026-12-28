@@ -28,13 +28,17 @@ async function assertNotPublic(fetchFn, image) {
   }
 }
 
-/** phase "pre": pacote privado ou inexistente. phase "post": pacote existente e privado. */
-export async function verify({ phase, repository, token, fetchFn = fetch }) {
-  if (phase !== 'pre' && phase !== 'post') throw new Error('Fase deve ser "pre" ou "post".');
+/**
+ * phase "pre": pacote privado ou inexistente. "new": obrigatoriamente inexistente.
+ * "post": pacote existente e privado. packageName: padrão é o nome do repositório.
+ */
+export async function verify({ phase, repository, token, packageName, fetchFn = fetch }) {
+  if (!['pre', 'new', 'post'].includes(phase)) throw new Error('Fase deve ser "pre", "new" ou "post".');
   if (!token || !/^[^/]+\/[^/]+$/.test(repository ?? '')) {
     throw new Error('Defina GITHUB_REPOSITORY e GITHUB_TOKEN.');
   }
-  const [owner, name] = repository.toLowerCase().split('/');
+  const [owner, repoName] = repository.toLowerCase().split('/');
+  const name = packageName || repoName;
 
   const repo = await request(fetchFn, `https://api.github.com/repos/${repository}`, token);
   if (repo.status !== 200 || repo.body?.visibility !== 'private') {
@@ -46,12 +50,14 @@ export async function verify({ phase, repository, token, fetchFn = fetch }) {
   const url = `https://api.github.com/users/${owner}/packages/container/${encodeURIComponent(name)}`;
   const pkg = await request(fetchFn, url, token);
   let visibility;
-  if (pkg.status === 200) {
+  if (pkg.status === 200 && phase === 'new') {
+    throw new Error(`O pacote ${name} já existe: publicação cancelada.`);
+  } else if (pkg.status === 200) {
     visibility = pkg.body?.visibility;
     if (visibility !== 'private') {
       throw new Error(`Pacote GHCR não é privado (visibilidade ${visibility ?? 'desconhecida'}).`);
     }
-  } else if (pkg.status === 404 && phase === 'pre') {
+  } else if (pkg.status === 404 && phase !== 'post') {
     // 404 também cobre um pacote privado sem acesso; nesse caso o próprio push é recusado.
     visibility = 'inexistente';
   } else {
@@ -73,6 +79,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       phase,
       repository: process.env.GITHUB_REPOSITORY,
       token: process.env.GITHUB_TOKEN,
+      packageName: process.env.GHCR_PACKAGE,
     });
     report(
       `[${phase}] ${new Date().toISOString()} ${result.image}: repositório=${result.repository}, pacote=${result.package}, leitura anônima=negada`,

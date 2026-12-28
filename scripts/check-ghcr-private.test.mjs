@@ -34,6 +34,20 @@ test('depois do push exige pacote existente e privado', async () => {
   await assert.rejects(run('post', { pkg: reply(404) }), /HTTP 404/);
 });
 
+test('pacote novo exige inexistência e usa o nome informado', async () => {
+  const fetchFn = fakeGitHub({ pkg: reply(404) });
+  const urls = [];
+  const spy = (url, options) => {
+    urls.push(url);
+    return url.includes('/packages/container/') ? Promise.resolve(reply(404)) : fetchFn(url, options);
+  };
+  const options = { phase: 'new', repository: 'Dono/app-0.1', token: 'sintetico', packageName: 'app' };
+  assert.equal((await verify({ ...options, fetchFn: spy })).image, 'ghcr.io/dono/app');
+  assert.ok(urls.includes('https://api.github.com/users/dono/packages/container/app'));
+  await assert.rejects(run('new', { pkg: privatePkg }), /já existe/);
+  await assert.rejects(run('new', { pkg: reply(403) }), /confirmar/);
+});
+
 test('falha fechado para repositório não privado', async () => {
   for (const repo of [reply(200, { visibility: 'public' }), reply(200, { visibility: 'internal' }), reply(500)]) {
     await assert.rejects(run('pre', { repo, pkg: privatePkg }), /Repositório/);

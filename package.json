@@ -15,7 +15,7 @@
     "build": "npm run prisma:generate && npm run build:packages && npm run build -w @nexora/api -w @nexora/worker && node scripts/run-optional.mjs build apps/web",
     "typecheck": "npm run prisma:generate && npm run build:packages && npm run typecheck -w @nexora/shared -w @nexora/config -w @nexora/database -w @nexora/media -w @nexora/catalog -w @nexora/api -w @nexora/worker && node scripts/run-optional.mjs typecheck apps/web",
     "pretest": "npm run prisma:generate && npm run build:packages",
-    "test": "npm run test -w @nexora/shared -w @nexora/media -w @nexora/api -w @nexora/worker && node scripts/run-optional.mjs test apps/web && node --test scripts/check-ghcr-private.test.mjs",
+    "test": "npm run test -w @nexora/shared -w @nexora/media -w @nexora/api -w @nexora/worker && node scripts/run-optional.mjs test apps/web && node --test scripts/check-ghcr-private.test.mjs scripts/check-image.test.mjs",
     "prisma:generate": "prisma generate --schema packages/database/prisma/schema.prisma",
     "prisma:validate": "prisma validate --schema packages/database/prisma/schema.prisma",
     "prisma:migrate": "prisma migrate deploy --schema packages/database/prisma/schema.prisma",

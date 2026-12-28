@@ -73,6 +73,27 @@ test('mídia externa precisa terminar em nexora-e2e-beta2*/media, vazia e sem ou
   assert.throws(() => open({ mediaDir: join(base, 'nexora-e2e-beta2-y', 'media') }), /mídia/);
 });
 
+test('mídia da Beta 3 aceita só nexora-e2e-beta3-*/media, com as mesmas proteções', () => {
+  for (const folder of ['nexora-e2e-beta3', 'nexora-e2e-beta3-', 'nexora-e2e-beta30', 'nexora-e2e-beta4-x', 'x-nexora-e2e-beta3-x']) {
+    assert.throws(() => open({ mediaDir: join(base, folder, 'media') }), /nexora-e2e-beta/, folder);
+  }
+  assert.throws(() => open({ mediaDir: join(base, 'nexora-e2e-beta3-x', 'outra') }), /nexora-e2e-beta/);
+  const busy = join(base, 'nexora-e2e-beta3-cheia', 'media');
+  touch(join(busy, 'a.txt'));
+  assert.throws(() => open({ mediaDir: busy }), /vazia/);
+  const mediaDir = join(base, 'nexora-e2e-beta3-run', 'media');
+  const profile = open({
+    version: '0.2.0-beta.3',
+    host: '127.0.0.3',
+    ports: { ...ports, api: 8587 },
+    mediaDir,
+  });
+  assert.equal(profile.mediaDir, mediaDir);
+  assert.equal(profile.host, '127.0.0.3');
+  assert.equal(profile.ports.api, 8587);
+  assert.throws(() => open({ name: 'outro', mediaDir }), /outro perfil/);
+});
+
 test('ambiente da aplicação é isolado do .env e do shell', () => {
   const profile = open();
   const env = appEnv(profile, {

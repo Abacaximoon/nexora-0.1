@@ -9,7 +9,7 @@ const OWNER_FILE = '.nexora-owner.json';
 /** 8585 (Beta 1), PostgreSQL e Redis do desenvolvimento. */
 const RESERVED_PORTS = [8585, 5432, 6379];
 export const USAGE = `Uso: node scripts/local-beta.mjs start|stop|restart|status --name <perfil>
-  [--port 8586] [--pg-port N] [--redis-port N] [--host 127.0.0.2] [--media-dir <...\\nexora-e2e-beta2*\\media>]`;
+  [--port 8586] [--pg-port N] [--redis-port N] [--host 127.0.0.2] [--media-dir <...\\nexora-e2e-beta2*\\media | ...\\nexora-e2e-beta3-*\\media>]`;
 
 export function checkName(name) {
   if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(name ?? '') || /^(con|prn|aux|nul|com\d|lpt\d)$/.test(name)) {
@@ -61,8 +61,8 @@ const samePath = (a, b) => resolve(a).toLowerCase() === resolve(b).toLowerCase()
 
 function checkMediaDir(input) {
   const dir = resolve(input);
-  if (basename(dir) !== 'media' || !/^nexora-e2e-beta2[^\\/]*$/.test(basename(dirname(dir)))) {
-    throw new Error('--media-dir deve terminar em nexora-e2e-beta2*/media.');
+  if (basename(dir) !== 'media' || !/^nexora-e2e-beta(2[^\\/]*|3-[^\\/]+)$/.test(basename(dirname(dir)))) {
+    throw new Error('--media-dir deve terminar em nexora-e2e-beta2*/media ou nexora-e2e-beta3-*/media.');
   }
   if (existsSync(join(dirname(dir), OWNER_FILE))) throw new Error('Essa pasta de mídia pertence a outro perfil.');
   if (existsSync(dir)) {

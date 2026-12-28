@@ -2,11 +2,20 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), aderente a [SemVer](https://semver.org/lang/pt-BR/) quando o projeto começar a publicar versões.
 
-O Nexora permanece em desenvolvimento, sem versão estável. A imagem privada da linha `v0.1.0` no GHCR não foi substituída pela Beta 2.
+O Nexora permanece em desenvolvimento, sem versão estável. A imagem privada da linha `v0.1.0` no GHCR não foi substituída.
 
-## [0.2.0-beta.2] - pré-release privada de código-fonte
+## [0.2.0-beta.3] - pré-release privada de código-fonte
 
-Para instalar a tag `v0.2.0-beta.2`, use o código completo e siga o [guia de atualização](docs/DOCKER.md). Esta versão não atualiza servidores automaticamente. Os [resultados locais](TASKS.md) incluem testes unitários, integração e 21 cenários no Chromium.
+Para atualizar, use o código completo da tag `v0.2.0-beta.3` e siga o [guia de atualização](docs/DOCKER.md). Não há instalação automática nem nova migração de banco em relação à Beta 2.
+
+### Corrigido
+
+- O contexto de build do Docker inclui as declarações necessárias para compilar os testes da interface. A imagem de execução continua recebendo apenas a interface compilada.
+- O menu de contexto dos cartões de mídia não deve selecionar uma obra ao soltar o botão direito antes de escolher uma ação.
+
+## [0.2.0-beta.2] - tag histórica, sem pré-release
+
+A tag foi preservada. Os [testes locais](TASKS.md) passaram, mas a [CI no Linux](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52348418190) encontrou falhas de compilação no Docker e no cenário 18 de movimentação de obras. Para instalar, prefira a Beta 3.
 
 ### Adicionado
 

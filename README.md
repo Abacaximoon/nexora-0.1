@@ -1,8 +1,8 @@
 # Nexora
 
-> **Projeto em desenvolvimento — Nexora 0.2.0 Beta** (versão técnica `0.2.0-beta.2`).
+> **Projeto em desenvolvimento — Nexora 0.2.0 Beta** (versão técnica `0.2.0-beta.3`).
 > Esta é uma versão de desenvolvimento do Nexora. Algumas funcionalidades podem apresentar instabilidades ou sofrer alterações.
-> **A Beta 2 é uma pré-release privada de código-fonte.** Não inclui imagem Docker. O botão **Update** do Dockge não baixa o código da nova versão. Se você já usa o Nexora, leia o [guia de atualização](docs/DOCKER.md#o-botão-update-do-dockge-instala-a-beta-2) antes de trocar o Compose.
+> **A Beta 3 é uma pré-release privada de código-fonte.** Não inclui imagem Docker. O botão **Update** do Dockge não baixa o código da nova versão. Se você já usa o Nexora, leia o [guia de atualização](docs/DOCKER.md#o-botão-update-do-dockge-instala-a-beta-3) antes de trocar o Compose.
 
 O Nexora é um servidor pessoal de filmes, séries e vídeos. Você guarda os arquivos no seu próprio servidor e usa o navegador para organizar a biblioteca, assistir e continuar de onde parou. A partir da 0.2 há **duas interfaces completas** compartilhando a mesma API: **Beta** (nova, cinematográfica, animada) e **Minimalista** (visual original), escolhidas por usuário ou pelo padrão do servidor.
 

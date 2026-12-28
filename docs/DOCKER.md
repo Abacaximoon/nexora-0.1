@@ -1,6 +1,6 @@
 # Docker
 
-A instalação compila a imagem **localmente** (`nexora:0.2.0-beta.2`) a partir do código, com o
+A instalação compila a imagem **localmente** (`nexora:0.2.0-beta.3`) a partir do código, com o
 `compose.yaml` da raiz, via `docker compose` ou Dockge. Não depende de GHCR nem de imagem privada.
 São 4 serviços (`nexora`, `nexora-worker`, `postgres`, `redis`); só a porta 8585 é publicada — e,
 por padrão, **apenas no próprio servidor** (loopback).
@@ -27,26 +27,26 @@ O CI verifica a imagem em separado; esse teste não simula uma atualização com
 Para parar sem perder dados: **Stop** na stack (ou `docker compose down`). `docker compose down -v`
 apaga os volumes nomeados, inclusive o banco (não apaga `NEXORA_DATA_PATH`).
 
-## O botão Update do Dockge instala a Beta 2?
+## O botão Update do Dockge instala a Beta 3?
 
 **Não por si só.** O Update busca as imagens indicadas no Compose atual e, se a stack estiver
 ativa, reaplica a configuração. Não baixa o código do Git nem troca o arquivo Compose pela versão
-da pré-release. Uma referência a `:v0.1.0` continua nessa versão. A `v0.2.0-beta.2` é uma
+da pré-release. Uma referência a `:v0.1.0` continua nessa versão. A `v0.2.0-beta.3` é uma
 pré-release privada de **código-fonte**, sem imagem nova no GHCR.
 
 1. Antes de alterar a stack, confira no editor as entradas `image:`, `build:`, `ports:` e
    `volumes:`. Guarde o Compose e o `.env` atuais em local privado. Faça e verifique o
    [backup](#backup-ainda-sem-rotina-no-produto). Não exclua a stack nem os volumes.
-2. Baixe o código **completo** da tag `v0.2.0-beta.2` em uma pasta separada. Para atualizar
+2. Baixe o código **completo** da tag `v0.2.0-beta.3` em uma pasta separada. Para atualizar
    uma instalação existente, mantenha a identidade do projeto, o banco, as credenciais e as
    montagens originais. Não use os lançadores de avaliação limpa para isso.
 3. Compare o `compose.yaml` novo com o da stack antes da troca. Na 0.1, leia a seção abaixo
-   **antes** de iniciar a nova versão. O endereço padrão da Beta 2 é local: se o acesso era
+   **antes** de iniciar a nova versão. O endereço padrão da Beta 3 é local: se o acesso era
    feito por outro computador, revise `NEXORA_BIND_ADDRESS` e as regras de acesso.
 4. Com a configuração revisada e as escritas paradas, disponibilize o código da tag no contexto
    de build da stack. Use o procedimento de build do passo 4 da instalação. API e worker devem
    usar a mesma imagem. A API aplica as migrações na inicialização.
-5. Confirme `version: 0.2.0-beta.2` e `status: ok` em `/api/health`, confira o worker, o
+5. Confirme `version: 0.2.0-beta.3` e `status: ok` em `/api/health`, confira o worker, o
    catálogo, a reprodução e as pendências. Se aparecer o assistente inicial numa instalação já
    configurada, **não crie outra conta**: pare e confira o projeto e o volume do PostgreSQL.
    Se precisar voltar, valide a restauração do backup em um ambiente separado antes da troca.

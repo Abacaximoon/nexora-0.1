@@ -835,6 +835,10 @@ test.describe('celular', () => {
 
     await page.goto(`/libraries/${films.id}`);
     await page.getByTestId(`media-${one}`).click({ button: 'right' });
+    await expect(page.getByRole('menuitem', { name: 'Mover para…' })).toBeVisible();
+    // O botão direito só abre o menu: nada é selecionado (o menu modal esconde a página da árvore de acessibilidade).
+    await expect(page.getByRole('checkbox', { name: 'Selecionar Lote Dois', includeHidden: true })).not.toBeChecked();
+    await expect(page.getByRole('toolbar', { name: 'Ações da seleção', includeHidden: true })).toHaveCount(0);
     await page.getByRole('menuitem', { name: 'Mover para…' }).click();
     await page.getByRole('radio', { name: new RegExp(SYSTEM_NAME) }).check();
     await page.getByRole('button', { name: 'Mover', exact: true }).click();

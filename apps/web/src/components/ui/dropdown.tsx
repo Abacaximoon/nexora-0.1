@@ -43,9 +43,15 @@ export function DropdownSeparator() {
   return <Menu.Separator className="my-1 h-px bg-line-strong" />;
 }
 
-export function DropdownItem({ className, ...props }: ComponentProps<typeof Menu.Item>) {
+export function DropdownItem({ className, onPointerUp, ...props }: ComponentProps<typeof Menu.Item>) {
   return (
     <Menu.Item
+      // O Radix "clica" no item ao soltar qualquer botão sem `pointerdown` nele. No Linux/macOS o menu
+      // de contexto abre com o botão ainda pressionado, sob o ponteiro: só o esquerdo simples ativa.
+      onPointerUp={(event) => {
+        onPointerUp?.(event);
+        if (event.button !== 0 || event.ctrlKey) event.preventDefault();
+      }}
       className={cn(
         'flex min-h-10 cursor-pointer items-center gap-2.5 rounded-sm px-2.5 text-sm outline-none data-[highlighted]:bg-brand/25',
         className,

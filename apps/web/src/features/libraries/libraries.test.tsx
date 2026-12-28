@@ -77,6 +77,8 @@ beforeEach(() => {
   requests = [];
   failure = null;
   localStorage.clear();
+  // jsdom não tem PointerEvent: sem isto, `button` e `ctrlKey` chegariam vazios aos manipuladores.
+  vi.stubGlobal('PointerEvent', class extends MouseEvent {});
   // jsdom não tem ResizeObserver, usado pelo checkbox do Radix em formulários.
   vi.stubGlobal(
     'ResizeObserver',
@@ -224,6 +226,36 @@ describe('mídias', () => {
     const over = createEvent.dragOver(target('b'), { dataTransfer });
     fireEvent(target('b'), over);
     expect(over.defaultPrevented).toBe(false);
+  });
+
+  // No Linux e no macOS o `contextmenu` vem no botão pressionado: o menu abre e o soltar cai sobre um item.
+  it.each([
+    ['botão direito', { button: 2 }],
+    ['botão do meio', { button: 1 }],
+    ['Ctrl+clique (macOS)', { button: 0, ctrlKey: true }],
+  ])('soltar o %s sobre o menu recém-aberto não seleciona nada', async (_name, release) => {
+    show(grid);
+    fireEvent.contextMenu(screen.getByTestId('media-1'));
+    fireEvent.pointerUp(await screen.findByRole('menuitem', { name: 'Selecionar' }), release);
+    expect(screen.getByRole('menuitem', { name: 'Mover para…' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Selecionar Obra 1', hidden: true })).not.toBeChecked();
+  });
+
+  it.each([
+    ['clique esquerdo', (item: HTMLElement) => {
+      fireEvent.pointerDown(item, { button: 0 });
+      fireEvent.pointerUp(item, { button: 0 });
+      fireEvent.click(item);
+    }],
+    ['arrastar e soltar o esquerdo', (item: HTMLElement) => fireEvent.pointerUp(item, { button: 0 })],
+    ['Enter', (item: HTMLElement) => fireEvent.keyDown(item, { key: 'Enter' })],
+  ])('depois do botão direito, %s seleciona normalmente', async (_name, activate) => {
+    show(grid);
+    fireEvent.contextMenu(screen.getByTestId('media-1'));
+    const item = await screen.findByRole('menuitem', { name: 'Selecionar' });
+    fireEvent.pointerUp(item, { button: 2 });
+    activate(item);
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Selecionar Obra 1' })).toBeChecked());
   });
 
   it('menu de contexto move um item e mostra o erro do servidor', async () => {

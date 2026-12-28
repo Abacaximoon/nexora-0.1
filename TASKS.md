@@ -1,11 +1,28 @@
 # TASKS.md — acompanhamento de implementação
 
-## 0.2.0-beta.2 — envio direto e organização local
+## 0.2.0-beta.3 — correções da Beta 2
+
+- **Escopo:** corrige a compilação da interface no estágio Docker (o setup de tipos do web precisa entrar no contexto de build; a imagem final continua só com os arquivos compilados) e impede que soltar o botão direito selecione uma obra antes da escolha no menu, inclusive no Linux. Não há nova migração em relação à Beta 2.
+- **Versão:** `0.2.0-beta.3` sincronizada nos manifests, lockfile e Compose. A tag `v0.2.0-beta.2` é preservada, sem pré-release e sem imagem nova. Esta versão é uma pré-release privada de código-fonte, sem imagem Docker e sem deploy; a regra de avaliação limpa está em `AGENTS.md`.
+
+### Validação local — Beta 3
+
+| Verificação | Resultado |
+|---|---|
+| Lint, typecheck e build | Saída 0, sem avisos de lint. O build da interface passa com os tipos de teste que o contexto Docker deve fornecer. Build web mantém o aviso de tamanho dos chunks. |
+| Unitários e scripts | **362 passaram**, sem skips: shared 22, media 59, API 133, worker 11, web 100, scripts 37. |
+| Integração real | **186 verificações, 0 falhas**, em PostgreSQL, Redis e FFmpeg dedicados, incluindo migração desde a inicial com dados, ausência de divergência com o schema e cobertura de acesso, pastas reservadas, uploads, movimentação e reprodução após transferência. |
+| Navegador | **21/21** no Chromium, em dois perfis novos e separados (`8594` e `8595`): 19 cenários principais e 2 de configuração rápida. O cenário 18 agora confere que o clique direito não seleciona a obra. Sem exceções de página no console. |
+| Contexto Docker | O teste de `.dockerignore` simula a transferência de contexto e o `tsc`; não substitui o build real da imagem na CI. |
+
+**Limites:** Docker e WSL continuam indisponíveis neste host; o build real, o Compose e o botão direito no Linux são confirmados pelos jobs da CI no GitHub Actions. Arquivo de 50 GB, Firefox, Safari e dispositivo físico não foram testados. Movimentação lógica preserva os arquivos nos caminhos físicos; ordem dos cartões é local e seleção abrange a página atual. Áudio externo não é reproduzido.
+
+## Histórico — 0.2.0-beta.2 (envio direto e organização local)
 
 - **Diagnóstico:** sem destino, a API escolhia `inbox`; mesmo com destino, o worker exigia `autoOrganize` e identificação com confiança mínima de 80%. Isso podia manter a biblioteca vazia após uploads válidos.
 - **Implementado:** importação automática (cartão → biblioteca aberta → padrão pessoal → Não classificados), painel flutuante, pastas, retomada, revisão manual, tratamento de duplicatas por conteúdo na biblioteca, movimentação e edição em lote nas duas interfaces. Nenhum reprocessamento das pendências da Beta 1.
 - **Proteção:** a biblioteca de sistema só é criada ao configurar o servidor ou ao atualizar uma instalação já configurada. Suas pastas e as pastas gerenciadas não podem ser cadastradas como novos locais de armazenamento, nem por aliases verificados no cadastro. A biblioteca é compartilhada pelos papéis com acesso de envio; não é uma pasta privada por pessoa.
-- **Ambiente:** backup local do código-base `6a4c680`. Compilação e testes em cópia separada para não substituir a DLL usada pela Beta 1 em `8585`. O dono autorizou publicar esta versão no GitHub **privado**: `main` + tag `v0.2.0-beta.2` + pré-release privada **somente de código-fonte** — sem publicar imagem Docker e sem deploy. Nada aqui afirma que o commit, push, tag, release ou alguma execução de CI já ocorreram; as corridas se consultam no GitHub Actions. A regra de avaliação limpa está em `AGENTS.md`.
+- **Ambiente:** backup local do código-base `6a4c680`. Versão enviada como tag `v0.2.0-beta.2` no repositório privado, sem pré-release, imagem ou deploy. A [CI 52348418190](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52348418190) passou em testes/integração e auditoria, mas falhou no build da imagem (contexto Docker sem o setup de tipos do web) e no cenário 18 do E2E no Linux (menu de contexto selecionava a obra com o botão direito). Correções e validação local estão registradas na Beta 3. A regra de avaliação limpa está em `AGENTS.md`.
 
 ### Validação local — 28/12/2026
 

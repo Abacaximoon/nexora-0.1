@@ -19,6 +19,9 @@ playwright-report
 # Não usados no build: testes, documentação e arquivos de orquestração.
 tests
 **/test
+# Exceção: o "tsc -b" do web compila os testes de src e precisa dos tipos declarados no setup.
+# Fica só no estágio de build; a imagem final leva apenas apps/web/dist.
+!apps/web/src/test/setup.ts
 docs
 *.md
 playwright.config.ts

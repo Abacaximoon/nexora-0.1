@@ -220,7 +220,93 @@ export interface TmdbBulkJobResult {
 export interface CommunityRating {
   /** 0 a 10. */
   average: number;
-  votes: number;
+  /** null quando a fonte não informa a contagem (TVmaze). */
+  votes: number | null;
+  /** Presente nas respostas da API. */
+  source?: MetadataProvider;
+}
+
+// ---------- TVmaze ----------
+
+export type MetadataProvider = 'tmdb' | 'tvmaze';
+
+/** Crédito exigido pela licença dos dados do TVmaze. */
+export interface MetadataAttribution {
+  provider: 'tvmaze';
+  name: 'TVmaze';
+  /** Página de origem. */
+  url: string;
+  license: 'CC BY-SA 4.0';
+  licenseUrl: string;
+}
+
+export const TVMAZE_ATTRIBUTION: MetadataAttribution = {
+  provider: 'tvmaze',
+  name: 'TVmaze',
+  url: 'https://www.tvmaze.com',
+  license: 'CC BY-SA 4.0',
+  licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
+};
+
+export type MetadataMatchStatus = TmdbMatchStatus;
+
+/** `GET /api/admin/tvmaze`. Não há credencial: só o consentimento. */
+export interface TvmazeSettings {
+  consent: boolean;
+  consentedAt: string | null;
+  autoEnrich: boolean;
+  ready: boolean;
+  lastError: string | null;
+  counts: {
+    /** Séries do acervo. */
+    total: number;
+    matched: number;
+    ambiguous: number;
+    notFound: number;
+    unlinked: number;
+    pending: number;
+  };
+  activeJob: { jobId: string; status: 'QUEUED' | 'RUNNING'; progress: number } | null;
+  attribution: MetadataAttribution;
+}
+
+export interface TvmazeSearchResult {
+  tvmazeId: number;
+  title: string;
+  year: number | null;
+  /** Texto puro, em inglês. */
+  overview: string | null;
+  /** Rota autenticada da própria API. */
+  posterUrl: string | null;
+  network: string | null;
+  language: string | null;
+  /** Página no TVmaze. */
+  url: string;
+}
+
+export interface TvmazeItemState {
+  status: MetadataMatchStatus;
+  tvmazeId: number | null;
+  manual: boolean;
+  fetchedAt: string | null;
+  error: string | null;
+  /** Só para quem pode editar metadados. */
+  ready?: boolean;
+}
+
+// ---------- Episódios soltos ----------
+
+/** Arquivo importado como "filme" que é um episódio desta série. */
+export interface LooseEpisode {
+  itemId: string;
+  title: string;
+  fileName: string;
+  season: number;
+  episode: number;
+  /** Numeração sem temporada: confira antes de juntar. */
+  absolute: boolean;
+  /** O episódio já existe: o arquivo entra como outra versão. */
+  exists: boolean;
 }
 
 export interface CastMember {

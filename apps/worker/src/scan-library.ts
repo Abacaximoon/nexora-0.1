@@ -62,6 +62,27 @@ function sameTarget(duplicate: Duplicate, identity: Identity): boolean {
   );
 }
 
+/**
+ * Parado na Caixa de entrada só porque o nome não era reconhecido? Sem erro, sem obra, sem correção
+ * do usuário e fora do fluxo de envio, ele pode ser reavaliado quando o nome passa a ser entendido.
+ */
+function onlyUnrecognized(item: {
+  status: string;
+  error: string | null;
+  mediaItemId: string | null;
+  uploadSessionId: string | null;
+  suggestion: Prisma.JsonValue;
+}): boolean {
+  const suggestion = item.suggestion as { userEdits?: unknown } | null;
+  return (
+    item.status === 'NEEDS_REVIEW' &&
+    !item.error &&
+    !item.mediaItemId &&
+    !item.uploadSessionId &&
+    !suggestion?.userEdits
+  );
+}
+
 const gone = (file: string) =>
   stat(file).then(
     () => false,
@@ -153,6 +174,8 @@ async function indexFile(
   }
 
   const previous = await prisma.inboxFile.findUnique({ where: { storageLocationId_relativePath: key } });
+  const identification = identify(toPosix(path.relative(folder.directory, absolute)), library.type);
+  let reevaluate = false;
   if (previous) {
     const sameSize = previous.bytes === BigInt(info.size);
     // Um ignorado só volta se o arquivo mudou depois de ter sido ignorado.
@@ -160,13 +183,14 @@ async function indexFile(
       previous.status === 'IGNORED'
         ? sameSize && info.mtime <= previous.updatedAt
         : previous.status === 'NEEDS_REVIEW' && sameSize;
-    if (keep) {
+    // Só episódios: um nome de filme incerto continua aguardando o usuário.
+    reevaluate = keep && identification.identity?.kind === 'episode' && onlyUnrecognized(previous);
+    if (keep && !reevaluate) {
       counters.skipped += 1;
       return;
     }
   }
 
-  const identification = identify(toPosix(path.relative(folder.directory, absolute)), library.type);
   let probe: ProbeResult | null = null;
   let problem: string | null = null;
   try {
@@ -192,6 +216,13 @@ async function indexFile(
     const outcome = await withDuplicates(prisma, guard, query, async (tx, duplicates) => {
       // Um envio duplicado pode ter desfeito a própria cópia enquanto ela era analisada.
       if (await gone(absolute)) return 'skipped' as const;
+      if (reevaluate) {
+        // Se o usuário mexeu no item durante a análise, a decisão dele vale.
+        const current = await tx.inboxFile.findUnique({ where: { id: previous!.id } });
+        if (!current || !onlyUnrecognized(current) || current.updatedAt.getTime() !== previous!.updatedAt.getTime()) {
+          return 'skipped' as const;
+        }
+      }
       const same = duplicates.find((d) => sameTarget(d, identity));
       if (same) return { duplicateOf: same.mediaItemId };
       const result = await registerMedia(tx, library.id, identity, { ...fileData(probe), checksum });

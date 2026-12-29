@@ -43,11 +43,13 @@ function artworkSummary(generated: unknown, failed: unknown): string | null {
   return parts.join(' · ') || null;
 }
 
-const TMDB_OUTCOMES: Record<TmdbOutcome, string> = {
-  matched: 'Obra vinculada ao TMDB',
-  ambiguous: 'Mais de um resultado: escolha na obra',
-  notFound: 'Nada encontrado no TMDB',
-  skipped: 'Obra ignorada',
+export const PROVIDERS = { tmdb: 'TMDB', tvmaze: 'TVmaze' } as const;
+
+const OUTCOMES: Record<TmdbOutcome, (provider: string) => string> = {
+  matched: (provider) => `Obra vinculada ao ${provider}`,
+  ambiguous: () => 'Mais de um resultado: escolha na obra',
+  notFound: (provider) => `Nada encontrado no ${provider}`,
+  skipped: () => 'Obra ignorada',
 };
 
 /** Contador do lote: [singular, plural]. */
@@ -68,10 +70,10 @@ function tmdbBulkSummary(result: TmdbBulkJobResult): string {
 }
 
 /** Resume o resultado sem despejar o JSON. */
-export function resultSummary(result: unknown): string | null {
+export function resultSummary(result: unknown, provider?: keyof typeof PROVIDERS | null): string | null {
   if (!result || typeof result !== 'object') return null;
   const record = result as Record<string, unknown>;
-  if (typeof record.outcome === 'string') return TMDB_OUTCOMES[record.outcome as TmdbOutcome] ?? null;
+  if (typeof record.outcome === 'string') return OUTCOMES[record.outcome as TmdbOutcome]?.(PROVIDERS[provider ?? 'tmdb']) ?? null;
   // Antes dos contadores gerais, que reconheceriam só parte do lote do TMDB.
   if (typeof record.total === 'number' && typeof record.matched === 'number') return tmdbBulkSummary(result as TmdbBulkJobResult);
   if (Array.isArray(record.generated) || Array.isArray(record.failed)) return artworkSummary(record.generated, record.failed);

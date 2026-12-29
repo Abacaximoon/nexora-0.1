@@ -10,12 +10,18 @@ import { useCan } from '@/features/auth/session';
 import { Artwork } from '@/features/media/Artwork';
 import { EpisodeEditDialog, MediaEditDialog } from '@/features/media/EditDialogs';
 import { EpisodeList } from '@/features/media/EpisodeList';
+import { LooseEpisodes } from '@/features/media/LooseEpisodes';
 import { episodeCode, findContinueEpisode, getResumeDecision, orderSeasons, watchEpisodeLink } from '@/features/media/logic';
 import { useMediaDetail, useSetFlag } from '@/features/media/queries';
 import { StaleNotice } from '@/features/media/StaleNotice';
 import { TechnicalSheet, versionLabel } from '@/features/media/TechnicalSheet';
 import { CastList } from '@/features/tmdb/CastList';
-import { ratingLabel, TmdbItemPanel } from '@/features/tmdb/TmdbItemPanel';
+import { ratingLabel } from '@/features/media/rating';
+import { isLinked } from '@/features/metadata/linked';
+import { TmdbItemPanel } from '@/features/tmdb/TmdbItemPanel';
+import { SeriesCoverGuide } from '@/features/tvmaze/SeriesCoverGuide';
+import { TvmazeAttribution } from '@/features/tvmaze/TvmazeAttribution';
+import { TvmazeItemPanel } from '@/features/tvmaze/TvmazeItemPanel';
 import { formatClock, formatDuration } from '@/lib/format';
 import { useDocumentTitle } from '@/lib/hooks';
 import type { Episode, MediaDetail } from '@/lib/types';
@@ -57,6 +63,7 @@ function Detail({ media }: { media: MediaDetail }) {
   const [editing, setEditing] = useState(false);
   const [editingEpisode, setEditingEpisode] = useState<Episode | null>(null);
   const [versionId, setVersionId] = useState<string | null>(null);
+  const [searchingTvmaze, setSearchingTvmaze] = useState(false);
 
   const canWatch = can('playback.watch');
   const canEdit = can('media.edit_metadata');
@@ -175,6 +182,19 @@ function Detail({ media }: { media: MediaDetail }) {
           <Notice tone="warning">Arquivo indisponível no momento. Os dados da obra continuam aqui.</Notice>
         )}
         {!canWatch && <Notice>Seu papel não permite assistir.</Notice>}
+        {canEdit &&
+          media.tvmaze &&
+          !media.posterUrl &&
+          !isLinked(media.tmdb, media.tmdb?.tmdbId) &&
+          !isLinked(media.tvmaze, media.tvmaze.tvmazeId) && (
+            <SeriesCoverGuide
+              enabled={media.tvmaze.ready === true}
+              canConfigure={can('settings.manage')}
+              settingsHref="/admin/metadata"
+              busy={false}
+              onSearch={() => setSearchingTvmaze(true)}
+            />
+          )}
       </div>
 
       <div className={cn('mt-4 grid gap-10', !isSeries && version && 'lg:grid-cols-[minmax(0,1fr)_22rem]')}>
@@ -230,9 +250,10 @@ function Detail({ media }: { media: MediaDetail }) {
           </SectionTitle>
           {(season?.posterUrl || season?.overview) && (
             <div className="mb-2 flex items-start gap-3">
-              {season.posterUrl && (
+              {/* Temporada sem capa própria usa o pôster da série. */}
+              {(season.posterUrl || media.posterUrl) && (
                 <div className="aspect-2/3 w-20 shrink-0 overflow-hidden rounded-md bg-surface">
-                  <Artwork src={season.posterUrl} title={`Temporada ${season.number}`} showTitle={false} />
+                  <Artwork src={season.posterUrl || media.posterUrl} title={`Temporada ${season.number}`} showTitle={false} />
                 </div>
               )}
               {season.overview && <p className="max-w-3xl text-sm text-muted">{season.overview}</p>}
@@ -246,7 +267,14 @@ function Detail({ media }: { media: MediaDetail }) {
         </section>
       )}
 
+      {canEdit && media.tvmaze && <LooseEpisodes mediaId={media.id} />}
       <CastList cast={media.cast ?? []} />
+      {media.attribution && (
+        <div className="mt-4">
+          <TvmazeAttribution workUrl={media.attribution.url} licenseUrl={media.attribution.licenseUrl} />
+        </div>
+      )}
+      {canEdit && <TvmazeItemPanel media={media} searching={searchingTvmaze} onSearchingChange={setSearchingTvmaze} />}
       {canEdit && <TmdbItemPanel media={media} />}
 
       {editing && <MediaEditDialog media={media} onClose={() => setEditing(false)} />}

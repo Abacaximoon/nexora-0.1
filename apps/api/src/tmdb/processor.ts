@@ -5,15 +5,21 @@
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import {
   MAX_ATTEMPTS,
+  metadataRequest,
   METADATA_QUEUE_NAME,
+  providerOf,
+  PROVIDERS,
   publishJob,
+  readTmdbPreferences,
   redisConnection,
   TMDB,
   TMDB_IMAGES,
+  TVMAZE,
+  TVMAZE_IMAGES,
   type QueueData,
 } from '@nexora/catalog';
 import type { Prisma, ProcessingJob } from '@nexora/database';
-import type { TmdbBulkJobResult, TmdbItemJobResult } from '@nexora/shared';
+import type { MetadataProvider, TmdbBulkJobResult, TmdbItemJobResult } from '@nexora/shared';
 import { UnrecoverableError, Worker, type Job } from 'bullmq';
 import type Redis from 'ioredis';
 import { stat } from 'node:fs/promises';
@@ -21,10 +27,13 @@ import path from 'node:path';
 import { ENV, type AppEnv } from '../core/env';
 import { PrismaService } from '../core/prisma.service';
 import { QueueService } from '../core/queue.service';
+import { PREVIEWS as TVMAZE_PREVIEWS, tvmazeSource } from '../tvmaze/source';
+import { TvmazeService } from '../tvmaze/tvmaze.service';
 import { TmdbError } from './client';
 import { detach, eligible, Enricher } from './enrich';
 import { removeStalePreviews } from './images';
-import { linkOf, readPayload, restorePending, superseded } from './state';
+import { isSourceError, tmdbSource } from './source';
+import { heldElsewhere, holds, linkOf, readPayload, restorePending, superseded } from './state';
 import { TmdbService } from './tmdb.service';
 
 const HOUR = 3_600_000;
@@ -37,7 +46,12 @@ const GIVE_UP_AFTER = 5;
 
 class Permanent extends Error {}
 
-const notReady = () => new Permanent('O TMDB não está configurado ou o envio não está autorizado.');
+const notReady = (provider: MetadataProvider) =>
+  new Permanent(
+    provider === TVMAZE
+      ? 'O envio ao TVmaze não está autorizado.'
+      : 'O TMDB não está configurado ou o envio não está autorizado.',
+  );
 
 @Injectable()
 export class TmdbProcessor implements OnModuleInit, OnModuleDestroy {
@@ -52,7 +66,12 @@ export class TmdbProcessor implements OnModuleInit, OnModuleDestroy {
     @Inject(ENV) private readonly env: AppEnv,
     private readonly queue: QueueService,
     private readonly tmdb: TmdbService,
+    private readonly tvmaze?: TvmazeService,
   ) {}
+
+  private service(provider: MetadataProvider) {
+    return provider === TVMAZE ? this.tvmaze! : this.tmdb;
+  }
 
   onModuleInit(): void {
     this.connection = redisConnection(this.env.redisUrl);
@@ -92,16 +111,24 @@ export class TmdbProcessor implements OnModuleInit, OnModuleDestroy {
     const job = await this.prisma.processingJob.findUniqueOrThrow({ where: { id } });
     const payload = (job.payload ?? {}) as { itemId?: string; bulk?: boolean; libraryId?: string; refresh?: boolean };
 
+    const provider = providerOf(job.payload);
+    // Só o que o sistema pediu sozinho pode passar para o outro fornecedor.
+    const automatic = !payload.bulk && provider === TMDB && !metadataRequest(job.payload);
+
     try {
-      const result = payload.bulk ? await this.bulk(job, payload) : await this.single(payload.itemId);
+      const result = payload.bulk
+        ? await this.bulk(job, provider, payload)
+        : await this.single(provider, payload.itemId);
       await this.prisma.processingJob.update({
         where: { id },
         data: { status: 'COMPLETED', progress: 100, result, dedupeKey: null, finishedAt: new Date() },
       });
+      const { outcome } = result as { outcome?: string };
+      if (automatic && outcome !== 'matched') await this.fallback(payload.itemId);
     } catch (error) {
-      const known = error instanceof TmdbError || error instanceof Permanent;
+      const known = isSourceError(error) || error instanceof Permanent;
       const permanent =
-        error instanceof Permanent || (error instanceof TmdbError && ['auth', 'not_found'].includes(error.kind));
+        error instanceof Permanent || (isSourceError(error) && ['auth', 'not_found'].includes(error.kind));
       const final = permanent || attempt >= (queued.opts.attempts ?? MAX_ATTEMPTS);
       const message = known ? (error as Error).message : 'Falha inesperada ao buscar informações.';
       this.logger.warn(`Job de informações ${id} falhou (${attempt}): ${(error as Error).message}`);
@@ -111,45 +138,70 @@ export class TmdbProcessor implements OnModuleInit, OnModuleDestroy {
           ? { status: 'FAILED', error: message, dedupeKey: null, finishedAt: new Date() }
           : { status: 'QUEUED', error: message },
       });
-      if (error instanceof TmdbError && error.kind !== 'not_found') await this.tmdb.recordError(message);
+      if (isSourceError(error) && error.kind !== 'not_found') await this.service(provider).recordError(message);
       // Com um pedido mais novo na fila, o estado pendente é dele: não pode ser apagado por este.
       if (final && payload.itemId && !(await superseded(this.prisma, job))) {
-        await restorePending(this.prisma, payload.itemId, message);
+        await restorePending(this.prisma, payload.itemId, message, provider);
       }
+      if (final && automatic) await this.fallback(payload.itemId);
       throw permanent ? new UnrecoverableError(message) : error;
     }
   }
 
-  private async enricher(): Promise<Enricher> {
-    const client = await this.tmdb.connect();
-    if (!client) throw notReady();
-    return new Enricher(this.prisma, client, this.env.cacheDir);
+  private async enricher(provider: MetadataProvider): Promise<Enricher> {
+    const client = provider === TVMAZE ? null : await this.tmdb.connect();
+    const show = provider === TVMAZE ? await this.tvmaze!.connect() : null;
+    if (show) return new Enricher(this.prisma, tvmazeSource(show, this.env.cacheDir));
+    if (client) return new Enricher(this.prisma, tmdbSource(client, this.env.cacheDir));
+    throw notReady(provider);
   }
 
-  private async single(itemId: string | undefined): Promise<Prisma.InputJsonValue> {
+  private async single(provider: MetadataProvider, itemId: string | undefined): Promise<Prisma.InputJsonValue> {
     if (!itemId) throw new Permanent('Dados do job inválidos.');
-    const outcome = await (await this.enricher()).run(itemId);
-    if (outcome === 'matched') await this.tmdb.recordError(null);
+    const outcome = await (await this.enricher(provider)).run(itemId);
+    if (outcome === 'matched') await this.service(provider).recordError(null);
     return { outcome } satisfies TmdbItemJobResult;
+  }
+
+  /**
+   * O TMDB não vinculou uma série num pedido automático: o TVmaze tenta, se o automático dele
+   * estiver ligado. Uma falha aqui não muda o resultado do job do TMDB.
+   */
+  private async fallback(itemId: string | undefined): Promise<void> {
+    if (!itemId) return;
+    try {
+      if (!(await readTmdbPreferences(this.prisma, TVMAZE)).autoEnrich) return;
+      const item = await this.prisma.mediaItem.findUnique({
+        where: { id: itemId },
+        select: { type: true, externalMetadata: { select: { provider: true, payload: true } } },
+      });
+      if (item?.type !== 'SERIES' || item.externalMetadata.some(holds)) return;
+      await this.queue.enqueue({ type: 'METADATA', targetId: itemId, payload: { itemId, provider: TVMAZE } });
+    } catch (error) {
+      this.logger.warn(`TVmaze não enfileirado (${itemId}): ${(error as Error).message}`);
+    }
   }
 
   private async bulk(
     job: ProcessingJob,
+    provider: MetadataProvider,
     { libraryId, refresh }: { libraryId?: string | null; refresh?: boolean },
   ): Promise<Prisma.InputJsonValue> {
     const items = await this.prisma.mediaItem.findMany({
-      where: libraryId ? { libraryId } : {},
+      where: { ...(libraryId ? { libraryId } : {}), ...(provider === TVMAZE ? { type: 'SERIES' as const } : {}) },
       select: {
         id: true,
         type: true,
         title: true,
         library: { select: { type: true } },
-        externalMetadata: { where: { provider: TMDB }, select: { externalId: true, payload: true } },
+        externalMetadata: { select: { provider: true, externalId: true, payload: true, fetchedAt: true } },
       },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
     const targets = items.filter((item) => {
-      const row = item.externalMetadata[0];
+      // Vinculada ao outro fornecedor: o lote não toca.
+      if (heldElsewhere(item.externalMetadata, provider)) return false;
+      const row = item.externalMetadata.find((entry) => entry.provider === provider);
       const { status } = readPayload(row);
       // PENDING já tem o próprio job; UNLINKED foi decisão do usuário.
       if (status === 'UNLINKED' || status === 'PENDING') return false;
@@ -162,13 +214,13 @@ export class TmdbProcessor implements OnModuleInit, OnModuleDestroy {
     let reported = 0;
     for (const [index, item] of targets.entries()) {
       // Lido a cada obra: consentimento retirado ou credencial trocada valem na hora.
-      const enricher = await this.enricher();
+      const enricher = await this.enricher(provider);
       try {
         counters[await enricher.run(item.id, { retry: true })] += 1;
         consecutive = 0;
       } catch (error) {
         if (error instanceof TmdbError && error.kind === 'auth') throw error;
-        if (error instanceof TmdbError && error.kind !== 'not_found' && ++consecutive >= GIVE_UP_AFTER) throw error;
+        if (isSourceError(error) && error.kind !== 'not_found' && ++consecutive >= GIVE_UP_AFTER) throw error;
         counters.failed += 1;
         this.logger.warn(`Informações não obtidas (${item.id}): ${(error as Error).message}`);
       }
@@ -189,8 +241,10 @@ export class TmdbProcessor implements OnModuleInit, OnModuleDestroy {
       await this.republish();
       await this.releasePending();
       if (await this.tmdb.connect()) await this.renew();
+      if (await this.tvmaze?.connect()) await this.restoreImages();
       await this.expire();
       await removeStalePreviews(this.env.cacheDir);
+      await removeStalePreviews(this.env.cacheDir, TVMAZE_PREVIEWS);
     } finally {
       this.maintaining = false;
     }
@@ -225,17 +279,21 @@ export class TmdbProcessor implements OnModuleInit, OnModuleDestroy {
   /** Pedido pendente sem job (cancelado ou perdido) volta ao estado anterior. */
   private async releasePending(): Promise<void> {
     const rows = await this.prisma.externalMetadata.findMany({
-      where: { provider: TMDB, payload: { path: ['status'], equals: 'PENDING' } },
-      select: { mediaItemId: true, payload: true },
+      where: { provider: { in: PROVIDERS }, payload: { path: ['status'], equals: 'PENDING' } },
+      select: { mediaItemId: true, provider: true, payload: true },
     });
     for (const row of rows) {
       // Recém-criado: o job pode ainda estar sendo gravado.
       const since = readPayload(row).pendingAt;
       if (since && Date.now() - Date.parse(since) < 60_000) continue;
-      const active = await this.prisma.processingJob.count({
+      const active = await this.prisma.processingJob.findMany({
         where: { type: 'METADATA', targetId: row.mediaItemId, status: { in: ['QUEUED', 'RUNNING'] } },
+        select: { payload: true },
       });
-      if (!active) await restorePending(this.prisma, row.mediaItemId, 'O pedido não foi processado.');
+      if (!active.some((job) => providerOf(job.payload) === row.provider)) {
+        const provider = row.provider as MetadataProvider;
+        await restorePending(this.prisma, row.mediaItemId, 'O pedido não foi processado.', provider);
+      }
     }
   }
 
@@ -249,20 +307,29 @@ export class TmdbProcessor implements OnModuleInit, OnModuleDestroy {
           { payload: { path: ['status'], equals: 'NONE' }, externalId: { not: '' } },
         ],
       },
-      select: { mediaItemId: true },
+      select: { mediaItemId: true, mediaItem: { select: { externalMetadata: true } } },
       orderBy: { fetchedAt: 'asc' },
       take: BATCH,
     });
-    const items = new Set(due.map((row) => row.mediaItemId));
-    for (const id of await this.missingImages()) items.add(id);
+    // Expirada no TMDB e hoje vinculada a outro fornecedor: não há o que renovar.
+    const free = due.filter((row) => !heldElsewhere(row.mediaItem.externalMetadata, TMDB));
+    const items = new Set(free.map((row) => row.mediaItemId));
+    for (const id of await this.missingImages(TMDB_IMAGES)) items.add(id);
     for (const id of items) {
       await this.queue.enqueue({ type: 'METADATA', targetId: id, payload: { itemId: id } });
     }
   }
 
-  private async missingImages(): Promise<string[]> {
+  /** Os dados do TVmaze não vencem: só as imagens apagadas do cache voltam a ser baixadas. */
+  private async restoreImages(): Promise<void> {
+    for (const itemId of await this.missingImages(TVMAZE_IMAGES)) {
+      await this.queue.enqueue({ type: 'METADATA', targetId: itemId, payload: { itemId, provider: TVMAZE } });
+    }
+  }
+
+  private async missingImages(folder: string): Promise<string[]> {
     const rows = await this.prisma.artwork.findMany({
-      where: { localPath: { startsWith: `${TMDB_IMAGES}/` } },
+      where: { localPath: { startsWith: `${folder}/` } },
       select: {
         localPath: true,
         mediaItemId: true,

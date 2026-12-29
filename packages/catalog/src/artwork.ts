@@ -17,10 +17,15 @@ import { enqueueJob, type QueueData } from './jobs';
 
 /** Pasta, dentro do cache, das imagens geradas a partir dos próprios vídeos. */
 const THUMBNAILS = 'thumbnails';
-/** Pasta das imagens baixadas do TMDB, compartilhadas entre obras. */
+/** Pastas das imagens baixadas de fornecedores, compartilhadas entre obras. */
 export const TMDB_IMAGES = 'tmdb';
+export const TVMAZE_IMAGES = 'tvmaze';
+export const DOWNLOADED_IMAGES: string[] = [TMDB_IMAGES, TVMAZE_IMAGES];
 
-const downloaded = (row: { localPath: string | null }) => row.localPath?.startsWith(`${TMDB_IMAGES}/`) ?? false;
+export const isDownloadedImage = (localPath: string | null) =>
+  DOWNLOADED_IMAGES.some((folder) => localPath?.startsWith(`${folder}/`));
+
+const downloaded = (row: { localPath: string | null }) => isDownloadedImage(row.localPath);
 
 export interface ArtworkSource {
   id: string;
@@ -34,7 +39,7 @@ export function artworkUrl(artwork: ArtworkSource): string | null {
   return artwork.remoteUrl ?? (artwork.localPath ? `/api/artwork/${artwork.id}` : null);
 }
 
-/** Entre as artes de um dono, prefere a externa, a do TMDB e por último a tirada do vídeo. */
+/** Entre as artes de um dono, prefere a externa, a baixada e por último a tirada do vídeo. */
 export function artworkUrlOfType(artwork: ArtworkSource[], type: ArtworkType): string | null {
   const ofType = artwork.filter((entry) => entry.type === type);
   const chosen =
@@ -222,11 +227,11 @@ async function replaceable(
     where: { ...target.owner, type: target.type },
     select: { id: true, localPath: true, remoteUrl: true },
   });
-  // Arte externa ou do TMDB nunca é trocada nem apagada por um quadro do vídeo.
+  // Arte externa ou baixada nunca é trocada nem apagada por um quadro do vídeo.
   if (rows.some((row) => row.remoteUrl)) return null;
-  const fromTmdb = rows.filter(downloaded);
-  if (fromTmdb.length && (await usable(cacheDir, fromTmdb))) return null;
-  // Imagem do TMDB sumida do cache: o quadro do vídeo cobre a falta até ela voltar.
+  const fetched = rows.filter(downloaded);
+  if (fetched.length && (await usable(cacheDir, fetched))) return null;
+  // Imagem baixada sumida do cache: o quadro do vídeo cobre a falta até ela voltar.
   const own = rows.filter((row) => !downloaded(row));
   if (!target.force && (await usable(cacheDir, own))) return null;
   return own;
@@ -351,7 +356,7 @@ export async function generateArtworkForFile(
 }
 
 /** Só os nomes criados aqui (inclusive temporários): arquivos de terceiros nunca são apagados. */
-const OWN_IMAGE = /^([0-9a-f-]{36}|[0-9a-f]{32})(\.tmp-[0-9a-f-]{36})?\.jpg$/;
+const OWN_IMAGE = /^([0-9a-f-]{36}|[0-9a-f]{32})(\.tmp-[0-9a-f-]{36})?\.(jpg|png)$/;
 
 /**
  * Apaga imagens geradas que nenhuma arte referencia (obra excluída, job interrompido...). As
@@ -362,7 +367,8 @@ export async function removeOrphanArtwork(
   { minAgeMs = 3_600_000, now = Date.now() }: { minAgeMs?: number; now?: number } = {},
 ): Promise<number> {
   const candidates: string[] = [];
-  for (const folder of [THUMBNAILS, TMDB_IMAGES]) {
+  const folders = [THUMBNAILS, ...DOWNLOADED_IMAGES];
+  for (const folder of folders) {
     const directory = path.join(cacheDir, folder);
     const entries = await readdir(directory, { withFileTypes: true }).catch(() => []);
     for (const entry of entries) {
@@ -374,7 +380,7 @@ export async function removeOrphanArtwork(
   if (!candidates.length) return 0;
 
   const rows = await prisma.artwork.findMany({
-    where: { OR: [THUMBNAILS, TMDB_IMAGES].map((folder) => ({ localPath: { startsWith: `${folder}/` } })) },
+    where: { OR: folders.map((folder) => ({ localPath: { startsWith: `${folder}/` } })) },
     select: { localPath: true },
   });
   const referenced = new Set(rows.map((row) => row.localPath));

@@ -1,6 +1,6 @@
 {
   "name": "nexora",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "private": true,
   "description": "Servidor de mídia pessoal self-hosted",
   "workspaces": [

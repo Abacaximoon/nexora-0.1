@@ -11,7 +11,16 @@ export interface ParsedMediaName {
 const EXTENSION = /\.(mkv|mp4|m4v|avi|mov|webm|ts|m2ts|mpg|mpeg|srt|ass|vtt)$/i;
 const RELEASE_TAG =
   /\b(480p|720p|1080p|2160p|4k|bluray|blu ray|brrip|bdrip|web ?dl|webrip|hdtv|dvdrip|remux|x264|x265|h ?264|h ?265|hevc|hdr|aac|dts|dual audio|dublado|legendado)\b.*$/i;
-const SEASON_FOLDER = /^(?:(?:season|temporada|s)\s*(\d{1,2})|(\d{1,2})\s*[ªa°º]?\s*temporada)$/i;
+/** "Temporada 1", "1ª Temporada", "S1" ou "Série (2005) - 1ª Temporada". */
+const SEASON_FOLDER =
+  /^(?:s\s*(\d{1,2})|(?:(.*?)[\s\-–:]+)??(?:(?:season|temporada)\s*(\d{1,2})|(\d{1,2})\s*[ªa°º]?\s*temporada))$/i;
+/** S01E02, T01E02, "S01 - E02", "S1 Ep2". */
+const SEASON_EPISODE = /\b[ST](\d{1,2})\s*[-–]?\s*E(?:p\s*)?(\d{1,4})\b/i;
+/** "1ª Temporada Episódio 2", "Temporada 1 Ep 2". */
+const SEASON_WORDS =
+  /(?:\b(?:season|temporada)\s*(\d{1,2})|\b(\d{1,2})\s*[ªa°º]?\s*temporada)[\s\-–]*(?:epis[oó]dio|episode|ep|e)\s*(\d{1,4})\b/iu;
+
+const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 function clean(value: string): string {
   return value
@@ -44,9 +53,10 @@ export function parseMediaName(input: string): ParsedMediaName {
 
   const seasonIndex = parts.findIndex((part) => SEASON_FOLDER.test(clean(part)));
   const seasonMatch = seasonIndex >= 0 ? SEASON_FOLDER.exec(clean(parts[seasonIndex]!)) : null;
-  const folderSeason = seasonMatch ? Number(seasonMatch[1] ?? seasonMatch[2]) : null;
-  const seriesFolder = seasonIndex > 0 ? parts[seasonIndex - 1] : undefined;
-  const folderShow = seriesFolder ? extractYear(clean(seriesFolder)) : null;
+  const folderSeason = seasonMatch ? Number(seasonMatch[1] ?? seasonMatch[3] ?? seasonMatch[4]) : null;
+  // O nome da série vem da própria pasta da temporada ou da pasta acima dela.
+  const seriesFolder = seasonMatch?.[2] || (seasonIndex > 0 ? clean(parts[seasonIndex - 1]!) : '');
+  const folderShow = seriesFolder ? extractYear(seriesFolder) : null;
 
   const episode = (
     match: RegExpExecArray,
@@ -65,9 +75,25 @@ export function parseMediaName(input: string): ParsedMediaName {
     });
   };
 
-  const standard =
-    /\bS(\d{1,2})\s*E(\d{1,4})/i.exec(file) ?? /\b(\d{1,2})x(\d{2,3})\b/i.exec(file);
+  const standard = SEASON_EPISODE.exec(file) ?? /\b(\d{1,2})x(\d{2,3})\b/i.exec(file);
   if (standard) return episode(standard, Number(standard[1]), Number(standard[2]));
+
+  const worded = SEASON_WORDS.exec(file);
+  if (worded) return episode(worded, Number(worded[1] ?? worded[2]), Number(worded[3]));
+
+  if (folderSeason !== null) {
+    // "1x6" só é marcação quando o primeiro número é o da própria pasta.
+    const short = /\b(\d{1,2})x(\d)\b/i.exec(file);
+    if (short && Number(short[1]) === folderSeason) return episode(short, folderSeason, Number(short[2]));
+    // Arquivo que repete o nome da série: "Série - 05 - Título", "Série E05".
+    if (folderShow?.title) {
+      const prefixed = new RegExp(
+        `^${escape(folderShow.title)}\\s*(?:\\(\\d{4}\\))?[\\s\\-–]+(?:(?:epis[oó]dio|episode|ep|e)\\s*)?(\\d{1,3})(?=\\s*(?:$|[-–(]))`,
+        'iu',
+      ).exec(file);
+      if (prefixed) return episode(prefixed, folderSeason, Number(prefixed[1]));
+    }
+  }
 
   const named = /\b(?:epis[oó]dio|episode|ep)\s*(\d{1,4})\b/iu.exec(file);
   if (named) return episode(named, folderSeason, Number(named[1]), folderSeason === null);

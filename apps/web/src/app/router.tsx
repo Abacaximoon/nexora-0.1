@@ -1,5 +1,5 @@
 import { lazy } from 'react';
-import { createBrowserRouter, Outlet } from 'react-router-dom';
+import { createBrowserRouter, Navigate, Outlet } from 'react-router-dom';
 import { AdminLayout } from '@/components/layout/AdminLayout';
 import { AppShell } from '@/components/layout/AppShell';
 import { ADMIN_PAGES, ADMIN_PERMISSIONS } from '@/components/layout/navigation';
@@ -26,7 +26,7 @@ const SessionsPage = lazy(() => import('@/pages/admin/SessionsPage'));
 const LogsPage = lazy(() => import('@/pages/admin/LogsPage'));
 const JobsPage = lazy(() => import('@/pages/admin/JobsPage'));
 const AppearancePage = lazy(() => import('@/pages/admin/AppearancePage'));
-const TmdbPage = lazy(() => import('@/pages/admin/TmdbPage'));
+const MetadataPage = lazy(() => import('@/pages/admin/MetadataPage'));
 const InboxPage = lazy(() => import('@/pages/InboxPage'));
 
 const adminElements = {
@@ -38,7 +38,7 @@ const adminElements = {
   logs: <LogsPage />,
   jobs: <JobsPage />,
   appearance: <AppearancePage />,
-  tmdb: <TmdbPage />,
+  metadata: <MetadataPage />,
 };
 
 export const router = createBrowserRouter([
@@ -93,6 +93,8 @@ export const router = createBrowserRouter([
                           { path: 'inbox', element: <InboxPage /> },
                         ],
                       },
+                      // Endereço da 0.2.6.
+                      { path: 'admin/tmdb', element: <Navigate to="/admin/metadata" replace /> },
                       {
                         path: 'admin',
                         element: <RequirePermission anyOf={ADMIN_PERMISSIONS} />,

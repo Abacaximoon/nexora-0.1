@@ -1,22 +1,13 @@
-import { lockCatalog, TMDB, TMDB_IMAGES } from '@nexora/catalog';
+import { lockCatalog, TMDB } from '@nexora/catalog';
 import type { ArtworkType, Prisma, PrismaClient } from '@nexora/database';
 import { extractEpisodeTitle } from '@nexora/media';
-import { normalizeSearchText, slugify, type TmdbOutcome } from '@nexora/shared';
+import { normalizeSearchText, slugify, type MetadataProvider, type TmdbOutcome } from '@nexora/shared';
 import path from 'node:path';
-import { TmdbError, type ImageSize, type TmdbClient } from './client';
-import {
-  fetchSeason,
-  fetchWork,
-  findMatch,
-  kindOf,
-  type RemoteCredit,
-  type RemoteSeason,
-  type RemoteWork,
-} from './details';
-import { applyFields, revertFields, type Fields, type Snapshot } from './fields';
-import { cacheImage } from './images';
+import { kindOf, type RemoteCredit, type RemoteEpisode, type RemoteSeason, type RemoteWork } from './details';
+import { applyFields, revertFields, type ApplyOptions, type Fields, type Snapshot } from './fields';
 import { looksPersonal } from './match';
-import { asJson, linkOf, lockTmdb, readPayload, type MetadataRow, type TmdbPayload } from './state';
+import type { ImageRole, MetadataSource } from './source';
+import { asJson, heldElsewhere, linkOf, lockTmdb, readPayload, type MetadataRow, type TmdbPayload } from './state';
 
 type Tx = Prisma.TransactionClient;
 type Owner = { mediaItemId: string } | { seasonId: string } | { episodeId: string } | { personId: string };
@@ -25,7 +16,8 @@ const include = {
   library: { select: { type: true } },
   movie: true,
   genres: { include: { genre: true } },
-  externalMetadata: { where: { provider: TMDB } },
+  // Todos os fornecedores: um não escreve sobre o que é do outro.
+  externalMetadata: true,
   series: {
     include: {
       seasons: {
@@ -43,6 +35,9 @@ type Item = Prisma.MediaItemGetPayload<{ include: typeof include }>;
 type Episode = NonNullable<Item['series']>['seasons'][number]['episodes'][number];
 
 const load = (db: Tx, id: string) => db.mediaItem.findUnique({ where: { id }, include });
+
+const rowOf = (item: Item, provider: MetadataProvider) =>
+  item.externalMetadata.find((row) => row.provider === provider);
 
 const day = (value: Date | null | undefined) => value?.toISOString().slice(0, 10) ?? null;
 const date = (value: unknown) => (typeof value === 'string' ? new Date(value) : null);
@@ -119,13 +114,20 @@ async function ensureGenres(tx: Tx, names: string[]): Promise<string[]> {
 }
 
 /**
- * Troca só a imagem vinda do TMDB; a tirada do vídeo fica como reserva. A mesma imagem mantém o ID:
+ * Troca só a imagem vinda deste fornecedor; a tirada do vídeo fica como reserva. A mesma imagem mantém o ID:
  * a URL é cacheada como imutável e fotos de elenco são compartilhadas entre obras. Imagem diferente
  * tem outro nome de arquivo e ganha um ID (e uma URL) novo.
  */
-async function setImage(tx: Tx, owner: Owner, type: ArtworkType, localPath: string | null): Promise<void> {
+async function setImage(
+  tx: Tx,
+  provider: MetadataProvider,
+  owner: Owner,
+  type: ArtworkType,
+  localPath: string | null,
+): Promise<void> {
+  // A pasta do cache tem o nome do fornecedor.
   const rows = await tx.artwork.findMany({
-    where: { ...owner, type, localPath: { startsWith: `${TMDB_IMAGES}/` } },
+    where: { ...owner, type, localPath: { startsWith: `${provider}/` } },
     select: { id: true, localPath: true },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   });
@@ -135,17 +137,22 @@ async function setImage(tx: Tx, owner: Owner, type: ArtworkType, localPath: stri
   if (localPath && !kept) await tx.artwork.create({ data: { ...owner, type, localPath, isPrimary: true } });
 }
 
-async function removeCredits(tx: Tx, mediaItemId: string): Promise<void> {
-  await tx.credit.deleteMany({ where: { mediaItemId, person: { externalId: { startsWith: `${TMDB}:` } } } });
+async function removeCredits(tx: Tx, provider: MetadataProvider, mediaItemId: string): Promise<void> {
+  await tx.credit.deleteMany({ where: { mediaItemId, person: { externalId: { startsWith: `${provider}:` } } } });
 }
 
-const removeOrphanPeople = (tx: Tx) =>
-  tx.person.deleteMany({ where: { externalId: { startsWith: `${TMDB}:` }, credits: { none: {} } } });
+const removeOrphanPeople = (tx: Tx, provider: MetadataProvider) =>
+  tx.person.deleteMany({ where: { externalId: { startsWith: `${provider}:` }, credits: { none: {} } } });
 
-const externalId = (credit: RemoteCredit) => `${TMDB}:${credit.id}`;
-
-async function writeCredits(tx: Tx, mediaItemId: string, cast: RemoteCredit[], profiles: Map<number, string>) {
-  await removeCredits(tx, mediaItemId);
+async function writeCredits(
+  tx: Tx,
+  provider: MetadataProvider,
+  mediaItemId: string,
+  cast: RemoteCredit[],
+  profiles: Map<number, string>,
+) {
+  const externalId = (credit: RemoteCredit) => `${provider}:${credit.id}`;
+  await removeCredits(tx, provider, mediaItemId);
   // Mesma ordem em todos os jobs: duas obras com o mesmo elenco não travam uma à outra.
   const people = [...new Map(cast.map((c) => [externalId(c), c.name]))].sort(([a], [b]) => a.localeCompare(b));
   await tx.person.createMany({
@@ -165,7 +172,7 @@ async function writeCredits(tx: Tx, mediaItemId: string, cast: RemoteCredit[], p
   });
   for (const credit of cast) {
     const image = profiles.get(credit.id);
-    if (image) await setImage(tx, { personId: ids.get(externalId(credit))! }, 'PROFILE', image);
+    if (image) await setImage(tx, provider, { personId: ids.get(externalId(credit))! }, 'PROFILE', image);
   }
 }
 
@@ -186,11 +193,23 @@ interface Images {
   profiles: Map<number, string>;
 }
 
+/** Quem só preenche o vazio troca apenas o que identifica a obra, e só num vínculo escolhido. */
+const applyMode = (source: MetadataSource, manual: boolean): Pick<ApplyOptions, 'manual' | 'replace'> =>
+  source.fillOnly ? { manual: false, replace: manual ? ['year', 'firstAirDate'] : [] } : { manual };
+
+/** Arquivos com numeração absoluta entram como temporada 1: acha o enésimo episódio regular. */
+function absoluteEpisode(seasons: Map<number, RemoteSeason>, number: number): RemoteEpisode | undefined {
+  const ordered = [...seasons]
+    .filter(([season]) => season > 0)
+    .sort(([a], [b]) => a - b)
+    .flatMap(([, season]) => [...season.episodes].sort(([a], [b]) => a - b).map(([, episode]) => episode));
+  return ordered[number - 1];
+}
+
 export class Enricher {
   constructor(
     private readonly prisma: PrismaClient,
-    private readonly client: TmdbClient,
-    private readonly cacheDir: string,
+    private readonly source: MetadataSource,
   ) {}
 
   /**
@@ -200,7 +219,12 @@ export class Enricher {
   async run(itemId: string, { retry = false } = {}): Promise<TmdbOutcome> {
     const item = await load(this.prisma, itemId);
     if (!item) return 'skipped';
-    const row = item.externalMetadata[0];
+    const { provider } = this.source;
+    // Filmes nunca são enviados ao TVmaze.
+    if (provider === 'tvmaze' && item.type !== 'SERIES') return 'skipped';
+    // Vinculada a outro fornecedor: os identificadores e os textos são dele.
+    if (heldElsewhere(item.externalMetadata, provider)) return 'skipped';
+    const row = rowOf(item, provider);
     const payload = readPayload(row);
     const { status } = payload;
     if (status === 'UNLINKED' || (!retry && (status === 'NOT_FOUND' || status === 'AMBIGUOUS'))) return 'skipped';
@@ -212,7 +236,7 @@ export class Enricher {
       // Pedido explícito (PENDING) vale mesmo para o que não seria enviado sozinho.
       if (status !== 'PENDING' && !eligible(item)) return 'skipped';
       const kind = kindOf(item.type);
-      const match = await findMatch(this.client, kind, item.title, item.year);
+      const match = await this.source.findMatch(kind, item.title, item.year);
       if (match.status !== 'MATCHED') {
         await this.saveUnmatched(item, version, match.status);
         return match.status === 'AMBIGUOUS' ? 'ambiguous' : 'notFound';
@@ -220,34 +244,29 @@ export class Enricher {
       link = { kind, id: match.id };
     }
 
-    const work = await fetchWork(this.client, link.kind, link.id);
-    const seasons = new Map<number, RemoteSeason>();
-    for (const season of item.series?.seasons ?? []) {
-      const remote = await fetchSeason(this.client, link.id, season.number);
-      if (remote) seasons.set(season.number, remote);
-    }
+    const numbers = (item.series?.seasons ?? []).map((season) => season.number);
+    const { work, seasons } = await this.source.fetch(link.kind, link.id, numbers, payload.requested !== null);
     const images = await this.download(item, work, seasons);
     const value = `${link.kind}:${link.id}`;
     const written = await this.write(item, version, { value, manual, work, seasons, images });
     return written ? 'matched' : 'skipped';
   }
 
-  /** undefined: não baixou (mantém a anterior). null: o TMDB não tem imagem. */
-  private async image(size: ImageSize, source: string | null | undefined): Promise<string | null | undefined> {
-    if (!source) return null;
-    try {
-      return await cacheImage(this.cacheDir, this.client, size, source);
-    } catch (error) {
-      if (error instanceof TmdbError && error.kind === 'auth') throw error;
-      if (error instanceof TmdbError) return undefined;
-      throw error;
-    }
+  /** undefined: não baixou (mantém a anterior). null: o fornecedor não tem imagem. */
+  private async image(role: ImageRole, source: string | null | undefined): Promise<string | null | undefined> {
+    return source ? this.source.image(role, source) : null;
+  }
+
+  private episodeOf(seasons: Map<number, RemoteSeason>, season: number, episode: Episode): RemoteEpisode | undefined {
+    const direct = seasons.get(season)?.episodes.get(episode.number);
+    if (direct || !this.source.fillOnly || season !== 1 || !episode.absoluteNumber) return direct;
+    return absoluteEpisode(seasons, episode.absoluteNumber);
   }
 
   private async download(item: Item, work: RemoteWork, seasons: Map<number, RemoteSeason>): Promise<Images> {
     const images: Images = {
-      poster: await this.image('w500', work.posterPath),
-      backdrop: await this.image('w1280', work.backdropPath),
+      poster: await this.image('poster', work.posterPath),
+      backdrop: await this.image('backdrop', work.backdropPath),
       seasons: new Map(),
       stills: new Map(),
       profiles: new Map(),
@@ -255,14 +274,14 @@ export class Enricher {
     for (const season of item.series?.seasons ?? []) {
       const remote = seasons.get(season.number);
       const poster = remote?.posterPath ?? work.seasonPosters.get(season.number);
-      images.seasons.set(season.number, await this.image('w342', poster));
+      images.seasons.set(season.number, await this.image('season', poster));
       for (const episode of season.episodes) {
-        const still = remote?.episodes.get(episode.number)?.stillPath;
-        images.stills.set(episode.id, await this.image('w300', still));
+        const still = this.episodeOf(seasons, season.number, episode)?.stillPath;
+        images.stills.set(episode.id, await this.image('still', still));
       }
     }
     for (const credit of work.cast) {
-      const profile = await this.image('w185', credit.profilePath);
+      const profile = await this.image('profile', credit.profilePath);
       if (profile) images.profiles.set(credit.id, profile);
     }
     return images;
@@ -274,14 +293,16 @@ export class Enricher {
     version: string,
     run: (tx: Tx, current: Item, payload: TmdbPayload) => Promise<void>,
   ): Promise<boolean> {
+    const { provider } = this.source;
     return this.prisma.$transaction(
       async (tx) => {
         await lockTmdb(tx, item.id);
         await lockCatalog(tx, item.libraryId);
         const current = await load(tx, item.id);
         if (!current || current.libraryId !== item.libraryId) return false;
-        const row = current.externalMetadata[0];
-        if (fingerprint(row) !== version) return false;
+        const row = rowOf(current, provider);
+        // Enquanto a rede era consultada, o usuário pode ter mudado o vínculo ou o fornecedor.
+        if (fingerprint(row) !== version || heldElsewhere(current.externalMetadata, provider)) return false;
         await run(tx, current, readPayload(row));
         return true;
       },
@@ -291,7 +312,8 @@ export class Enricher {
 
   private async saveUnmatched(item: Item, version: string, status: 'AMBIGUOUS' | 'NOT_FOUND'): Promise<void> {
     await this.transaction(item, version, async (tx, current, payload) => {
-      await save(tx, current.id, '', { ...payload, status, previousStatus: null, requested: null, error: null });
+      const next = { ...payload, status, previousStatus: null, requested: null, error: null };
+      await save(tx, current.id, this.source.provider, '', next);
     });
   }
 
@@ -301,14 +323,16 @@ export class Enricher {
     data: { value: string; manual: boolean; work: RemoteWork; seasons: Map<number, RemoteSeason>; images: Images },
   ): Promise<boolean> {
     const { value, manual, work, seasons, images } = data;
+    const { provider, fillOnly } = this.source;
     return this.transaction(item, version, async (tx, current, payload) => {
-      const previous = current.externalMetadata[0]?.externalId ?? '';
+      const previous = rowOf(current, provider)?.externalId ?? '';
       // Vínculo trocado: nada do registro anterior pode sobrar.
       const relinked = previous !== '' && previous !== value;
 
       const genres = await ensureGenres(tx, work.fields.genres as string[]);
       const base = revertFields(itemValues(current), payload);
-      const fields = applyFields(base, { ...work.fields, genres }, { locked: current.lockedFields, manual });
+      const mode = applyMode(this.source, manual);
+      const fields = applyFields(base, { ...work.fields, genres }, { locked: current.lockedFields, ...mode });
       const title = normalizeSearchText(fields.values.title as string);
       const aliases = [...new Set([...payload.aliases, current.sortTitle, normalizeSearchText(base.title as string)])]
         .filter((alias) => alias && alias !== title)
@@ -316,14 +340,20 @@ export class Enricher {
       await writeItem(tx, current, fields.values, aliases);
 
       const owner = { mediaItemId: current.id };
-      if (images.poster !== undefined || relinked) await setImage(tx, owner, 'POSTER', images.poster ?? null);
-      if (images.backdrop !== undefined || relinked) await setImage(tx, owner, 'BACKDROP', images.backdrop ?? null);
+      if (images.poster !== undefined || relinked) {
+        await setImage(tx, provider, owner, 'POSTER', images.poster ?? null);
+      }
+      if (images.backdrop !== undefined || relinked) {
+        await setImage(tx, provider, owner, 'BACKDROP', images.backdrop ?? null);
+      }
 
       const snapshots: Pick<TmdbPayload, 'seasons' | 'episodes'> = { seasons: {}, episodes: {} };
       for (const season of current.series?.seasons ?? []) {
         const remote = seasons.get(season.number);
         const poster = images.seasons.get(season.number);
-        if (poster !== undefined || relinked) await setImage(tx, { seasonId: season.id }, 'POSTER', poster ?? null);
+        if (poster !== undefined || relinked) {
+          await setImage(tx, provider, { seasonId: season.id }, 'POSTER', poster ?? null);
+        }
         const values: Fields = { title: season.title, overview: season.overview };
         const next = merge(values, payload.seasons[season.id], remote && { title: remote.title, overview: remote.overview }, relinked);
         if (next.snapshot) snapshots.seasons[season.id] = next.snapshot;
@@ -334,11 +364,11 @@ export class Enricher {
           });
         }
         for (const episode of season.episodes) {
-          const found = remote?.episodes.get(episode.number);
+          const found = this.episodeOf(seasons, season.number, episode);
           const still = images.stills.get(episode.id);
-          // Episódio que o TMDB não tem mantém o que já veio dele, salvo troca de vínculo.
+          // Episódio que o fornecedor não tem mantém o que já veio dele, salvo troca de vínculo.
           if ((found && still !== undefined) || relinked) {
-            await setImage(tx, { episodeId: episode.id }, 'THUMBNAIL', still ?? null);
+            await setImage(tx, provider, { episodeId: episode.id }, 'THUMBNAIL', still ?? null);
           }
           const current: Fields = { title: episode.title, overview: episode.overview, airDate: day(episode.airDate) };
           const result = merge(
@@ -346,7 +376,8 @@ export class Enricher {
             payload.episodes[episode.id],
             found && { title: found.title, overview: found.overview, airDate: found.airDate },
             relinked,
-            (values) => (titleFromFile(episode, values.title) ? ['title'] : []),
+            // Título tirado do nome do arquivo costuma estar em português: só o TMDB o substitui.
+            (values) => (!fillOnly && titleFromFile(episode, values.title) ? ['title'] : []),
           );
           if (result.snapshot) snapshots.episodes[episode.id] = result.snapshot;
           if (result.values) {
@@ -362,9 +393,9 @@ export class Enricher {
         }
       }
 
-      await writeCredits(tx, current.id, work.cast, images.profiles);
-      await removeOrphanPeople(tx);
-      await save(tx, current.id, value, {
+      await writeCredits(tx, provider, current.id, work.cast, images.profiles);
+      await removeOrphanPeople(tx, provider);
+      await save(tx, current.id, provider, value, {
         status: 'MATCHED',
         manual,
         previousStatus: null,
@@ -372,6 +403,7 @@ export class Enricher {
         error: null,
         aliases,
         rating: work.rating,
+        url: work.url ?? null,
         original: fields.original,
         applied: fields.applied,
         ...snapshots,
@@ -399,20 +431,31 @@ function merge(
   return { values: result.values, snapshot: { original: result.original, applied: result.applied } };
 }
 
-async function save(tx: Tx, mediaItemId: string, value: string, payload: TmdbPayload): Promise<void> {
+async function save(
+  tx: Tx,
+  mediaItemId: string,
+  provider: MetadataProvider,
+  value: string,
+  payload: TmdbPayload,
+): Promise<void> {
   const data = { externalId: value, payload: asJson(payload), fetchedAt: new Date() };
   await tx.externalMetadata.upsert({
-    where: { mediaItemId_provider: { mediaItemId, provider: TMDB } },
-    create: { mediaItemId, provider: TMDB, ...data },
+    where: { mediaItemId_provider: { mediaItemId, provider } },
+    create: { mediaItemId, provider, ...data },
     update: data,
   });
 }
 
 /**
- * Remove o que veio do TMDB e restaura os valores anteriores (edições posteriores ficam).
+ * Remove o que veio do fornecedor e restaura os valores anteriores (edições posteriores ficam).
  * 'UNLINKED': o usuário desfez o vínculo. 'NONE': o cache venceu, e o identificador é guardado.
  */
-export async function detach(prisma: PrismaClient, itemId: string, status: 'UNLINKED' | 'NONE'): Promise<void> {
+export async function detach(
+  prisma: PrismaClient,
+  itemId: string,
+  status: 'UNLINKED' | 'NONE',
+  provider: MetadataProvider = TMDB,
+): Promise<void> {
   const found = await prisma.mediaItem.findUnique({ where: { id: itemId }, select: { libraryId: true } });
   if (!found) return;
   await prisma.$transaction(
@@ -421,16 +464,18 @@ export async function detach(prisma: PrismaClient, itemId: string, status: 'UNLI
       await lockCatalog(tx, found.libraryId);
       const item = await load(tx, itemId);
       if (!item) return;
-      const row = item.externalMetadata[0];
+      const row = rowOf(item, provider);
       const payload = readPayload(row);
       if (Object.keys(payload.applied).length) {
         const values = revertFields(itemValues(item), payload);
         values.genres = await ensureGenres(tx, values.genres as string[]);
         await writeItem(tx, item, values, payload.aliases);
       }
-      for (const type of ['POSTER', 'BACKDROP'] as const) await setImage(tx, { mediaItemId: itemId }, type, null);
+      for (const type of ['POSTER', 'BACKDROP'] as const) {
+        await setImage(tx, provider, { mediaItemId: itemId }, type, null);
+      }
       for (const season of item.series?.seasons ?? []) {
-        await setImage(tx, { seasonId: season.id }, 'POSTER', null);
+        await setImage(tx, provider, { seasonId: season.id }, 'POSTER', null);
         const snapshot = payload.seasons[season.id];
         if (snapshot) {
           const values = revertFields<Fields>({ title: season.title, overview: season.overview }, snapshot);
@@ -440,7 +485,7 @@ export async function detach(prisma: PrismaClient, itemId: string, status: 'UNLI
           });
         }
         for (const episode of season.episodes) {
-          await setImage(tx, { episodeId: episode.id }, 'THUMBNAIL', null);
+          await setImage(tx, provider, { episodeId: episode.id }, 'THUMBNAIL', null);
           const applied = payload.episodes[episode.id];
           if (!applied) continue;
           const values = revertFields<Fields>(
@@ -457,9 +502,9 @@ export async function detach(prisma: PrismaClient, itemId: string, status: 'UNLI
           });
         }
       }
-      await removeCredits(tx, itemId);
-      await removeOrphanPeople(tx);
-      await save(tx, itemId, status === 'NONE' ? (row?.externalId ?? '') : '', {
+      await removeCredits(tx, provider, itemId);
+      await removeOrphanPeople(tx, provider);
+      await save(tx, itemId, provider, status === 'NONE' ? (row?.externalId ?? '') : '', {
         ...payload,
         status,
         manual: status === 'NONE' && payload.manual,
@@ -467,6 +512,7 @@ export async function detach(prisma: PrismaClient, itemId: string, status: 'UNLI
         requested: null,
         error: null,
         rating: null,
+        url: null,
         original: {},
         applied: {},
         episodes: {},

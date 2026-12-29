@@ -4,7 +4,7 @@
 name: nexora
 
 # Atualizada por "npm run version:sync" a partir do package.json.
-x-version: &version 0.2.6
+x-version: &version 0.2.7
 
 x-logging: &logging
   driver: json-file
@@ -13,7 +13,7 @@ x-logging: &logging
     max-file: "3"
 
 x-app: &app
-  image: ${NEXORA_LOCAL_IMAGE:-nexora:0.2.6}
+  image: ${NEXORA_LOCAL_IMAGE:-nexora:0.2.7}
   restart: unless-stopped
   logging: *logging
   security_opt:

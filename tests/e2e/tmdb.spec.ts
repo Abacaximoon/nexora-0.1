@@ -77,6 +77,8 @@ async function waitJobs(page: Page) {
     .toBe(0);
 }
 
+/** O painel de metadados tem TVmaze e TMDB: as ações abaixo são só do TMDB. */
+const tmdbSection = (page: Page) => page.getByRole('region', { name: 'TMDB', exact: true });
 const noOverflow = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
 
@@ -131,13 +133,13 @@ test.describe('TMDB com API real e TMDB simulado', () => {
       // ---------- sem credencial: nada sai e a busca fica bloqueada ----------
       await page.goto(`/media/${movie}`);
       await expect(search(page)).toBeDisabled();
-      await expect(search(page)).toHaveAccessibleDescription(/Administração › TMDB/);
+      await expect(search(page)).toHaveAccessibleDescription(/Administração › Metadados/);
       await shot(page, '39-tmdb-obra-sem-credencial');
 
-      await page.goto('/admin/tmdb');
+      await page.goto('/admin/metadata');
       const field = page.getByLabel('Token de leitura ou chave da API');
       await expect(field).toHaveAttribute('type', 'password');
-      await expect(page.getByRole('button', { name: 'Buscar dados do acervo' })).toBeDisabled();
+      await expect(tmdbSection(page).getByRole('button', { name: 'Buscar dados do acervo' })).toBeDisabled();
       await shot(page, '40-tmdb-sem-credencial');
       expect(tmdb.requests).toEqual([]);
 
@@ -149,7 +151,7 @@ test.describe('TMDB com API real e TMDB simulado', () => {
       await consent.focus();
       await page.keyboard.press('Space');
       await expect(consent).toBeChecked();
-      await page.getByRole('button', { name: 'Testar conexão' }).click();
+      await tmdbSection(page).getByRole('button', { name: 'Testar conexão' }).click();
       await expect.poll(() => tmdb.requests.at(-1)?.path).toBe('/3/authentication');
       const stored = await page.evaluate(() => JSON.stringify([window.localStorage, window.sessionStorage]));
       expect(stored).not.toContain(tmdb.token);
@@ -157,7 +159,7 @@ test.describe('TMDB com API real e TMDB simulado', () => {
       expect(await page.content()).not.toContain(tmdb.token);
 
       // ---------- acervo existente ----------
-      await page.getByRole('button', { name: 'Buscar dados do acervo' }).click();
+      await tmdbSection(page).getByRole('button', { name: 'Buscar dados do acervo' }).click();
       await expect(page.getByRole('dialog')).toContainText('Não classificados');
       await page.getByRole('button', { name: 'Enviar e buscar' }).click();
       const counts = page.getByRole('group', { name: 'Situação do acervo' });
@@ -250,7 +252,7 @@ test.describe('TMDB com API real e TMDB simulado', () => {
       // ---------- revogar: bloqueia busca e atualização, permite desvincular ----------
       await page.goto('/admin/tmdb');
       await page.getByRole('checkbox', { name: 'Autorizo o envio de dados ao TMDB' }).click();
-      await expect(page.getByRole('button', { name: 'Testar conexão' })).toBeDisabled();
+      await expect(tmdbSection(page).getByRole('button', { name: 'Testar conexão' })).toBeDisabled();
       tmdb.requests.length = 0;
       await page.goto(`/media/${movie}`);
       await expect(search(page)).toBeDisabled();

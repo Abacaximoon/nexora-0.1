@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexora/database';
 import { qualityLabel, type Identity, type ProbeResult } from '@nexora/media';
 import { normalizeSearchText } from '@nexora/shared';
-import { titled, tmdbAliases, TMDB } from './metadata';
+import { externalAliases, PROVIDERS, titled } from './metadata';
 import { preferredVersionId } from './selection';
 
 type Tx = Prisma.TransactionClient;
@@ -49,7 +49,7 @@ export async function lockCatalog(tx: Tx, libraryId: string): Promise<void> {
 const json = (value: unknown) => value as Prisma.InputJsonValue;
 
 const withAliases = {
-  externalMetadata: { where: { provider: TMDB }, select: { payload: true } },
+  externalMetadata: { where: { provider: { in: PROVIDERS } }, select: { payload: true } },
 } satisfies Prisma.MediaItemInclude;
 
 async function findOrCreateItem(tx: Tx, libraryId: string, identity: CatalogIdentity, probe: ProbeResult) {
@@ -89,8 +89,10 @@ async function findOrCreateItem(tx: Tx, libraryId: string, identity: CatalogIden
   // Ano ausente de um lado não impede o reaproveitamento; anos diferentes separam obras.
   const existing =
     candidates.find((item) => item.year === identity.year) ??
-    // Ano corrigido pelo TMDB: o arquivo ainda traz o ano anterior.
-    candidates.find((item) => tmdbAliases(item.externalMetadata[0]?.payload).originalYear === identity.year && identity.year !== null) ??
+    // Ano corrigido pelo fornecedor: o arquivo ainda traz o ano anterior.
+    candidates.find(
+      (item) => identity.year !== null && externalAliases(item.externalMetadata).originalYear === identity.year,
+    ) ??
     candidates.find((item) => identity.year === null || item.year === null);
   if (existing) return existing;
 

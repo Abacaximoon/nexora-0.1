@@ -64,6 +64,8 @@ export interface RemoteWork {
   backdropPath: string | null;
   cast: RemoteCredit[];
   seasonPosters: Map<number, string>;
+  /** Página de origem, quando a licença pede o link (TVmaze). */
+  url?: string;
 }
 
 const rating = (details: { vote_average?: number; vote_count?: number }): CommunityRating | null =>

@@ -78,13 +78,19 @@ export interface JobRequest {
   payload: Prisma.InputJsonValue;
 }
 
+/** Cada fornecedor de informações tem os próprios jobs: um pedido não é absorvido pelo do outro. */
+export function dedupeKeyOf({ type, targetId, payload }: JobRequest): string {
+  const provider = (payload as { provider?: unknown } | null)?.provider;
+  return `${type}:${provider === 'tvmaze' ? 'tvmaze:' : ''}${targetId}`;
+}
+
 /** Cria o ProcessingJob e publica. Se já houver um ativo para o mesmo alvo, devolve-o. */
 export async function enqueueJob(
   prisma: PrismaClient,
   queue: Queue<QueueData>,
   request: JobRequest,
 ): Promise<{ job: ProcessingJob; created: boolean }> {
-  const dedupeKey = `${request.type}:${request.targetId}`;
+  const dedupeKey = dedupeKeyOf(request);
   let job: ProcessingJob;
   try {
     job = await prisma.processingJob.create({ data: { ...request, dedupeKey } });

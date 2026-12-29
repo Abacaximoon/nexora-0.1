@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import * as tus from 'tus-js-client';
 import { startFakeTmdb, tmdbScenario } from './integration-tmdb.mjs';
+import { startFakeTvmaze, tvmazeScenario } from './integration-tvmaze.mjs';
 
 // Mesma extração do worker (compilada), para conferir o quadro escolhido.
 const { extractThumbnail, pickThumbnailTime, THUMBNAIL_PRESETS } = createRequire(import.meta.url)(
@@ -79,6 +80,11 @@ const jpegFile = join(work, 'sintetico.jpg');
 execFileSync(ffmpeg, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=blue:s=32x48', '-frames:v', '1', jpegFile]);
 const fakeTmdb = await startFakeTmdb(readFileSync(jpegFile));
 const configDir = join(work, 'config');
+
+// ---------- TVmaze simulado, em loopback ----------
+const pngFile = join(work, 'sintetico.png');
+execFileSync(ffmpeg, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=red:s=32x18', '-frames:v', '1', pngFile]);
+const fakeTvmaze = await startFakeTvmaze(readFileSync(jpegFile), readFileSync(pngFile));
 
 // ---------- banco: parte vazia, aplica só a migração inicial e depois atualiza ----------
 const db = new PrismaClient({ datasourceUrl: databaseUrl });
@@ -150,6 +156,8 @@ const env = {
   // Nunca a credencial de quem roda o teste, e nunca o TMDB real.
   NEXORA_TMDB_CREDENTIAL: '',
   NEXORA_TMDB_TEST_URL: fakeTmdb.url,
+  // Nunca o TVmaze real.
+  NEXORA_TVMAZE_TEST_URL: fakeTvmaze.url,
 };
 let logs = '';
 function start(entry, overrides = {}) {
@@ -1057,6 +1065,30 @@ try {
     },
   });
 
+  // ---------- TVmaze (simulado) ----------
+  await tvmazeScenario({
+    call,
+    check,
+    until,
+    db,
+    idle,
+    settled,
+    sendWhole,
+    libs,
+    sources,
+    cacheDir: cache,
+    tvmaze: fakeTvmaze,
+    cookies: { admin, user, guest },
+    makeVideo: (name) => makeVideo(join(sources, name), { pattern: 'testsrc2' }),
+    age: old,
+    sizeOf: (path) => readFileSync(path).length,
+    restartApi: async (overrides) => {
+      await stop(api);
+      api = start('apps/api/dist/main.js', overrides);
+      await until('API', async () => (await call('GET', '/api/health')).status === 200);
+    },
+  });
+
   // ---------- instalação nova sem local nem biblioteca ----------
   await stop(worker);
   await stop(api);
@@ -1096,6 +1128,7 @@ try {
   await redis.flushdb();
   redis.disconnect();
   fakeTmdb.close();
+  fakeTvmaze.close();
   rmSync(work, { recursive: true, force: true });
   console.log(`\n${passed} verificações OK, ${failures.length} falhas${failures.length ? `: ${failures.join(' | ')}` : ''}`);
   process.exit(failures.length ? 1 : 0);

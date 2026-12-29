@@ -41,6 +41,8 @@ export interface AppEnv {
   tmdbCredential: string | null;
   /** Simulador do TMDB em testes: só fora de produção e só em loopback. */
   tmdbTestUrl: string | null;
+  /** Simulador do TVmaze em testes: só fora de produção e só em loopback. */
+  tvmazeTestUrl: string | null;
 }
 
 /** Token de leitura (JWT) ou chave v3 (32 hexadecimais). */
@@ -118,11 +120,16 @@ export function loadEnv(
   if (tmdbCredential && !tmdbCredentialType(tmdbCredential)) {
     problems.push('NEXORA_TMDB_CREDENTIAL não é uma chave v3 nem um token de leitura do TMDB');
   }
-  // Recebe a credencial: nunca pode apontar para fora desta máquina.
-  const tmdbTestUrl = source.NEXORA_TMDB_TEST_URL?.trim() || null;
-  if (tmdbTestUrl && (nodeEnv === 'production' || !/^http:\/\/(127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(tmdbTestUrl))) {
-    problems.push('NEXORA_TMDB_TEST_URL só vale fora de produção, em loopback (http://127.0.0.1:porta)');
-  }
+  // Simuladores dos testes: nunca podem apontar para fora desta máquina.
+  const loopback = (name: string) => {
+    const value = source[name]?.trim() || null;
+    if (value && (nodeEnv === 'production' || !/^http:\/\/(127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(value))) {
+      problems.push(`${name} só vale fora de produção, em loopback (http://127.0.0.1:porta)`);
+    }
+    return value;
+  };
+  const tmdbTestUrl = loopback('NEXORA_TMDB_TEST_URL');
+  const tvmazeTestUrl = loopback('NEXORA_TVMAZE_TEST_URL');
 
   const env: AppEnv = {
     nodeEnv,
@@ -151,6 +158,7 @@ export function loadEnv(
     configDir: path.resolve(PROJECT_ROOT, source.NEXORA_CONFIG_DIR?.trim() || 'data/config'),
     tmdbCredential,
     tmdbTestUrl,
+    tvmazeTestUrl,
   };
 
   if (problems.length) throw new Error(`Configuração inválida:\n- ${problems.join('\n- ')}`);

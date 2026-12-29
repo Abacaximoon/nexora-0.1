@@ -12,10 +12,21 @@ const exists = (file: string) =>
     () => false,
   );
 
-async function download(target: string, client: TmdbClient, size: ImageSize, source: string): Promise<void> {
-  const data = await client.image(size, source);
+/**
+ * Guarda uma imagem no cache persistente, compartilhada entre obras: baixa só se faltar, e o arquivo
+ * aparece completo ou não aparece.
+ */
+export async function storeImage(target: string, fetchImage: () => Promise<Buffer>): Promise<void> {
+  if (await exists(target)) {
+    // Reaproveitada: volta a ser "recente" para a limpeza de órfãos não a apagar antes da linha no banco.
+    const now = new Date();
+    await utimes(target, now, now).catch(() => undefined);
+    return;
+  }
+  const data = await fetchImage();
   await mkdir(path.dirname(target), { recursive: true });
-  const temporary = `${target.slice(0, -'.jpg'.length)}.tmp-${randomUUID()}.jpg`;
+  const extension = path.extname(target);
+  const temporary = `${target.slice(0, -extension.length)}.tmp-${randomUUID()}${extension}`;
   try {
     await writeFile(temporary, data, { flag: 'wx' });
     await rename(temporary, target);
@@ -28,26 +39,23 @@ async function download(target: string, client: TmdbClient, size: ImageSize, sou
 export async function cacheImage(cacheDir: string, client: TmdbClient, size: ImageSize, source: string): Promise<string> {
   const name = createHash('sha256').update(`${size}${source}`).digest('hex').slice(0, 32);
   const localPath = `${TMDB_IMAGES}/${name}.jpg`;
-  const target = path.join(cacheDir, localPath);
-  if (await exists(target)) {
-    // Reaproveitada: volta a ser "recente" para a limpeza de órfãos não a apagar antes da linha no banco.
-    const now = new Date();
-    await utimes(target, now, now).catch(() => undefined);
-  } else {
-    await download(target, client, size, source);
-  }
+  await storeImage(path.join(cacheDir, localPath), () => client.image(size, source));
   return localPath;
 }
 
 /** Miniatura dos resultados de busca. `file` já foi validado. */
 export async function cachePreview(cacheDir: string, client: TmdbClient, file: string): Promise<string> {
   const target = path.join(cacheDir, PREVIEWS, file);
-  if (!(await exists(target))) await download(target, client, 'w185', `/${file}`);
+  await storeImage(target, () => client.image('w185', `/${file}`));
   return target;
 }
 
-export async function removeStalePreviews(cacheDir: string, maxAgeMs = 7 * 86_400_000): Promise<void> {
-  const directory = path.join(cacheDir, PREVIEWS);
+export async function removeStalePreviews(
+  cacheDir: string,
+  folder = PREVIEWS,
+  maxAgeMs = 7 * 86_400_000,
+): Promise<void> {
+  const directory = path.join(cacheDir, folder);
   for (const name of await readdir(directory).catch(() => [])) {
     const file = path.join(directory, name);
     const info = await stat(file).catch(() => null);

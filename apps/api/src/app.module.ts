@@ -28,6 +28,7 @@ import { InboxController } from './inbox/inbox.controller';
 import { InboxService } from './inbox/inbox.service';
 import { ArtworkController } from './media/artwork.controller';
 import { ArtworkService } from './media/artwork.service';
+import { LooseEpisodesController, LooseEpisodesService } from './media/loose-episodes';
 import { MediaController } from './media/media.controller';
 import { MediaService } from './media/media.service';
 import { PlayableService } from './media/playable.service';
@@ -42,6 +43,9 @@ import { TmdbAdminController, TmdbItemController } from './tmdb/controllers';
 import { TmdbItemService } from './tmdb/item.service';
 import { TmdbProcessor } from './tmdb/processor';
 import { TmdbService } from './tmdb/tmdb.service';
+import { TvmazeAdminController, TvmazeItemController } from './tvmaze/controllers';
+import { TvmazeItemService } from './tvmaze/item.service';
+import { TvmazeService } from './tvmaze/tvmaze.service';
 import { UploadsController } from './uploads/uploads.controller';
 import { UploadsService } from './uploads/uploads.service';
 
@@ -64,6 +68,7 @@ export class AppModule {
         JobsController,
         UploadsController,
         InboxController,
+        LooseEpisodesController,
         MediaController,
         ArtworkController,
         StreamController,
@@ -71,6 +76,8 @@ export class AppModule {
         DiscoveryController,
         TmdbAdminController,
         TmdbItemController,
+        TvmazeAdminController,
+        TvmazeItemController,
       ],
       providers: [
         { provide: ENV, useValue: env },
@@ -97,12 +104,15 @@ export class AppModule {
         CardsService,
         HomeService,
         PlayableService,
+        LooseEpisodesService,
         MediaService,
         ArtworkService,
         ProgressService,
         TmdbService,
         TmdbItemService,
         TmdbProcessor,
+        TvmazeService,
+        TvmazeItemService,
       ],
     };
   }

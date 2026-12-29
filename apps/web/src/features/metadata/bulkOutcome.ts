@@ -4,6 +4,9 @@ import type { Job, Paged, TmdbBulkJobResult } from '@/lib/types';
 
 export type BulkOutcome = { tone: 'info' | 'warning' | 'danger'; text: string };
 
+/** Teto da procura: cobre lotes empurrados para trás por muitas tarefas de obras novas. */
+const MAX_PAGES = 10;
+
 const unconfirmed = (canSeeJobs: boolean): BulkOutcome => ({
   tone: 'info',
   text: `A busca não está mais em andamento. ${
@@ -13,7 +16,8 @@ const unconfirmed = (canSeeJobs: boolean): BulkOutcome => ({
 
 function describe(job: Job): BulkOutcome | null {
   if (job.status === 'FAILED') {
-    return { tone: 'danger', text: `A busca falhou. ${job.error ?? 'Veja os detalhes em Processamento.'} Parte das obras pode ter sido atualizada.` };
+    const reason = job.error ?? 'Veja os detalhes em Processamento.';
+    return { tone: 'danger', text: `A busca falhou. ${reason} Parte das obras pode ter sido atualizada.` };
   }
   if (job.status === 'CANCELLED') return { tone: 'warning', text: 'A busca foi cancelada antes de terminar.' };
   const result = job.result as Partial<TmdbBulkJobResult> | null;
@@ -33,9 +37,15 @@ function describe(job: Job): BulkOutcome | null {
 export async function bulkOutcome(jobId: string, canSeeJobs: boolean): Promise<BulkOutcome> {
   if (!canSeeJobs) return unconfirmed(false);
   try {
-    const { items } = await apiFetch<Paged<Job>>('/api/admin/jobs?type=METADATA&limit=100');
-    const job = items.find((entry) => entry.id === jobId);
-    return (job && describe(job)) || unconfirmed(true);
+    for (let page = 1; page <= MAX_PAGES; page += 1) {
+      const { items, totalPages } = await apiFetch<Paged<Job>>(
+        `/api/admin/jobs?type=METADATA&limit=100${page > 1 ? `&page=${page}` : ''}`,
+      );
+      const job = items.find((entry) => entry.id === jobId);
+      if (job) return describe(job) ?? unconfirmed(true);
+      if (!(page < totalPages)) break;
+    }
+    return unconfirmed(true);
   } catch {
     return unconfirmed(true);
   }

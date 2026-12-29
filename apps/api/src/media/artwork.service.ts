@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { TMDB_IMAGES } from '@nexora/catalog';
+import { isDownloadedImage } from '@nexora/catalog';
 import type { ArtworkType } from '@nexora/database';
 import type { SessionUser } from '@nexora/shared';
 import type { Request, Response } from 'express';
@@ -12,7 +12,7 @@ import { notFound } from '../core/errors';
 import { PrismaService } from '../core/prisma.service';
 
 /** Só os formatos gravados pelo Nexora: nada de outras subpastas, `..` ou caminhos absolutos. */
-const LOCAL_PATH = /^(thumbnails\/[0-9a-f-]{36}|tmdb\/[0-9a-f]{32})\.jpg$/;
+const LOCAL_PATH = /^((thumbnails\/[0-9a-f-]{36}|(tmdb|tvmaze)\/[0-9a-f]{32})\.jpg|tvmaze\/[0-9a-f]{32}\.png)$/;
 
 const missing = () => notFound('Arte não encontrada.');
 
@@ -43,7 +43,7 @@ export class ArtworkService {
 
     let handle = await this.open(artwork.localPath);
     let stale = false;
-    if (!handle && artwork.localPath.startsWith(`${TMDB_IMAGES}/`)) {
+    if (!handle && isDownloadedImage(artwork.localPath)) {
       // Sumiu do cache e pode não voltar (sem conexão ou consentimento): o quadro do vídeo cobre.
       handle = await this.openFrame(artwork);
       stale = handle !== null;
@@ -52,10 +52,10 @@ export class ArtworkService {
     try {
       const info = await handle.stat();
       if (!info.isFile()) throw missing();
-      response.setHeader('Content-Type', 'image/jpeg');
+      response.setHeader('Content-Type', !stale && artwork.localPath.endsWith('.png') ? 'image/png' : 'image/jpeg');
       response.setHeader('Content-Length', info.size);
       // O id muda quando a imagem é refeita, então a URL nunca fica desatualizada. A reserva não é
-      // guardada: a mesma URL volta a mostrar a imagem do TMDB quando ela for reposta.
+      // guardada: a mesma URL volta a mostrar a imagem baixada quando ela for reposta.
       response.setHeader('Cache-Control', stale ? 'private, no-cache' : 'private, max-age=604800, immutable');
       if (request.method === 'HEAD') {
         response.end();

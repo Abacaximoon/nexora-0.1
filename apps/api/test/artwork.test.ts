@@ -186,7 +186,8 @@ describe('URLs de arte na API', () => {
       playbackProgress: { findMany: async () => [] },
     };
     const tmdb = { ready: async () => false };
-    const detail = await new MediaService(prisma as never, {} as never, tmdb as never).detail('m', admin);
+    const service = new MediaService(prisma as never, {} as never, tmdb as never, tmdb as never);
+    const detail = await service.detail('m', admin);
     expect(detail).toMatchObject({ posterUrl: '/api/artwork/p', backdropUrl: '/api/artwork/b' });
     expect(detail.series!.seasons[0]!.episodes[0]!.stillUrl).toBe('/api/artwork/s');
   });

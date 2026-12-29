@@ -8,7 +8,7 @@ import { Pagination } from '@/components/ui/pagination';
 import { Select } from '@/components/ui/select';
 import { EmptyState, ErrorState, Notice } from '@/components/ui/states';
 import { useToast } from '@/components/ui/toast';
-import { JOB_STATUS, JOB_TYPES, resultSummary } from '@/features/admin/jobs';
+import { JOB_STATUS, JOB_TYPES, PROVIDERS, resultSummary } from '@/features/admin/jobs';
 import { apiFetch } from '@/lib/api';
 import { formatDate } from '@/lib/format';
 import { useDocumentTitle } from '@/lib/hooks';
@@ -84,9 +84,10 @@ export default function JobsPage() {
           <ul className="ui-rows panel divide-y divide-line" aria-busy={jobs.isPlaceholderData}>
             {jobs.data.items.map((job) => {
               const status = JOB_STATUS[job.status];
-              const summary = resultSummary(job.result);
+              const summary = resultSummary(job.result, job.provider);
               const running = action.isPending && action.variables.id === job.id;
-              const name = JOB_TYPES[job.type] ?? job.type;
+              const type = JOB_TYPES[job.type] ?? job.type;
+              const name = job.provider ? `${type} · ${PROVIDERS[job.provider]}` : type;
               return (
                 <li key={job.id} className="flex flex-col gap-2 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">

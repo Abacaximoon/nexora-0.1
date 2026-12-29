@@ -18,6 +18,11 @@ describe('resultSummary', () => {
     expect(resultSummary(null)).toBeNull();
   });
 
+  it('nomeia o fornecedor informado pela tarefa', () => {
+    expect(resultSummary({ outcome: 'matched' }, 'tvmaze')).toBe('Obra vinculada ao TVmaze');
+    expect(resultSummary({ outcome: 'notFound' }, 'tvmaze')).toBe('Nada encontrado no TVmaze');
+  });
+
   it('resume as tarefas do TMDB, de uma obra ou do acervo', () => {
     expect(resultSummary({ outcome: 'matched' })).toBe('Obra vinculada ao TMDB');
     expect(resultSummary({ outcome: 'ambiguous' })).toBe('Mais de um resultado: escolha na obra');

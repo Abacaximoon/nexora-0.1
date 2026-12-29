@@ -96,6 +96,7 @@ export interface Job {
   attempts: number;
   result: unknown;
   targetId: string | null;
+  provider?: 'tmdb' | 'tvmaze' | null;
   createdAt: string;
   startedAt: string | null;
   finishedAt: string | null;
@@ -254,7 +255,65 @@ export interface TmdbItemState {
 export interface CommunityRating {
   /** 0 a 10. */
   average: number;
-  votes: number;
+  /** `null`: o fornecedor não informa a contagem. */
+  votes: number | null;
+  source?: 'tmdb' | 'tvmaze';
+}
+
+// ---------- TVmaze ----------
+
+export interface MetadataAttribution {
+  provider: 'tvmaze';
+  name: 'TVmaze';
+  url: string;
+  license: 'CC BY-SA 4.0';
+  licenseUrl: string;
+}
+
+/** `GET /api/admin/tvmaze`. Sem credencial: `ready` é o próprio consentimento. */
+export interface TvmazeSettings {
+  consent: boolean;
+  consentedAt: string | null;
+  autoEnrich: boolean;
+  ready: boolean;
+  lastError: string | null;
+  counts: { total: number; matched: number; ambiguous: number; notFound: number; unlinked: number; pending: number };
+  activeJob: { jobId: string; status: 'QUEUED' | 'RUNNING'; progress: number } | null;
+  attribution: MetadataAttribution;
+}
+
+export interface TvmazeSearchResult {
+  tvmazeId: number;
+  title: string;
+  year: number | null;
+  overview: string | null;
+  /** Rota autenticada da própria API. */
+  posterUrl: string | null;
+  network: string | null;
+  language: string | null;
+  url: string;
+}
+
+export interface TvmazeItemState {
+  status: TmdbMatchStatus;
+  tvmazeId: number | null;
+  manual: boolean;
+  fetchedAt: string | null;
+  error: string | null;
+  /** Só para quem tem `media.edit_metadata`. */
+  ready?: boolean;
+}
+
+export interface LooseEpisode {
+  itemId: string;
+  title: string;
+  fileName: string;
+  season: number;
+  episode: number;
+  /** Numeração sem temporada. */
+  absolute: boolean;
+  /** O episódio já existe: entra como outra versão. */
+  exists: boolean;
 }
 
 export interface CastMember {
@@ -596,6 +655,9 @@ export interface MediaDetail {
   playableFileId: string | null;
   /** Ausentes em servidores sem a integração com o TMDB. */
   tmdb?: TmdbItemState;
+  /** `null` quando não é série; ausente em servidores anteriores à 0.2.7. */
+  tvmaze?: TvmazeItemState | null;
+  attribution?: MetadataAttribution | null;
   rating?: CommunityRating | null;
   cast?: CastMember[];
 }

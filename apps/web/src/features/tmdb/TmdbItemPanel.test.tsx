@@ -34,7 +34,7 @@ describe('dados do TMDB na obra', () => {
     setup(state({ ready: false }));
     for (const name of ['Procurar no TMDB', 'Atualizar dados']) {
       expect(button(name)).toBeDisabled();
-      expect(button(name)).toHaveAccessibleDescription(/administrador.*credencial.*Administração › TMDB/);
+      expect(button(name)).toHaveAccessibleDescription(/administrador.*credencial.*Administração › Metadados/);
     }
     expect(button('Desvincular')).toBeEnabled();
   });
@@ -43,7 +43,7 @@ describe('dados do TMDB na obra', () => {
     setup(state({ ready: true }));
     expect(button('Procurar no TMDB')).toBeEnabled();
     expect(button('Atualizar dados')).toBeEnabled();
-    expect(screen.queryByText(/Administração › TMDB/)).toBeNull();
+    expect(screen.queryByText(/Administração › Metadados/)).toBeNull();
   });
 
   it('não envia o ano quando o campo é apagado', async () => {

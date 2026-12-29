@@ -11,7 +11,7 @@ export function quickLinks(can: (permission: string) => boolean) {
   ];
 }
 
-export type AdminPageKey = 'overview' | 'libraries' | 'storage' | 'users' | 'sessions' | 'logs' | 'jobs' | 'appearance' | 'tmdb';
+export type AdminPageKey = 'overview' | 'libraries' | 'storage' | 'users' | 'sessions' | 'logs' | 'jobs' | 'appearance' | 'metadata';
 
 export const ADMIN_PAGES = [
   { key: 'overview', path: '', label: 'Visão geral', icon: Gauge, permissions: ['admin.overview'] },
@@ -21,7 +21,7 @@ export const ADMIN_PAGES = [
   { key: 'jobs', path: 'jobs', label: 'Processamento', icon: Activity, permissions: ['admin.access'] },
   { key: 'sessions', path: 'sessions', label: 'Sessões', icon: MonitorSmartphone, permissions: ['session.manage'] },
   { key: 'appearance', path: 'appearance', label: 'Aparência', icon: Palette, permissions: ['settings.manage'] },
-  { key: 'tmdb', path: 'tmdb', label: 'TMDB', icon: Clapperboard, permissions: ['settings.manage'] },
+  { key: 'metadata', path: 'metadata', label: 'Metadados', icon: Clapperboard, permissions: ['settings.manage'] },
   { key: 'logs', path: 'logs', label: 'Registros', icon: ScrollText, permissions: ['logs.view'] },
 ] satisfies { key: AdminPageKey; path: string; label: string; icon: unknown; permissions: string[] }[];
 

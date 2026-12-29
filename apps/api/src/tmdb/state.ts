@@ -1,9 +1,16 @@
-import { TMDB } from '@nexora/catalog';
+import { providerOf, TMDB } from '@nexora/catalog';
 import type { Prisma, PrismaClient } from '@nexora/database';
-import type { CommunityRating, TmdbItemState, TmdbMatchStatus, TmdbMediaKind } from '@nexora/shared';
+import type {
+  CommunityRating,
+  MetadataProvider,
+  TmdbItemState,
+  TmdbMatchStatus,
+  TmdbMediaKind,
+  TvmazeItemState,
+} from '@nexora/shared';
 import type { Fields, Snapshot } from './fields';
 
-/** `ExternalMetadata.payload` do provedor "tmdb". */
+/** `ExternalMetadata.payload` dos fornecedores "tmdb" e "tvmaze". */
 export interface TmdbPayload {
   status: TmdbMatchStatus;
   /** Vínculo escolhido pelo usuário. */
@@ -17,13 +24,15 @@ export interface TmdbPayload {
   /** Títulos anteriores (normalizados). */
   aliases: string[];
   rating: CommunityRating | null;
+  /** Página de origem (TVmaze). */
+  url?: string | null;
   original: Fields;
   applied: Fields;
   episodes: Record<string, Snapshot>;
   seasons: Record<string, Snapshot>;
 }
 
-export type MetadataRow = { externalId: string; payload: Prisma.JsonValue; fetchedAt: Date };
+export type MetadataRow = { externalId: string; payload: Prisma.JsonValue; fetchedAt: Date; provider?: string };
 
 export function readPayload(row: Pick<MetadataRow, 'payload'> | null | undefined): TmdbPayload {
   const value = (row?.payload ?? {}) as unknown as Partial<TmdbPayload>;
@@ -36,6 +45,7 @@ export function readPayload(row: Pick<MetadataRow, 'payload'> | null | undefined
     error: value.error ?? null,
     aliases: value.aliases ?? [],
     rating: value.rating ?? null,
+    url: value.url ?? null,
     original: value.original ?? {},
     applied: value.applied ?? {},
     episodes: value.episodes ?? {},
@@ -63,12 +73,29 @@ export function itemState(row: MetadataRow | null | undefined): TmdbItemState {
   };
 }
 
-/** Serializa as gravações do TMDB de uma obra. Sempre antes da trava do catálogo. */
+export function tvmazeState(row: MetadataRow | null | undefined): TvmazeItemState {
+  const { tmdbId, mediaType: _mediaType, ...state } = itemState(row);
+  return { ...state, tvmazeId: tmdbId };
+}
+
+/** Vinculada ou com pedido pendente: os dados da obra são desse fornecedor. */
+export const holds = (row: Pick<MetadataRow, 'payload'>) => ['MATCHED', 'PENDING'].includes(readPayload(row).status);
+
+/** Outro fornecedor já é o dono das informações desta obra? */
+export const heldElsewhere = (rows: MetadataRow[], provider: MetadataProvider) =>
+  rows.some((row) => row.provider !== undefined && row.provider !== provider && holds(row));
+
+/**
+ * Serializa as gravações de informações externas de uma obra, de qualquer fornecedor. Sempre antes
+ * da trava do catálogo.
+ */
 export async function lockTmdb(tx: Prisma.TransactionClient, itemId: string): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`nexora.tmdb:${itemId}`}))`;
 }
 
-const key = (mediaItemId: string) => ({ mediaItemId_provider: { mediaItemId, provider: TMDB } });
+const key = (mediaItemId: string, provider: MetadataProvider) => ({
+  mediaItemId_provider: { mediaItemId, provider },
+});
 
 /** `allow` decide, já sob a trava da obra, se o pedido ainda vale. Devolve false sem gravar nada. */
 export async function markPending(
@@ -76,10 +103,11 @@ export async function markPending(
   itemId: string,
   requested: string | null,
   allow?: (tx: Prisma.TransactionClient, row: MetadataRow | null) => Promise<boolean>,
+  provider: MetadataProvider = TMDB,
 ): Promise<boolean> {
   return prisma.$transaction(async (tx) => {
     await lockTmdb(tx, itemId);
-    const row = await tx.externalMetadata.findUnique({ where: key(itemId) });
+    const row = await tx.externalMetadata.findUnique({ where: key(itemId, provider) });
     if (allow && !(await allow(tx, row))) return false;
     const current = readPayload(row);
     const payload = asJson({
@@ -91,36 +119,44 @@ export async function markPending(
       error: null,
     });
     await tx.externalMetadata.upsert({
-      where: key(itemId),
-      create: { mediaItemId: itemId, provider: TMDB, externalId: '', payload },
+      where: key(itemId, provider),
+      create: { mediaItemId: itemId, provider, externalId: '', payload },
       update: { payload },
     });
     return true;
   });
 }
 
-/** Há um job de informações mais novo que este para a mesma obra? Então o pedido atual é dele. */
+/**
+ * Há um job mais novo, do mesmo fornecedor, para a mesma obra? Então o pedido atual é dele.
+ */
 export async function superseded(
   db: Pick<Prisma.TransactionClient, 'processingJob'>,
-  job: { id: string; targetId: string | null; createdAt: Date },
+  job: { id: string; targetId: string | null; createdAt: Date; payload?: Prisma.JsonValue },
 ): Promise<boolean> {
-  const newer = await db.processingJob.count({
+  const newer = await db.processingJob.findMany({
     where: { type: 'METADATA', targetId: job.targetId, id: { not: job.id }, createdAt: { gt: job.createdAt } },
+    select: { payload: true },
   });
-  return newer > 0;
+  return newer.some((other) => providerOf(other.payload) === providerOf(job.payload));
 }
 
 /** O pedido pendente não vai acontecer: volta ao estado anterior, guardando o motivo. */
-export async function restorePending(prisma: PrismaClient, itemId: string, error: string | null): Promise<void> {
+export async function restorePending(
+  prisma: PrismaClient,
+  itemId: string,
+  error: string | null,
+  provider: MetadataProvider = TMDB,
+): Promise<void> {
   await prisma.$transaction(async (tx) => {
     await lockTmdb(tx, itemId);
-    const row = await tx.externalMetadata.findUnique({ where: key(itemId) });
+    const row = await tx.externalMetadata.findUnique({ where: key(itemId, provider) });
     if (!row) return;
     const current = readPayload(row);
     const pending = current.status === 'PENDING';
     if (!pending && error === null) return;
     await tx.externalMetadata.update({
-      where: key(itemId),
+      where: key(itemId, provider),
       data: {
         payload: asJson({
           ...current,

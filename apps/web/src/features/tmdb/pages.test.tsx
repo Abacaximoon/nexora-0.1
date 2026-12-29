@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import TmdbPage from '@/pages/admin/TmdbPage';
+import { TmdbPanel as TmdbPage } from './TmdbPanel';
 import { MediaPage } from '@/pages/MediaPage';
 import { renderApp } from '@/testing/app';
 import { CastList } from './CastList';

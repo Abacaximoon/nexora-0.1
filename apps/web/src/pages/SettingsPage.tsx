@@ -10,6 +10,7 @@ import { VersionLabel } from '@/components/brand/VersionLabel';
 import { useCan, useCurrentUser, useSetupStatus } from '@/features/auth/session';
 import { useLibraries } from '@/features/libraries/queries';
 import { TmdbAttribution } from '@/features/tmdb/TmdbAttribution';
+import { TvmazeAttribution } from '@/features/tvmaze/TvmazeAttribution';
 import { useUpdatePreferences } from '@/features/ui/queries';
 import { VariantPicker } from '@/features/ui/VariantPicker';
 import { useDocumentTitle } from '@/lib/hooks';
@@ -156,6 +157,7 @@ export function SettingsPage() {
               Créditos
             </h3>
             <TmdbAttribution />
+            <TvmazeAttribution />
           </section>
         </Card>
       </section>

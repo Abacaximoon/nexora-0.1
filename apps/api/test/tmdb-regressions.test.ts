@@ -54,9 +54,10 @@ describe('repetir um pedido manual de informações', () => {
     const prisma = {
       $transaction: async (run: (tx: unknown) => unknown) => run(prisma),
       $executeRaw: async () => 0,
-      processingJob: { findUnique: async () => job, count: async () => newer },
+      processingJob: { findUnique: async () => job, findMany: async () => Array.from({ length: newer }, () => ({ payload: {} })) },
       mediaItem: { count: async () => 1 },
       externalMetadata: {
+        findMany: async () => [structuredClone(state.row)],
         findUnique: async () => structuredClone(state.row),
         upsert: async ({ update }: { update: Partial<Row> }) => void Object.assign(state.row, update),
         update: async ({ data }: { data: Partial<Row> }) => void Object.assign(state.row, data),
@@ -75,7 +76,7 @@ describe('repetir um pedido manual de informações', () => {
       },
     };
     const audit = { record: vi.fn() };
-    const service = new JobsService(prisma as never, queue as never, audit as never, tmdb as never);
+    const service = new JobsService(prisma as never, queue as never, audit as never, tmdb as never, {} as never);
     return { service, queue, state, audit };
   }
 
@@ -152,13 +153,23 @@ describe('cancelar um job de informações', () => {
     const prisma = {
       $transaction: async (run: (tx: unknown) => unknown) => run(prisma),
       $executeRaw: async () => 0,
-      processingJob: { findUnique: async () => job, updateMany: async () => ({ count: 1 }), count: async () => newer },
+      processingJob: {
+        findUnique: async () => job,
+        updateMany: async () => ({ count: 1 }),
+        findMany: async () => Array.from({ length: newer }, () => ({ payload: {} })),
+      },
       externalMetadata: {
         findUnique: async () => ({ externalId: '', payload: { status: 'PENDING', requested: 'movie:9' } }),
         update: restored,
       },
     };
-    const service = new JobsService(prisma as never, { remove: vi.fn() } as never, { record: vi.fn() } as never, {} as never);
+    const service = new JobsService(
+      prisma as never,
+      { remove: vi.fn() } as never,
+      { record: vi.fn() } as never,
+      {} as never,
+      {} as never,
+    );
     await service.cancel(JOB, user);
     return restored;
   }
@@ -231,7 +242,7 @@ describe('falha de um job já substituído', () => {
         updateMany: async () => ({ count: 1 }),
         findUniqueOrThrow: async () => ({ id: JOB, targetId: ITEM, createdAt: AT, payload: { itemId: ITEM } }),
         update: async () => ({}),
-        count: async () => newer,
+        findMany: async () => Array.from({ length: newer }, () => ({ payload: {} })),
       },
       externalMetadata: {
         findUnique: async () => ({ externalId: '', payload: { status: 'PENDING', requested: 'movie:9' } }),

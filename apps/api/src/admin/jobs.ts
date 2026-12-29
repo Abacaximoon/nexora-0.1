@@ -1,7 +1,7 @@
 import { Controller, Get, HttpCode, Injectable, Param, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
 import { ApiCookieAuth, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
-import { metadataRequest } from '@nexora/catalog';
-import type { ProcessingJob } from '@nexora/database';
+import { metadataRequest, providerOf } from '@nexora/catalog';
+import type { Prisma, ProcessingJob } from '@nexora/database';
 import type { SessionUser } from '@nexora/shared';
 import { IsIn } from 'class-validator';
 import type { Response } from 'express';
@@ -13,8 +13,9 @@ import { Optional, PageQueryDto } from '../core/pagination';
 import { PrismaService } from '../core/prisma.service';
 import { QueueService } from '../core/queue.service';
 import type { AuthContext } from '../core/request';
-import { markPending, restorePending, superseded } from '../tmdb/state';
+import { heldElsewhere, markPending, restorePending, superseded, type MetadataRow } from '../tmdb/state';
 import { TmdbService } from '../tmdb/tmdb.service';
+import { TvmazeService } from '../tvmaze/tvmaze.service';
 
 const STATUSES = ['QUEUED', 'RUNNING', 'COMPLETED', 'FAILED', 'CANCELLED'] as const;
 const TYPES = ['SCAN', 'PROBE', 'METADATA', 'THUMBNAIL', 'SUBTITLE', 'TRANSCODE', 'BACKUP', 'IMPORT', 'CLEANUP'] as const;
@@ -36,6 +37,7 @@ const toDto = (job: ProcessingJob) => ({
   attempts: job.attempts,
   result: job.result,
   targetId: job.targetId,
+  provider: job.type === 'METADATA' ? providerOf(job.payload) : null,
   createdAt: job.createdAt.toISOString(),
   startedAt: job.startedAt?.toISOString() ?? null,
   finishedAt: job.finishedAt?.toISOString() ?? null,
@@ -48,6 +50,7 @@ export class JobsService {
     private readonly queue: QueueService,
     private readonly audit: AuditService,
     private readonly tmdb: TmdbService,
+    private readonly tvmaze: TvmazeService,
   ) {}
 
   async scan(libraryId: string, user: SessionUser) {
@@ -115,27 +118,37 @@ export class JobsService {
    * pendente com o mesmo vínculo. Só se nada mudou na obra desde então.
    */
   private async retryMetadata(job: ProcessingJob) {
+    const provider = providerOf(job.payload);
     // Sem consentimento ou credencial o job só falharia de novo.
-    await this.tmdb.client();
+    await (provider === 'tvmaze' ? this.tvmaze.client() : this.tmdb.client());
     const request = job.targetId === 'bulk' ? undefined : metadataRequest(job.payload);
     if (!request) return this.requeue(job);
 
     const itemId = job.targetId!;
     const since = Date.parse(request.requestedAt);
-    const marked = await markPending(this.prisma, itemId, request.requested, async (tx, row) => {
+    const allow = async (tx: Prisma.TransactionClient, row: MetadataRow | null) => {
       // Pendente: outro pedido em andamento. Data mais nova: vinculada ou desvinculada depois.
       const status = (row?.payload as { status?: string } | null | undefined)?.status;
       if (status === 'PENDING' || (row && row.fetchedAt.getTime() > since)) return false;
+      // Vinculada a outro fornecedor nesse meio-tempo.
+      const rows = await tx.externalMetadata.findMany({ where: { mediaItemId: itemId } });
+      if (heldElsewhere(rows, provider)) return false;
       return !(await superseded(tx, job)) && (await tx.mediaItem.count({ where: { id: itemId } })) > 0;
-    });
+    };
+    const marked = await markPending(this.prisma, itemId, request.requested, allow, provider);
     if (!marked) {
       throw conflict('JOB_NOT_RETRYABLE', 'A obra mudou depois deste pedido. Refaça o pedido na página da obra.');
     }
     try {
-      const payload = { itemId, requested: request.requested, requestedAt: new Date().toISOString() };
+      const payload = {
+        itemId,
+        ...(provider === 'tvmaze' ? { provider } : {}),
+        requested: request.requested,
+        requestedAt: new Date().toISOString(),
+      };
       return await this.queue.enqueue({ type: 'METADATA', targetId: itemId, payload });
     } catch (error) {
-      await restorePending(this.prisma, itemId, job.error);
+      await restorePending(this.prisma, itemId, job.error, provider);
       throw error;
     }
   }
@@ -150,7 +163,7 @@ export class JobsService {
     await this.queue.remove(id);
     const single = job.type === 'METADATA' && job.targetId && job.targetId !== 'bulk';
     if (single && !(await superseded(this.prisma, job))) {
-      await restorePending(this.prisma, job.targetId!, null);
+      await restorePending(this.prisma, job.targetId!, null, providerOf(job.payload));
     }
     if (job.type === 'IMPORT' && job.targetId) {
       await this.prisma.uploadSession.updateMany({

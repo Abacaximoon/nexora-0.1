@@ -1,13 +1,22 @@
 import { Injectable } from '@nestjs/common';
-import { artworkUrlOfType, availabilityOf, TMDB } from '@nexora/catalog';
+import { artworkUrlOfType, availabilityOf, TMDB, TVMAZE } from '@nexora/catalog';
 import type { Prisma } from '@nexora/database';
-import { normalizeSearchText, slugify, type CastMember, type SessionUser } from '@nexora/shared';
+import {
+  normalizeSearchText,
+  slugify,
+  TVMAZE_ATTRIBUTION,
+  type CastMember,
+  type CommunityRating,
+  type MetadataAttribution,
+  type SessionUser,
+} from '@nexora/shared';
 import { can, visibleItems } from '../core/access';
 import { AuditService } from '../core/audit.service';
 import { conflict, notFound } from '../core/errors';
 import { PrismaService } from '../core/prisma.service';
-import { itemState, readPayload } from '../tmdb/state';
+import { itemState, readPayload, tvmazeState, type MetadataRow } from '../tmdb/state';
 import { TmdbService } from '../tmdb/tmdb.service';
+import { TvmazeService } from '../tvmaze/tvmaze.service';
 import type { UpdateEpisodeDto, UpdateMediaDto } from './media.dto';
 import { playableVersion, toProgress, toVersionDto, versionInclude } from './playable.service';
 
@@ -20,7 +29,7 @@ const detailInclude = (userId: string) =>
     favorites: { where: { userId } },
     watchlist: { where: { userId } },
     versions: { include: versionInclude, orderBy: { createdAt: 'asc' } },
-    externalMetadata: { where: { provider: TMDB } },
+    externalMetadata: true,
     credits: {
       where: { role: { in: ['ACTOR', 'DIRECTOR', 'WRITER'] } },
       include: { person: { include: { artwork: true } } },
@@ -44,12 +53,25 @@ const detailInclude = (userId: string) =>
 
 const day = (value: Date | null | undefined) => value?.toISOString().slice(0, 10) ?? null;
 
+/** Nota e crédito vêm de quem gravou os dados que a obra exibe. */
+function provenance(tmdb: MetadataRow | undefined, tvmaze: MetadataRow | undefined) {
+  const fromTmdb = readPayload(tmdb).rating;
+  const show = readPayload(tvmaze);
+  const rating: CommunityRating | null = fromTmdb
+    ? { ...fromTmdb, source: TMDB }
+    : show.rating && { ...show.rating, source: TVMAZE };
+  // A URL só existe enquanto há dados do TVmaze gravados.
+  const attribution: MetadataAttribution | null = show.url ? { ...TVMAZE_ATTRIBUTION, url: show.url } : null;
+  return { rating, attribution };
+}
+
 @Injectable()
 export class MediaService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly tmdb: TmdbService,
+    private readonly tvmaze: TvmazeService,
   ) {}
 
   async assertVisible(id: string, user: SessionUser): Promise<void> {
@@ -69,7 +91,14 @@ export class MediaService {
     });
     const progressOf = (playableId: string) => toProgress(progress.find((p) => p.playableId === playableId));
     const preferred = playableVersion(item.versions);
-    const readiness = can(user, 'media.edit_metadata') ? { ready: await this.tmdb.ready() } : {};
+    const editor = can(user, 'media.edit_metadata');
+    const readiness = editor ? { ready: await this.tmdb.ready() } : {};
+    const tmdbRow = item.externalMetadata.find((row) => row.provider === TMDB);
+    const tvmazeRow = item.externalMetadata.find((row) => row.provider === TVMAZE);
+    const tvmaze =
+      item.type === 'SERIES'
+        ? { ...tvmazeState(tvmazeRow), ...(editor ? { ready: await this.tvmaze.ready() } : {}) }
+        : null;
 
     return {
       id: item.id,
@@ -91,8 +120,9 @@ export class MediaService {
       backdropUrl: artworkUrlOfType(item.artwork, 'BACKDROP'),
       genres: item.genres.map((g) => g.genre.name).sort(),
       lockedFields: item.lockedFields,
-      tmdb: { ...itemState(item.externalMetadata[0]), ...readiness },
-      rating: readPayload(item.externalMetadata[0]).rating,
+      tmdb: { ...itemState(tmdbRow), ...readiness },
+      tvmaze,
+      ...provenance(tmdbRow, tvmazeRow),
       cast: item.credits.map((credit) => ({
         id: credit.personId,
         name: credit.person.name,

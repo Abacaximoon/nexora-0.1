@@ -1,4 +1,4 @@
-import { enqueueArtworkJob, type QueueData } from '@nexora/catalog';
+import { enqueueArtworkJob, enqueueAutoMetadata, type QueueData } from '@nexora/catalog';
 import type { AppEnv } from '@nexora/config';
 import type { Prisma, PrismaClient } from '@nexora/database';
 import type { PathGuard } from '@nexora/media';
@@ -8,6 +8,8 @@ export interface Context {
   env: AppEnv;
   prisma: PrismaClient;
   queue: Queue<QueueData>;
+  /** Consumida pela API. */
+  metadataQueue: Queue<QueueData>;
   guard: PathGuard;
 }
 
@@ -19,6 +21,15 @@ export async function queueArtwork({ prisma, queue }: Context, fileId: string, f
     await enqueueArtworkJob(prisma, queue, fileId, force);
   } catch (error) {
     log('warn', 'Miniatura não enfileirada', { fileId, error: (error as Error).message });
+  }
+}
+
+/** Informações externas também são acessórias. */
+export async function queueMetadata({ prisma, metadataQueue }: Context, mediaItemId: string): Promise<void> {
+  try {
+    await enqueueAutoMetadata(prisma, metadataQueue, mediaItemId);
+  } catch (error) {
+    log('warn', 'Informações não enfileiradas', { mediaItemId, error: (error as Error).message });
   }
 }
 

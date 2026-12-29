@@ -27,7 +27,7 @@ async function setup(options: { visibleAfter: number; storedChecksum: boolean })
     checksum: options.storedChecksum ? checksum : null,
     modifiedAt: (await stat(existing)).mtime,
     storageLocation: { path: dir },
-    version: { mediaItemId: 'm1', episode: null, mediaItem: { sortTitle: 'x', year: null } },
+    version: { mediaItemId: 'm1', episode: null, mediaItem: { sortTitle: 'x', year: null, externalMetadata: [] } },
   };
   let transactions = 0;
   const mediaFile = {

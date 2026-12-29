@@ -38,6 +38,10 @@ import { StorageController } from './storage/storage.controller';
 import { StorageService } from './storage/storage.service';
 import { StreamController } from './stream/stream.controller';
 import { HealthController } from './system/health.controller';
+import { TmdbAdminController, TmdbItemController } from './tmdb/controllers';
+import { TmdbItemService } from './tmdb/item.service';
+import { TmdbProcessor } from './tmdb/processor';
+import { TmdbService } from './tmdb/tmdb.service';
 import { UploadsController } from './uploads/uploads.controller';
 import { UploadsService } from './uploads/uploads.service';
 
@@ -65,6 +69,8 @@ export class AppModule {
         StreamController,
         ProgressController,
         DiscoveryController,
+        TmdbAdminController,
+        TmdbItemController,
       ],
       providers: [
         { provide: ENV, useValue: env },
@@ -94,6 +100,9 @@ export class AppModule {
         MediaService,
         ArtworkService,
         ProgressService,
+        TmdbService,
+        TmdbItemService,
+        TmdbProcessor,
       ],
     };
   }

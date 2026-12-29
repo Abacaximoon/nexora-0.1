@@ -534,6 +534,8 @@ model Person {
   id      String    @id @default(uuid()) @db.Uuid
   name    String
   bio     String?
+  /// Identidade no provedor de informações, ex.: "tmdb:287".
+  externalId String? @unique
   credits Credit[]
   artwork Artwork[]
 

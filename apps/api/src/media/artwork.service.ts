@@ -9,8 +9,8 @@ import { ENV, type AppEnv } from '../core/env';
 import { notFound } from '../core/errors';
 import { PrismaService } from '../core/prisma.service';
 
-/** Só o formato gravado pelo worker: nada de subpastas, `..` ou caminhos absolutos. */
-const LOCAL_PATH = /^thumbnails\/[0-9a-f-]{36}\.jpg$/;
+/** Só os formatos gravados pelo Nexora: nada de outras subpastas, `..` ou caminhos absolutos. */
+const LOCAL_PATH = /^(thumbnails\/[0-9a-f-]{36}|tmdb\/[0-9a-f]{32})\.jpg$/;
 
 const missing = () => notFound('Arte não encontrada.');
 
@@ -28,7 +28,12 @@ export class ArtworkService {
       where: {
         id,
         localPath: { not: null },
-        OR: [{ mediaItem: access }, { episode: { season: { series: { mediaItem: access } } } }],
+        OR: [
+          { mediaItem: access },
+          { season: { series: { mediaItem: access } } },
+          { episode: { season: { series: { mediaItem: access } } } },
+          { person: { credits: { some: { mediaItem: access } } } },
+        ],
       },
       select: { localPath: true },
     });

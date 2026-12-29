@@ -98,7 +98,8 @@ async function reconcileJobs(context: Context): Promise<number> {
   const { prisma, queue } = context;
   const olderThan = new Date(Date.now() - 30_000);
   const active = await prisma.processingJob.findMany({
-    where: { status: { in: ['QUEUED', 'RUNNING'] }, createdAt: { lt: olderThan } },
+    // METADATA pertence à fila da API, que recupera os próprios jobs.
+    where: { type: { not: 'METADATA' }, status: { in: ['QUEUED', 'RUNNING'] }, createdAt: { lt: olderThan } },
     take: 500,
   });
   let recovered = 0;

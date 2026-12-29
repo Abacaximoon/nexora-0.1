@@ -1,7 +1,9 @@
 import { Inject, Injectable, OnModuleDestroy } from '@nestjs/common';
 import {
+  createMetadataQueue,
   createQueue,
   enqueueJob,
+  enqueueMetadataJob,
   redisConnection,
   type JobRequest,
   type QueueData,
@@ -15,6 +17,7 @@ import { PrismaService } from './prisma.service';
 export class QueueService implements OnModuleDestroy {
   private connection?: Redis;
   private queue?: Queue<QueueData>;
+  private metadataQueue?: Queue<QueueData>;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -27,14 +30,24 @@ export class QueueService implements OnModuleDestroy {
     return this.queue;
   }
 
+  /** Fila consumida pela própria API (informações externas). */
+  get metadata(): Queue<QueueData> {
+    this.connection ??= redisConnection(this.env.redisUrl);
+    this.metadataQueue ??= createMetadataQueue(this.connection);
+    return this.metadataQueue;
+  }
+
   enqueue(request: JobRequest) {
-    return enqueueJob(this.prisma, this.bull, request);
+    if (request.type !== 'METADATA') return enqueueJob(this.prisma, this.bull, request);
+    return request.targetId === 'bulk'
+      ? enqueueJob(this.prisma, this.metadata, request)
+      : enqueueMetadataJob(this.prisma, this.metadata, request.targetId);
   }
 
   async remove(jobId: string): Promise<void> {
     // Com o Redis fora do ar o worker ainda ignora o job pelo status no banco.
     await Promise.race([
-      this.bull.remove(jobId),
+      Promise.all([this.bull.remove(jobId), this.metadata.remove(jobId)]),
       new Promise((resolve) => setTimeout(resolve, 2000).unref()),
     ]).catch(() => undefined);
   }

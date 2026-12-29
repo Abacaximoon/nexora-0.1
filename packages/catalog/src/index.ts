@@ -4,6 +4,7 @@ export * from './duplicates';
 export * from './import';
 export * from './inbox';
 export * from './jobs';
+export * from './metadata';
 export * from './register';
 export * from './selection';
 export * from './uploads';

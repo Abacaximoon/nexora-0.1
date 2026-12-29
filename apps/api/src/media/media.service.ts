@@ -1,11 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import { artworkUrlOfType, availabilityOf } from '@nexora/catalog';
+import { artworkUrlOfType, availabilityOf, TMDB } from '@nexora/catalog';
 import type { Prisma } from '@nexora/database';
-import { normalizeSearchText, slugify, type SessionUser } from '@nexora/shared';
-import { visibleItems } from '../core/access';
+import { normalizeSearchText, slugify, type CastMember, type SessionUser } from '@nexora/shared';
+import { can, visibleItems } from '../core/access';
 import { AuditService } from '../core/audit.service';
 import { conflict, notFound } from '../core/errors';
 import { PrismaService } from '../core/prisma.service';
+import { itemState, readPayload } from '../tmdb/state';
+import { TmdbService } from '../tmdb/tmdb.service';
 import type { UpdateEpisodeDto, UpdateMediaDto } from './media.dto';
 import { playableVersion, toProgress, toVersionDto, versionInclude } from './playable.service';
 
@@ -18,11 +20,18 @@ const detailInclude = (userId: string) =>
     favorites: { where: { userId } },
     watchlist: { where: { userId } },
     versions: { include: versionInclude, orderBy: { createdAt: 'asc' } },
+    externalMetadata: { where: { provider: TMDB } },
+    credits: {
+      where: { role: { in: ['ACTOR', 'DIRECTOR', 'WRITER'] } },
+      include: { person: { include: { artwork: true } } },
+      orderBy: { position: 'asc' },
+    },
     series: {
       include: {
         seasons: {
           orderBy: { number: 'asc' },
           include: {
+            artwork: true,
             episodes: {
               orderBy: { number: 'asc' },
               include: { artwork: true, versions: { include: versionInclude, orderBy: { createdAt: 'asc' } } },
@@ -40,6 +49,7 @@ export class MediaService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly tmdb: TmdbService,
   ) {}
 
   async assertVisible(id: string, user: SessionUser): Promise<void> {
@@ -59,6 +69,7 @@ export class MediaService {
     });
     const progressOf = (playableId: string) => toProgress(progress.find((p) => p.playableId === playableId));
     const preferred = playableVersion(item.versions);
+    const readiness = can(user, 'media.edit_metadata') ? { ready: await this.tmdb.ready() } : {};
 
     return {
       id: item.id,
@@ -80,6 +91,15 @@ export class MediaService {
       backdropUrl: artworkUrlOfType(item.artwork, 'BACKDROP'),
       genres: item.genres.map((g) => g.genre.name).sort(),
       lockedFields: item.lockedFields,
+      tmdb: { ...itemState(item.externalMetadata[0]), ...readiness },
+      rating: readPayload(item.externalMetadata[0]).rating,
+      cast: item.credits.map((credit) => ({
+        id: credit.personId,
+        name: credit.person.name,
+        character: credit.characterName,
+        role: credit.role as CastMember['role'],
+        profileUrl: artworkUrlOfType(credit.person.artwork, 'PROFILE'),
+      })),
       progress: item.type === 'SERIES' ? null : progressOf(item.id),
       isFavorite: item.favorites.length > 0,
       isInWatchlist: item.watchlist.length > 0,
@@ -89,6 +109,7 @@ export class MediaService {
           number: season.number,
           title: season.title,
           overview: season.overview,
+          posterUrl: artworkUrlOfType(season.artwork, 'POSTER'),
           episodeCount: season.episodes.length,
           episodes: season.episodes.map((episode) => ({
             id: episode.id,

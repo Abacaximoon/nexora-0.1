@@ -9,6 +9,7 @@ import { Notice } from '@/components/ui/states';
 import { VersionLabel } from '@/components/brand/VersionLabel';
 import { useCan, useCurrentUser, useSetupStatus } from '@/features/auth/session';
 import { useLibraries } from '@/features/libraries/queries';
+import { TmdbAttribution } from '@/features/tmdb/TmdbAttribution';
 import { useUpdatePreferences } from '@/features/ui/queries';
 import { VariantPicker } from '@/features/ui/VariantPicker';
 import { useDocumentTitle } from '@/lib/hooks';
@@ -150,6 +151,12 @@ export function SettingsPage() {
           <VersionLabel className="text-base font-semibold text-fg" />
           <Notice tone="warning">{DEV_NOTICE}</Notice>
           {setup?.version && <p className="text-xs text-muted">Versão técnica: {setup.version}</p>}
+          <section aria-labelledby="creditos" className="flex flex-col gap-2 border-t border-line pt-3">
+            <h3 id="creditos" className="text-sm font-semibold">
+              Créditos
+            </h3>
+            <TmdbAttribution />
+          </section>
         </Card>
       </section>
     </div>

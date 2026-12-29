@@ -1,6 +1,7 @@
 import type { Prisma } from '@nexora/database';
 import { qualityLabel, type Identity, type ProbeResult } from '@nexora/media';
 import { normalizeSearchText } from '@nexora/shared';
+import { titled, tmdbAliases, TMDB } from './metadata';
 import { preferredVersionId } from './selection';
 
 type Tx = Prisma.TransactionClient;
@@ -47,6 +48,10 @@ export async function lockCatalog(tx: Tx, libraryId: string): Promise<void> {
 
 const json = (value: unknown) => value as Prisma.InputJsonValue;
 
+const withAliases = {
+  externalMetadata: { where: { provider: TMDB }, select: { payload: true } },
+} satisfies Prisma.MediaItemInclude;
+
 async function findOrCreateItem(tx: Tx, libraryId: string, identity: CatalogIdentity, probe: ProbeResult) {
   const type = identity.kind === 'episode' ? 'SERIES' : identity.mediaType;
   const sortTitle = normalizeSearchText(identity.title);
@@ -62,7 +67,7 @@ async function findOrCreateItem(tx: Tx, libraryId: string, identity: CatalogIden
               where: {
                 libraryId,
                 type,
-                sortTitle,
+                ...titled(sortTitle),
                 versions: {
                   some: {
                     durationSeconds: {
@@ -73,12 +78,19 @@ async function findOrCreateItem(tx: Tx, libraryId: string, identity: CatalogIden
                 },
               },
               orderBy: { createdAt: 'asc' },
+              include: withAliases,
             })
           : []
-        : await tx.mediaItem.findMany({ where: { libraryId, type, sortTitle }, orderBy: { createdAt: 'asc' } });
+        : await tx.mediaItem.findMany({
+            where: { libraryId, type, ...titled(sortTitle) },
+            orderBy: { createdAt: 'asc' },
+            include: withAliases,
+          });
   // Ano ausente de um lado não impede o reaproveitamento; anos diferentes separam obras.
   const existing =
     candidates.find((item) => item.year === identity.year) ??
+    // Ano corrigido pelo TMDB: o arquivo ainda traz o ano anterior.
+    candidates.find((item) => tmdbAliases(item.externalMetadata[0]?.payload).originalYear === identity.year && identity.year !== null) ??
     candidates.find((item) => identity.year === null || item.year === null);
   if (existing) return existing;
 

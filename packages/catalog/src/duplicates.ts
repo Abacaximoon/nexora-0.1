@@ -1,6 +1,7 @@
 import type { Prisma, PrismaClient } from '@nexora/database';
 import { computeSha256, type PathGuard } from '@nexora/media';
 import { stat } from 'node:fs/promises';
+import { TMDB, tmdbAliases } from './metadata';
 import { lockCatalog } from './register';
 
 type Tx = Prisma.TransactionClient;
@@ -14,7 +15,10 @@ export const inLibrary = (libraryId: string): Prisma.MediaVersionWhereInput => (
 export interface Duplicate {
   mediaItemId: string;
   sortTitle: string;
+  /** Títulos anteriores à troca pelo TMDB. */
+  aliases: string[];
   year: number | null;
+  originalYear: number | null;
   episode: { season: number; number: number } | null;
 }
 
@@ -33,13 +37,19 @@ export interface DuplicateQuery {
   own?: { storageLocationId: string; relativePath: string };
 }
 
+const itemFields = {
+  sortTitle: true,
+  year: true,
+  externalMetadata: { where: { provider: TMDB }, select: { payload: true } },
+} satisfies Prisma.MediaItemSelect;
+
 const candidateInclude = {
   storageLocation: { select: { path: true } },
   version: {
     include: {
-      mediaItem: { select: { sortTitle: true, year: true } },
+      mediaItem: { select: itemFields },
       episode: {
-        include: { season: { include: { series: { include: { mediaItem: { select: { sortTitle: true, year: true } } } } } } },
+        include: { season: { include: { series: { include: { mediaItem: { select: itemFields } } } } } },
       },
     },
   },
@@ -108,6 +118,7 @@ export async function withDuplicates<T>(
               mediaItemId: version.mediaItemId ?? version.episode!.season.seriesId,
               sortTitle: item.sortTitle,
               year: item.year,
+              ...tmdbAliases(item.externalMetadata[0]?.payload),
               episode: version.episode
                 ? { season: version.episode.season.number, number: version.episode.number }
                 : null,

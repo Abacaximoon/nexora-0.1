@@ -33,7 +33,7 @@ import {
 } from '@nexora/media';
 import { stat } from 'node:fs/promises';
 import path from 'node:path';
-import { log, PermanentError, queueArtwork, type Context, type Report } from './context';
+import { log, PermanentError, queueArtwork, queueMetadata, type Context, type Report } from './context';
 
 const STILL_COPYING_MS = 5000;
 
@@ -52,11 +52,14 @@ interface Counters {
 
 /** A cópia apontaria para a mesma obra ou episódio do arquivo já existente. */
 function sameTarget(duplicate: Duplicate, identity: Identity): boolean {
-  if (duplicate.sortTitle !== normalizeSearchText(identity.title)) return false;
+  if (![duplicate.sortTitle, ...duplicate.aliases].includes(normalizeSearchText(identity.title))) return false;
   if (identity.kind === 'episode') {
     return duplicate.episode?.season === identity.season && duplicate.episode.number === identity.episode;
   }
-  return !duplicate.episode && (!duplicate.year || !identity.year || duplicate.year === identity.year);
+  return (
+    !duplicate.episode &&
+    (!duplicate.year || !identity.year || [duplicate.year, duplicate.originalYear].includes(identity.year))
+  );
 }
 
 const gone = (file: string) =>
@@ -176,6 +179,7 @@ async function indexFile(
 
   let duplicateOf: string | null = null;
   let indexedFileId: string | null = null;
+  let indexedItemId: string | null = null;
   if (probe && identification.identity) {
     const identity = identification.identity;
     let checksum: string | null = null;
@@ -196,12 +200,14 @@ async function indexFile(
         data: { status: 'IMPORTED', mediaItemId: result.mediaItemId, error: null },
       });
       indexedFileId = result.fileId;
+      indexedItemId = result.mediaItemId;
       return 'indexed' as const;
     });
     if (typeof outcome === 'string') {
       counters[outcome] += 1;
       // Só depois da transação confirmada: o job precisa encontrar o arquivo no banco.
       if (outcome === 'indexed' && indexedFileId) await queueArtwork(context, indexedFileId);
+      if (outcome === 'indexed' && indexedItemId) await queueMetadata(context, indexedItemId);
       return;
     }
     duplicateOf = outcome.duplicateOf;

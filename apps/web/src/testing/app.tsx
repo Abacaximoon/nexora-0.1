@@ -44,6 +44,8 @@ export interface AppOptions {
   sections?: HomeSection[];
   libraries?: Library[];
   path?: string;
+  /** Responde no lugar do servidor sintético padrão. */
+  fetch?: (url: string, init?: RequestInit) => Promise<Response>;
 }
 
 export function renderApp(ui: ReactNode, options: AppOptions = {}) {
@@ -56,7 +58,8 @@ export function renderApp(ui: ReactNode, options: AppOptions = {}) {
   }));
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (url: string) => {
+    options.fetch ??
+      vi.fn(async (url: string) => {
       const body = url.startsWith('/api/home')
         ? { sections }
         : url.startsWith('/api/inbox')
@@ -94,5 +97,5 @@ export function renderApp(ui: ReactNode, options: AppOptions = {}) {
       </ToastProvider>
     </QueryClientProvider>,
   );
-  return { ...result, openSend };
+  return { ...result, openSend, client };
 }

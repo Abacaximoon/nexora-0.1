@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Badge, Progress, SkeletonList } from '@/components/ui/display';
 import { PageHeader } from '@/components/ui/headers';
@@ -92,6 +93,15 @@ export default function JobsPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="font-sans text-sm font-semibold tracking-normal">{name}</h2>
                       <Badge tone={status.tone}>{status.label}</Badge>
+                      {job.type === 'METADATA' &&
+                        job.targetId &&
+                        (job.targetId === 'bulk' ? (
+                          <span className="text-sm text-muted">Lote do acervo</span>
+                        ) : (
+                          <Link to={`/media/${encodeURIComponent(job.targetId)}`} className="text-sm underline">
+                            Abrir obra
+                          </Link>
+                        ))}
                     </div>
                     {(job.status === 'FAILED' || job.status === 'CANCELLED') && (
                       <Button size="sm" loading={running} disabled={action.isPending} onClick={() => action.mutate({ id: job.id, kind: 'retry' })}>

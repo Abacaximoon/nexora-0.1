@@ -26,6 +26,7 @@ const SessionsPage = lazy(() => import('@/pages/admin/SessionsPage'));
 const LogsPage = lazy(() => import('@/pages/admin/LogsPage'));
 const JobsPage = lazy(() => import('@/pages/admin/JobsPage'));
 const AppearancePage = lazy(() => import('@/pages/admin/AppearancePage'));
+const TmdbPage = lazy(() => import('@/pages/admin/TmdbPage'));
 const InboxPage = lazy(() => import('@/pages/InboxPage'));
 
 const adminElements = {
@@ -37,6 +38,7 @@ const adminElements = {
   logs: <LogsPage />,
   jobs: <JobsPage />,
   appearance: <AppearancePage />,
+  tmdb: <TmdbPage />,
 };
 
 export const router = createBrowserRouter([

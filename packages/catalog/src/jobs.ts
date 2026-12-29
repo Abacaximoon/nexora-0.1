@@ -3,6 +3,8 @@ import { Queue } from 'bullmq';
 import Redis from 'ioredis';
 
 export const QUEUE_NAME = 'nexora';
+/** Informações externas: processada só pela API, que é quem tem acesso à internet. */
+export const METADATA_QUEUE_NAME = 'nexora-metadata';
 export const MAX_ATTEMPTS = 3;
 
 export const JOB_NAMES = {
@@ -11,6 +13,7 @@ export const JOB_NAMES = {
   PROBE: 'reprocess-inbox',
   CLEANUP: 'cleanup',
   THUMBNAIL: 'thumbnail',
+  METADATA: 'metadata',
 } as const;
 
 /**

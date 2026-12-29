@@ -122,6 +122,115 @@ export interface SetupSkipResponse {
   credentials: { email: string; password: string };
 }
 
+// ---------- TMDB ----------
+
+export const TMDB_LANGUAGE = 'pt-BR';
+
+/** Aviso exigido pelos termos do TMDB onde os dados são creditados. */
+export const TMDB_ATTRIBUTION = 'Este produto usa a API do TMDB, mas não é endossado nem certificado pelo TMDB.';
+
+export type TmdbMediaKind = 'movie' | 'tv';
+export type TmdbMatchStatus = 'NONE' | 'PENDING' | 'MATCHED' | 'AMBIGUOUS' | 'NOT_FOUND' | 'UNLINKED';
+
+/** `GET /api/admin/tmdb`. A credencial nunca é devolvida. */
+export interface TmdbSettings {
+  configured: boolean;
+  /** 'env': definida no servidor; o painel não troca nem remove. */
+  source: 'env' | 'panel' | null;
+  credentialType: 'token' | 'key' | null;
+  /** Há uma credencial salva que não pode ser decifrada. */
+  credentialUnreadable: boolean;
+  consent: boolean;
+  consentedAt: string | null;
+  autoEnrich: boolean;
+  /** Credencial e consentimento presentes: chamadas ao TMDB liberadas. */
+  ready: boolean;
+  language: typeof TMDB_LANGUAGE;
+  lastError: string | null;
+  counts: {
+    total: number;
+    matched: number;
+    ambiguous: number;
+    notFound: number;
+    unlinked: number;
+    pending: number;
+  };
+  /** Reprocessamento em lote em andamento. */
+  activeJob: { jobId: string; status: 'QUEUED' | 'RUNNING'; progress: number } | null;
+  attribution: string;
+}
+
+export interface TmdbSettingsUpdate {
+  consent?: boolean;
+  autoEnrich?: boolean;
+}
+
+export interface TmdbTestResult {
+  ok: boolean;
+  message: string;
+}
+
+export interface TmdbJobRef {
+  jobId: string;
+  status: 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
+}
+
+export interface TmdbSearchResult {
+  tmdbId: number;
+  mediaType: TmdbMediaKind;
+  title: string;
+  originalTitle: string | null;
+  year: number | null;
+  overview: string | null;
+  /** Rota autenticada da própria API. */
+  posterUrl: string | null;
+}
+
+export interface TmdbItemState {
+  status: TmdbMatchStatus;
+  tmdbId: number | null;
+  mediaType: TmdbMediaKind | null;
+  manual: boolean;
+  fetchedAt: string | null;
+  error: string | null;
+  /**
+   * Credencial e consentimento presentes. Só vem em `GET /api/media/:id` para quem pode editar
+   * metadados; ausente para os demais.
+   */
+  ready?: boolean;
+}
+
+export type TmdbOutcome = 'matched' | 'ambiguous' | 'notFound' | 'skipped';
+
+/** `result` de um job METADATA de uma obra (`targetId` = id da obra). */
+export interface TmdbItemJobResult {
+  outcome: TmdbOutcome;
+}
+
+/** `result` do reprocessamento em lote (`targetId` = "bulk"). */
+export interface TmdbBulkJobResult {
+  total: number;
+  matched: number;
+  ambiguous: number;
+  notFound: number;
+  skipped: number;
+  failed: number;
+}
+
+export interface CommunityRating {
+  /** 0 a 10. */
+  average: number;
+  votes: number;
+}
+
+export interface CastMember {
+  id: string;
+  name: string;
+  character: string | null;
+  role: 'ACTOR' | 'DIRECTOR' | 'WRITER';
+  profileUrl: string | null;
+}
+
 export interface LibraryFolderDto {
   id: string;
   storageLocationId: string;

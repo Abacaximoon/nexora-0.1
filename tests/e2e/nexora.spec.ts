@@ -462,6 +462,11 @@ test.describe.serial('Nexora de ponta a ponta', () => {
     await page.goto('/settings');
     await expect(page.getByRole('radio', { name: 'Seguir o padrão do servidor' })).toBeChecked();
     await expect(page.getByRole('main').getByText(VERSION_NAME)).toBeVisible();
+    // Atribuição exigida pelo TMDB: aviso literal em inglês e logo local.
+    const credits = page.getByRole('region', { name: 'Créditos' });
+    await expect(credits.getByText('This product uses the TMDB API but is not endorsed or certified by TMDB.')).toBeVisible();
+    const logo = credits.getByRole('img', { name: 'The Movie Database (TMDB)' });
+    await expect.poll(() => logo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
     for (const name of ['Minimalista', 'Beta']) {
       await expect(page.getByRole('radio', { name, exact: true })).toHaveAccessibleDescription(/^Menu lateral/);
     }

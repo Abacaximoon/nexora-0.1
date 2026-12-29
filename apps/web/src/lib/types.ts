@@ -164,6 +164,107 @@ export interface SetupStatus {
   skipAvailable?: boolean;
 }
 
+// ---------- TMDB ----------
+
+export type TmdbMediaKind = 'movie' | 'tv';
+export type TmdbMatchStatus = 'NONE' | 'PENDING' | 'MATCHED' | 'AMBIGUOUS' | 'NOT_FOUND' | 'UNLINKED';
+
+/** `GET /api/admin/tmdb`. A credencial nunca é devolvida. */
+export interface TmdbSettings {
+  configured: boolean;
+  /** 'env': definida no servidor; o painel não troca nem remove. */
+  source: 'env' | 'panel' | null;
+  credentialType: 'token' | 'key' | null;
+  /** Há uma credencial salva que não pode ser decifrada. */
+  credentialUnreadable: boolean;
+  consent: boolean;
+  consentedAt: string | null;
+  autoEnrich: boolean;
+  /** Credencial e consentimento presentes: chamadas ao TMDB liberadas. */
+  ready: boolean;
+  language: 'pt-BR';
+  lastError: string | null;
+  counts: {
+    total: number;
+    matched: number;
+    ambiguous: number;
+    notFound: number;
+    unlinked: number;
+    pending: number;
+  };
+  /** Reprocessamento em lote em andamento. */
+  activeJob: { jobId: string; status: 'QUEUED' | 'RUNNING'; progress: number } | null;
+  attribution: string;
+}
+
+export interface TmdbSettingsUpdate {
+  consent?: boolean;
+  autoEnrich?: boolean;
+}
+
+export interface TmdbTestResult {
+  ok: boolean;
+  message: string;
+}
+
+export interface TmdbJobRef {
+  jobId: string;
+  status: 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
+}
+
+export interface TmdbSearchResult {
+  tmdbId: number;
+  mediaType: TmdbMediaKind;
+  title: string;
+  originalTitle: string | null;
+  year: number | null;
+  overview: string | null;
+  /** Rota autenticada da própria API. */
+  posterUrl: string | null;
+}
+
+export type TmdbOutcome = 'matched' | 'ambiguous' | 'notFound' | 'skipped';
+
+/** `result` de um job METADATA concluído de uma obra. */
+export interface TmdbItemJobResult {
+  outcome: TmdbOutcome;
+}
+
+/** `result` de um job METADATA concluído de um lote (`targetId: 'bulk'`). */
+export interface TmdbBulkJobResult {
+  total: number;
+  matched: number;
+  ambiguous: number;
+  notFound: number;
+  skipped: number;
+  failed: number;
+}
+
+export interface TmdbItemState {
+  /** Só para quem tem `media.edit_metadata`: há credencial e consentimento. */
+  ready?: boolean;
+  status: TmdbMatchStatus;
+  tmdbId: number | null;
+  mediaType: TmdbMediaKind | null;
+  manual: boolean;
+  fetchedAt: string | null;
+  error: string | null;
+}
+
+export interface CommunityRating {
+  /** 0 a 10. */
+  average: number;
+  votes: number;
+}
+
+export interface CastMember {
+  id: string;
+  name: string;
+  character: string | null;
+  role: 'ACTOR' | 'DIRECTOR' | 'WRITER';
+  profileUrl: string | null;
+}
+
 export interface LibraryFolder {
   id: string;
   storageLocationId: string;
@@ -464,6 +565,7 @@ export interface Season {
   overview: string | null;
   episodeCount: number;
   episodes: Episode[];
+  posterUrl?: string | null;
 }
 
 export interface MediaDetail {
@@ -492,6 +594,10 @@ export interface MediaDetail {
   series: { seasons: Season[] } | null;
   versions: MediaVersionInfo[];
   playableFileId: string | null;
+  /** Ausentes em servidores sem a integração com o TMDB. */
+  tmdb?: TmdbItemState;
+  rating?: CommunityRating | null;
+  cast?: CastMember[];
 }
 
 export interface PlaybackResume {

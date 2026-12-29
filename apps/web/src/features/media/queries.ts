@@ -99,7 +99,8 @@ export function useMediaDetail(id: string | undefined) {
     queryKey: mediaKey(id ?? ''),
     queryFn: ({ signal }) => apiFetch<MediaDetail>(`/api/media/${encodeURIComponent(id!)}`, { signal }),
     enabled: Boolean(id),
-    refetchInterval: detailArtworkInterval,
+    // Enquanto o TMDB processa a obra, pergunta de novo; depois valem as regras das miniaturas.
+    refetchInterval: (query) => (query.state.data?.tmdb?.status === 'PENDING' ? 2_000 : detailArtworkInterval(query)),
   });
 }
 

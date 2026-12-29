@@ -107,7 +107,12 @@ describe('GET /api/artwork/:id', () => {
     expect(findFirst.mock.calls[0]![0].where).toEqual({
       id: ID,
       localPath: { not: null },
-      OR: [{ mediaItem: access }, { episode: { season: { series: { mediaItem: access } } } }],
+      OR: [
+        { mediaItem: access },
+        { season: { series: { mediaItem: access } } },
+        { episode: { season: { series: { mediaItem: access } } } },
+        { person: { credits: { some: { mediaItem: access } } } },
+      ],
     });
   });
 
@@ -172,13 +177,16 @@ describe('URLs de arte na API', () => {
       favorites: [],
       watchlist: [],
       versions: [],
-      series: { seasons: [{ id: 't', number: 1, episodes: [episode] }] },
+      externalMetadata: [],
+      credits: [],
+      series: { seasons: [{ id: 't', number: 1, artwork: [], episodes: [episode] }] },
     };
     const prisma = {
       mediaItem: { findFirst: async () => item },
       playbackProgress: { findMany: async () => [] },
     };
-    const detail = await new MediaService(prisma as never, {} as never).detail('m', admin);
+    const tmdb = { ready: async () => false };
+    const detail = await new MediaService(prisma as never, {} as never, tmdb as never).detail('m', admin);
     expect(detail).toMatchObject({ posterUrl: '/api/artwork/p', backdropUrl: '/api/artwork/b' });
     expect(detail.series!.seasons[0]!.episodes[0]!.stillUrl).toBe('/api/artwork/s');
   });
@@ -217,6 +225,7 @@ describe('caixa de entrada', () => {
       {
         inboxFile: { findFirst: async () => row },
         library: { findFirst: async () => ({ id: 'l', type: 'MOVIE' }) },
+        serverSetting: { findUnique: async () => null },
       } as never,
       { guard: {} } as never,
       queue as never,

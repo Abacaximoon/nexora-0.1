@@ -35,6 +35,20 @@ export interface AppEnv {
    * `false` com `NODE_ENV=production`. Não habilitar em servidor exposto.
    */
   setupSkip: boolean;
+  /** Configuração persistente que não vai para o banco (ex.: chave que cifra a credencial do TMDB). */
+  configDir: string;
+  /** Credencial do TMDB definida no servidor; vence a salva no painel. Nunca registrar. */
+  tmdbCredential: string | null;
+  /** Simulador do TMDB em testes: só fora de produção e só em loopback. */
+  tmdbTestUrl: string | null;
+}
+
+/** Token de leitura (JWT) ou chave v3 (32 hexadecimais). */
+export function tmdbCredentialType(value: string): 'token' | 'key' | null {
+  if (/^[0-9a-f]{32}$/i.test(value)) return 'key';
+  return value.length <= 2000 && /^eyJ[\w-]+\.[\w-]+\.[\w-]+$|^[\w-]{16,}\.[\w-]{16,}\.[\w-]{16,}$/.test(value)
+    ? 'token'
+    : null;
 }
 
 /** Raiz do repositório (ou /app na imagem): base para caminhos relativos, igual na API e no worker. */
@@ -100,6 +114,16 @@ export function loadEnv(
     return raw === 'true';
   };
 
+  const tmdbCredential = source.NEXORA_TMDB_CREDENTIAL?.trim() || null;
+  if (tmdbCredential && !tmdbCredentialType(tmdbCredential)) {
+    problems.push('NEXORA_TMDB_CREDENTIAL não é uma chave v3 nem um token de leitura do TMDB');
+  }
+  // Recebe a credencial: nunca pode apontar para fora desta máquina.
+  const tmdbTestUrl = source.NEXORA_TMDB_TEST_URL?.trim() || null;
+  if (tmdbTestUrl && (nodeEnv === 'production' || !/^http:\/\/(127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(tmdbTestUrl))) {
+    problems.push('NEXORA_TMDB_TEST_URL só vale fora de produção, em loopback (http://127.0.0.1:porta)');
+  }
+
   const env: AppEnv = {
     nodeEnv,
     host,
@@ -124,6 +148,9 @@ export function loadEnv(
     requestTimeoutSeconds: integer('NEXORA_REQUEST_TIMEOUT_SECONDS', 6 * 3600, 60, 7 * 86_400),
     jobRetentionDays: integer('NEXORA_JOB_RETENTION_DAYS', 30, 1, 3650),
     setupSkip: flag('NEXORA_SETUP_SKIP', nodeEnv !== 'production'),
+    configDir: path.resolve(PROJECT_ROOT, source.NEXORA_CONFIG_DIR?.trim() || 'data/config'),
+    tmdbCredential,
+    tmdbTestUrl,
   };
 
   if (problems.length) throw new Error(`Configuração inválida:\n- ${problems.join('\n- ')}`);

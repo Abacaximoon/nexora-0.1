@@ -63,6 +63,36 @@ test('NEXORA_SETUP_SKIP explícito vence o padrão, e só aceita true ou false',
   }
 });
 
+test('diretório de configuração: data/config ou o informado', () => {
+  assert.match(loadEnv(base, false).configDir, /[\\/]data[\\/]config$/);
+  const custom = join(work, 'minha-config');
+  assert.equal(loadEnv({ ...base, NEXORA_CONFIG_DIR: custom }, false).configDir, custom);
+});
+
+test('credencial do TMDB é opcional, validada e nunca repetida no erro', () => {
+  // Valores sintéticos no formato esperado.
+  const key = 'a'.repeat(32);
+  const token = ['b'.repeat(20), 'c'.repeat(40), 'd'.repeat(20)].join('.');
+  assert.equal(loadEnv(base, false).tmdbCredential, null);
+  assert.equal(loadEnv({ ...base, NEXORA_TMDB_CREDENTIAL: `  ${key} ` }, false).tmdbCredential, key);
+  assert.equal(loadEnv({ ...base, NEXORA_TMDB_CREDENTIAL: token }, false).tmdbCredential, token);
+  assert.throws(
+    () => loadEnv({ ...base, NEXORA_TMDB_CREDENTIAL: 'valor-invalido' }, false),
+    (error) => /NEXORA_TMDB_CREDENTIAL/.test(error.message) && !error.message.includes('valor-invalido'),
+  );
+});
+
+test('o simulador do TMDB só é aceito fora de produção e em loopback', () => {
+  const url = (NEXORA_TMDB_TEST_URL, NODE_ENV = 'test') =>
+    loadEnv({ ...base, NODE_ENV, NEXORA_TMDB_TEST_URL }, false).tmdbTestUrl;
+  assert.equal(url('http://127.0.0.1:9999'), 'http://127.0.0.1:9999');
+  assert.equal(url(''), null);
+  for (const bad of ['https://outro.exemplo', 'http://192.168.0.2:80', 'http://127.0.0.1.exemplo:80', 'http://127.0.0.1:80/x']) {
+    assert.throws(() => url(bad), /NEXORA_TMDB_TEST_URL/, bad);
+  }
+  assert.throws(() => url('http://127.0.0.1:9999', 'production'), /NEXORA_TMDB_TEST_URL/);
+});
+
 test('a API usa o host configurado', () => {
   const main = readFileSync(join(root, 'apps/api/src/main.ts'), 'utf8');
   assert.match(main, /app\.listen\(env\.port, env\.host\)/);

@@ -14,6 +14,8 @@ import { episodeCode, findContinueEpisode, getResumeDecision, orderSeasons, watc
 import { useMediaDetail, useSetFlag } from '@/features/media/queries';
 import { StaleNotice } from '@/features/media/StaleNotice';
 import { TechnicalSheet, versionLabel } from '@/features/media/TechnicalSheet';
+import { CastList } from '@/features/tmdb/CastList';
+import { ratingLabel, TmdbItemPanel } from '@/features/tmdb/TmdbItemPanel';
 import { formatClock, formatDuration } from '@/lib/format';
 import { useDocumentTitle } from '@/lib/hooks';
 import type { Episode, MediaDetail } from '@/lib/types';
@@ -85,6 +87,7 @@ function Detail({ media }: { media: MediaDetail }) {
     !isSeries && media.runtimeMinutes ? formatDuration(media.runtimeMinutes * 60) : null,
     isSeries && seasons.length ? `${seasons.filter((entry) => entry.number > 0).length || seasons.length} temporada(s)` : null,
     media.contentRating,
+    media.rating ? ratingLabel(media.rating) : null,
   ].filter(Boolean);
 
   const unavailable = media.availability === 'UNAVAILABLE';
@@ -225,7 +228,16 @@ function Detail({ media }: { media: MediaDetail }) {
           >
             {season?.number === 0 ? 'Especiais' : season ? `Temporada ${season.number}` : 'Episódios'}
           </SectionTitle>
-          {season?.overview && <p className="mb-2 max-w-3xl text-sm text-muted">{season.overview}</p>}
+          {(season?.posterUrl || season?.overview) && (
+            <div className="mb-2 flex items-start gap-3">
+              {season.posterUrl && (
+                <div className="aspect-2/3 w-20 shrink-0 overflow-hidden rounded-md bg-surface">
+                  <Artwork src={season.posterUrl} title={`Temporada ${season.number}`} showTitle={false} />
+                </div>
+              )}
+              {season.overview && <p className="max-w-3xl text-sm text-muted">{season.overview}</p>}
+            </div>
+          )}
           {season && season.episodes.length ? (
             <EpisodeList episodes={season.episodes} canWatch={canWatch} onEdit={canEdit ? setEditingEpisode : undefined} />
           ) : (
@@ -233,6 +245,9 @@ function Detail({ media }: { media: MediaDetail }) {
           )}
         </section>
       )}
+
+      <CastList cast={media.cast ?? []} />
+      {canEdit && <TmdbItemPanel media={media} />}
 
       {editing && <MediaEditDialog media={media} onClose={() => setEditing(false)} />}
       {editingEpisode && <EpisodeEditDialog episode={editingEpisode} onClose={() => setEditingEpisode(null)} />}

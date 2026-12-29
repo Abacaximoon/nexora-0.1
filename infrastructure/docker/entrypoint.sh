@@ -17,9 +17,12 @@ if [ "$(id -u)" = "0" ]; then
   if [ -d /media ] && [ "$(stat -c %u /media)" = "0" ] && [ -z "$(ls -A /media)" ]; then
     chown "$PUID:$PGID" /media || echo "Não foi possível ajustar o dono de /media." >&2
   fi
-  for dir in /config /transcode /uploads /backups; do
+  for dir in /transcode /uploads /backups; do
     chown "$PUID:$PGID" "$dir"
   done
+  # /config guarda arquivos do próprio Nexora (chave da credencial do TMDB), que precisam continuar
+  # legíveis depois de uma troca de PUID/PGID. O -R não segue symlinks.
+  chown -R "$PUID:$PGID" /config
   # /cache só tem dados derivados e regeneráveis (miniaturas): o -R (que não segue symlinks) faz o
   # que já existe acompanhar uma troca de PUID/PGID. Falha aqui não impede o início: o worker pode
   # estar trocando um temporário neste instante.

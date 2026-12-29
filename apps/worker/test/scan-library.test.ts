@@ -146,7 +146,7 @@ describe('scan', () => {
         checksum: null,
         modifiedAt,
         storageLocation: { path: dir },
-        version: { mediaItemId: 'm', episode: null, mediaItem: { sortTitle: 'filme', year: 2025 } },
+        version: { mediaItemId: 'm', episode: null, mediaItem: { sortTitle: 'filme', year: 2025, externalMetadata: [] } },
       },
     ]);
     // O hash "gravado" pelo catálogo simulado passa a valer na consulta seguinte.

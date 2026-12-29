@@ -17,4 +17,15 @@ describe('resultSummary', () => {
     expect(resultSummary({})).toBeNull();
     expect(resultSummary(null)).toBeNull();
   });
+
+  it('resume as tarefas do TMDB, de uma obra ou do acervo', () => {
+    expect(resultSummary({ outcome: 'matched' })).toBe('Obra vinculada ao TMDB');
+    expect(resultSummary({ outcome: 'ambiguous' })).toBe('Mais de um resultado: escolha na obra');
+    expect(resultSummary({ outcome: 'notFound' })).toBe('Nada encontrado no TMDB');
+    expect(resultSummary({ outcome: 'skipped' })).toBe('Obra ignorada');
+    expect(resultSummary({ total: 6, matched: 2, ambiguous: 1, notFound: 1, skipped: 1, failed: 1 })).toBe(
+      '6 obras · 2 vinculadas · 1 ambígua · 1 não encontrada · 1 ignorada · 1 com falha',
+    );
+    expect(resultSummary({ total: 1, matched: 0, ambiguous: 0, notFound: 0, skipped: 0, failed: 0 })).toBe('1 obra');
+  });
 });

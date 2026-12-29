@@ -4,6 +4,7 @@ import { Prisma } from '@nexora/database';
 import { MediaError } from '@nexora/media';
 import type { ApiErrorBody } from '@nexora/shared';
 import type { Response } from 'express';
+import { TmdbError } from '../tmdb/client';
 import { AppError } from './errors';
 
 const STATUS_CODES: Record<number, string> = {
@@ -24,6 +25,17 @@ export function toErrorResponse(exception: unknown): { status: number; body: Api
 
   if (exception instanceof AppError) {
     return make(exception.getStatus(), exception.code, exception.message, exception.details);
+  }
+  if (exception instanceof TmdbError) {
+    const [status, code] = (
+      {
+        auth: [502, 'TMDB_AUTH_FAILED'],
+        rate: [429, 'TMDB_RATE_LIMITED'],
+        not_found: [404, 'NOT_FOUND'],
+        unavailable: [502, 'TMDB_UNAVAILABLE'],
+      } as const
+    )[exception.kind];
+    return make(status, code, exception.message);
   }
   if (exception instanceof MediaError) {
     const status = {

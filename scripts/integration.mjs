@@ -14,6 +14,7 @@ import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import * as tus from 'tus-js-client';
+import { startFakeTmdb, tmdbScenario } from './integration-tmdb.mjs';
 
 // Mesma extração do worker (compilada), para conferir o quadro escolhido.
 const { extractThumbnail, pickThumbnailTime, THUMBNAIL_PRESETS } = createRequire(import.meta.url)(
@@ -72,6 +73,12 @@ const freePort = () =>
       server.close(() => done(port));
     });
   });
+
+// ---------- TMDB simulado, em loopback ----------
+const jpegFile = join(work, 'sintetico.jpg');
+execFileSync(ffmpeg, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=blue:s=32x48', '-frames:v', '1', jpegFile]);
+const fakeTmdb = await startFakeTmdb(readFileSync(jpegFile));
+const configDir = join(work, 'config');
 
 // ---------- banco: parte vazia, aplica só a migração inicial e depois atualiza ----------
 const db = new PrismaClient({ datasourceUrl: databaseUrl });
@@ -139,6 +146,10 @@ const env = {
   NEXORA_UPLOAD_RESERVE_BYTES: String(1024 ** 2),
   CORS_ORIGINS: '',
   NEXORA_SETUP_SKIP: 'true',
+  NEXORA_CONFIG_DIR: configDir,
+  // Nunca a credencial de quem roda o teste, e nunca o TMDB real.
+  NEXORA_TMDB_CREDENTIAL: '',
+  NEXORA_TMDB_TEST_URL: fakeTmdb.url,
 };
 let logs = '';
 function start(entry, overrides = {}) {
@@ -1022,6 +1033,29 @@ try {
   const after = (await libraryList(admin)).filter((l) => l.isSystem);
   check('após upgrade: recriada uma vez, reutilizando local e pasta', after.length === 1 && after[0].folderCount === 1 && (await db.storageLocation.count()) === 1, after);
 
+  // ---------- TMDB (simulado) ----------
+  await tmdbScenario({
+    call,
+    check,
+    until,
+    db,
+    idle,
+    settled,
+    sendWhole,
+    libs,
+    configDir,
+    cacheDir: cache,
+    fake: fakeTmdb,
+    logs: () => logs,
+    cookies: { admin, user, guest },
+    makeVideo: (name) => makeVideo(join(sources, name), { pattern: 'testsrc2', size: name.includes('2160p') ? '960x540' : '640x360' }),
+    restartApi: async (overrides) => {
+      await stop(api);
+      api = start('apps/api/dist/main.js', overrides);
+      await until('API', async () => (await call('GET', '/api/health')).status === 200);
+    },
+  });
+
   // ---------- instalação nova sem local nem biblioteca ----------
   await stop(worker);
   await stop(api);
@@ -1060,6 +1094,7 @@ try {
   await db.$disconnect();
   await redis.flushdb();
   redis.disconnect();
+  fakeTmdb.close();
   rmSync(work, { recursive: true, force: true });
   console.log(`\n${passed} verificações OK, ${failures.length} falhas${failures.length ? `: ${failures.join(' | ')}` : ''}`);
   process.exit(failures.length ? 1 : 0);

@@ -5,6 +5,7 @@ import {
   json,
   LibraryMismatchError,
   registerMedia,
+  enqueueAutoMetadata,
   resolveUpload,
   toPosix,
   updateOpenInbox,
@@ -380,6 +381,9 @@ export class InboxService {
         .catch((error: unknown) =>
           this.logger.warn(`Miniatura não enfileirada (${result.fileId}): ${(error as Error).message}`),
         );
+      await enqueueAutoMetadata(this.prisma, this.queue.metadata, result.mediaItemId).catch((error: unknown) =>
+        this.logger.warn(`Informações não enfileiradas (${result.mediaItemId}): ${(error as Error).message}`),
+      );
       return {
         mediaItemId: result.mediaItemId,
         mediaType: result.mediaType,

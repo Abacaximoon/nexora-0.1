@@ -17,6 +17,10 @@ import { enqueueJob, type QueueData } from './jobs';
 
 /** Pasta, dentro do cache, das imagens geradas a partir dos próprios vídeos. */
 const THUMBNAILS = 'thumbnails';
+/** Pasta das imagens baixadas do TMDB, compartilhadas entre obras. */
+export const TMDB_IMAGES = 'tmdb';
+
+const downloaded = (row: { localPath: string | null }) => row.localPath?.startsWith(`${TMDB_IMAGES}/`) ?? false;
 
 export interface ArtworkSource {
   id: string;
@@ -30,10 +34,11 @@ export function artworkUrl(artwork: ArtworkSource): string | null {
   return artwork.remoteUrl ?? (artwork.localPath ? `/api/artwork/${artwork.id}` : null);
 }
 
-/** Entre as artes de um dono, prefere a externa e depois a local do tipo pedido. */
+/** Entre as artes de um dono, prefere a externa, a do TMDB e por último a tirada do vídeo. */
 export function artworkUrlOfType(artwork: ArtworkSource[], type: ArtworkType): string | null {
   const ofType = artwork.filter((entry) => entry.type === type);
-  const chosen = ofType.find((entry) => entry.remoteUrl) ?? ofType.find((entry) => entry.localPath);
+  const chosen =
+    ofType.find((entry) => entry.remoteUrl) ?? ofType.find(downloaded) ?? ofType.find((entry) => entry.localPath);
   return chosen ? artworkUrl(chosen) : null;
 }
 
@@ -217,10 +222,14 @@ async function replaceable(
     where: { ...target.owner, type: target.type },
     select: { id: true, localPath: true, remoteUrl: true },
   });
-  // Arte externa (metadata futura) nunca é trocada por um quadro do vídeo.
+  // Arte externa ou do TMDB nunca é trocada nem apagada por um quadro do vídeo.
   if (rows.some((row) => row.remoteUrl)) return null;
-  if (!target.force && (await usable(cacheDir, rows))) return null;
-  return rows;
+  const fromTmdb = rows.filter(downloaded);
+  if (fromTmdb.length && (await usable(cacheDir, fromTmdb))) return null;
+  // Imagem do TMDB sumida do cache: o quadro do vídeo cobre a falta até ela voltar.
+  const own = rows.filter((row) => !downloaded(row));
+  if (!target.force && (await usable(cacheDir, own))) return null;
+  return own;
 }
 
 async function generate(ctx: ArtworkContext, source: string, duration: number | null, target: Target) {
@@ -342,7 +351,7 @@ export async function generateArtworkForFile(
 }
 
 /** Só os nomes criados aqui (inclusive temporários): arquivos de terceiros nunca são apagados. */
-const OWN_IMAGE = /^[0-9a-f-]{36}(\.tmp-[0-9a-f-]{36})?\.jpg$/;
+const OWN_IMAGE = /^([0-9a-f-]{36}|[0-9a-f]{32})(\.tmp-[0-9a-f-]{36})?\.jpg$/;
 
 /**
  * Apaga imagens geradas que nenhuma arte referencia (obra excluída, job interrompido...). As
@@ -352,25 +361,27 @@ export async function removeOrphanArtwork(
   { prisma, cacheDir }: Pick<ArtworkContext, 'prisma' | 'cacheDir'>,
   { minAgeMs = 3_600_000, now = Date.now() }: { minAgeMs?: number; now?: number } = {},
 ): Promise<number> {
-  const directory = path.join(cacheDir, THUMBNAILS);
-  const entries = await readdir(directory, { withFileTypes: true }).catch(() => []);
   const candidates: string[] = [];
-  for (const entry of entries) {
-    if (!entry.isFile() || !OWN_IMAGE.test(entry.name)) continue;
-    const info = await lstat(path.join(directory, entry.name)).catch(() => null);
-    if (info && now - info.mtimeMs >= minAgeMs) candidates.push(entry.name);
+  for (const folder of [THUMBNAILS, TMDB_IMAGES]) {
+    const directory = path.join(cacheDir, folder);
+    const entries = await readdir(directory, { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      if (!entry.isFile() || !OWN_IMAGE.test(entry.name)) continue;
+      const info = await lstat(path.join(directory, entry.name)).catch(() => null);
+      if (info && now - info.mtimeMs >= minAgeMs) candidates.push(`${folder}/${entry.name}`);
+    }
   }
   if (!candidates.length) return 0;
 
   const rows = await prisma.artwork.findMany({
-    where: { localPath: { startsWith: `${THUMBNAILS}/` } },
+    where: { OR: [THUMBNAILS, TMDB_IMAGES].map((folder) => ({ localPath: { startsWith: `${folder}/` } })) },
     select: { localPath: true },
   });
   const referenced = new Set(rows.map((row) => row.localPath));
   let removed = 0;
   for (const name of candidates) {
-    if (referenced.has(`${THUMBNAILS}/${name}`)) continue;
-    await unlink(path.join(directory, name)).then(
+    if (referenced.has(name)) continue;
+    await unlink(path.join(cacheDir, name)).then(
       () => (removed += 1),
       () => undefined,
     );

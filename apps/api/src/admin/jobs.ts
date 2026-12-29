@@ -12,6 +12,7 @@ import { Optional, PageQueryDto } from '../core/pagination';
 import { PrismaService } from '../core/prisma.service';
 import { QueueService } from '../core/queue.service';
 import type { AuthContext } from '../core/request';
+import { restorePending } from '../tmdb/state';
 
 const STATUSES = ['QUEUED', 'RUNNING', 'COMPLETED', 'FAILED', 'CANCELLED'] as const;
 const TYPES = ['SCAN', 'PROBE', 'METADATA', 'THUMBNAIL', 'SUBTITLE', 'TRANSCODE', 'BACKUP', 'IMPORT', 'CLEANUP'] as const;
@@ -114,6 +115,9 @@ export class JobsService {
     });
     if (!cancelled.count) throw conflict('JOB_NOT_CANCELLABLE', 'Somente jobs na fila podem ser cancelados.');
     await this.queue.remove(id);
+    if (job.type === 'METADATA' && job.targetId && job.targetId !== 'bulk') {
+      await restorePending(this.prisma, job.targetId, null);
+    }
     if (job.type === 'IMPORT' && job.targetId) {
       await this.prisma.uploadSession.updateMany({
         where: { id: job.targetId, status: 'PROCESSING' },

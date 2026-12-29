@@ -1,0 +1,48 @@
+// Dados sintéticos para os testes; nada aqui vem do TMDB.
+import type { MediaDetail, TmdbSettings } from '@/lib/types';
+
+export const tmdbSettings = (extra: Partial<TmdbSettings> = {}): TmdbSettings => ({
+  configured: false,
+  source: null,
+  credentialType: null,
+  credentialUnreadable: false,
+  consent: false,
+  consentedAt: null,
+  autoEnrich: false,
+  ready: false,
+  language: 'pt-BR',
+  lastError: null,
+  counts: { total: 0, matched: 0, ambiguous: 0, notFound: 0, unlinked: 0, pending: 0 },
+  activeJob: null,
+  attribution: '',
+  ...extra,
+});
+
+export const mediaDetail = (extra: Partial<MediaDetail> = {}): MediaDetail => ({
+  id: 'm',
+  type: 'MOVIE',
+  title: 'Obra Sintética',
+  originalTitle: null,
+  overview: null,
+  year: 2001,
+  releaseDate: null,
+  contentRating: null,
+  runtimeMinutes: null,
+  tagline: null,
+  availability: 'AVAILABLE',
+  libraryId: 'l',
+  libraryName: 'Acervo de teste',
+  createdAt: '2026-01-01T00:00:00Z',
+  updatedAt: '2026-01-01T00:00:00Z',
+  posterUrl: '/api/artwork/p',
+  backdropUrl: '/api/artwork/f',
+  genres: [],
+  lockedFields: [],
+  progress: null,
+  isFavorite: false,
+  isInWatchlist: false,
+  series: null,
+  versions: [],
+  playableFileId: null,
+  ...extra,
+});

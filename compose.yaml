@@ -4,7 +4,7 @@
 name: nexora
 
 # Atualizada por "npm run version:sync" a partir do package.json.
-x-version: &version 0.2.5
+x-version: &version 0.2.6
 
 x-logging: &logging
   driver: json-file
@@ -13,7 +13,7 @@ x-logging: &logging
     max-file: "3"
 
 x-app: &app
-  image: ${NEXORA_LOCAL_IMAGE:-nexora:0.2.5}
+  image: ${NEXORA_LOCAL_IMAGE:-nexora:0.2.6}
   restart: unless-stopped
   logging: *logging
   security_opt:
@@ -33,6 +33,10 @@ x-app: &app
     NEXORA_MEDIA_ROOTS: /media
     NEXORA_UPLOADS_DIR: /uploads
     NEXORA_CACHE_DIR: /cache
+    # Guarda a chave que cifra a credencial do TMDB salva no painel.
+    NEXORA_CONFIG_DIR: /config
+    # Opcional: também pode ser informada no painel. Nada é enviado sem consentimento dado lá.
+    NEXORA_TMDB_CREDENTIAL: ${NEXORA_TMDB_CREDENTIAL:-}
     NEXORA_MAX_UPLOAD_BYTES: ${NEXORA_MAX_UPLOAD_BYTES:-214748364800}
     NEXORA_UPLOAD_EXPIRY_DAYS: ${NEXORA_UPLOAD_EXPIRY_DAYS:-7}
     WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-2}

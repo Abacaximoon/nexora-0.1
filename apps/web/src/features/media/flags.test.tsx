@@ -1,4 +1,4 @@
-﻿import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -17,7 +17,7 @@ describe('permissões administrativas', () => {
     const can = (permission: string) => permissions.includes(permission);
     expect(visibleAdminPages(can).map((page) => page.key)).toEqual(['libraries', 'storage']);
     expect(ADMIN_PERMISSIONS.some(can)).toBe(true);
-    expect(visibleAdminPages((permission) => permission === 'settings.manage').map((page) => page.key)).toEqual(['appearance']);
+    expect(visibleAdminPages((permission) => permission === 'settings.manage').map((page) => page.key)).toEqual(['appearance', 'tmdb']);
     expect(visibleAdminPages(() => false)).toEqual([]);
   });
 });

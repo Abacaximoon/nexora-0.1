@@ -179,6 +179,9 @@ export function appEnv(profile, { ffmpeg, ffprobe, system = process.env }) {
     NEXORA_MEDIA_ROOTS: profile.mediaDir,
     NEXORA_UPLOADS_DIR: join(dir, 'uploads'),
     NEXORA_CACHE_DIR: join(dir, 'cache'),
+    NEXORA_CONFIG_DIR: join(dir, 'config'),
+    // Vazio de propósito: a credencial do TMDB de outra instalação nunca vaza para o perfil.
+    NEXORA_TMDB_CREDENTIAL: '',
     NEXORA_MAX_UPLOAD_BYTES: String(200 * 1024 ** 3),
     NEXORA_UPLOAD_EXPIRY_DAYS: '7',
     FFMPEG_PATH: ffmpeg,

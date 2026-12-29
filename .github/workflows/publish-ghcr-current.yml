@@ -4,7 +4,7 @@ name: Publicar imagem atual no GHCR
 #   Actions > "Publicar imagem atual no GHCR" > Run workflow (branch main), informar a tag e
 #   marcar "confirm".
 # ATENÇÃO: a imagem Docker é PÚBLICA (qualquer pessoa baixa sem login, inclusive o JavaScript
-# compilado); o repositório com o código-fonte continua privado.
+# compilado). O repositório com o código-fonte também é público, e o job só roda enquanto for.
 # A tag precisa ser igual à versão do package.json, estar em main e ter o CI verde. ":latest" passa a
 # apontar para a tag publicada por último, mesmo que ela seja mais antiga. Nada altera visibilidade.
 on:
@@ -19,7 +19,7 @@ on:
         description: Tag do Git a publicar
         type: string
         required: true
-        default: v0.2.0-beta.3
+        default: v0.2.5
 
 permissions:
   contents: read
@@ -44,7 +44,7 @@ jobs:
   publish:
     if: >-
       inputs.confirm && github.ref == 'refs/heads/main' &&
-      github.repository == 'Abacaximoon/nexora-0.1' && github.event.repository.private
+      github.repository == 'Abacaximoon/nexora-0.1' && github.event.repository.private == false
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

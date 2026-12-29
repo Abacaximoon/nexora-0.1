@@ -171,7 +171,7 @@ describe('série no detalhe', () => {
     });
     const loose = await region('Episódios soltos');
     expect(loose).toHaveTextContent('2 episódios soltos encontrados');
-    fireEvent.click(within(loose).getByRole('checkbox', { name: /a\.mkv/ }));
+    fireEvent.click(within(loose).getByRole('checkbox', { name: /b\.mkv/ }));
     fireEvent.change(within(loose).getByLabelText('Temporada de b.mkv'), { target: { value: '2' } });
     fireEvent.change(within(loose).getByLabelText('Episódio de b.mkv'), { target: { value: '4' } });
     fireEvent.click(within(loose).getByRole('button', { name: 'Juntar à série' }));

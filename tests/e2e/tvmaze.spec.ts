@@ -232,8 +232,30 @@ test.describe('TVmaze com API real e TVmaze simulado', () => {
       await noOverflow(page);
       await loose.scrollIntoViewIfNeeded();
       await shot(page, '55-tvmaze-celular-solto');
-      await loose.getByRole('button', { name: 'Juntar à série' }).click();
-      await page.getByRole('dialog').getByRole('button', { name: 'Juntar' }).click();
+      // Nada vem marcado: juntar exige escolher o arquivo e confirmar.
+      const choice = loose.getByRole('checkbox', { name: 'Serie Teste - 02.mkv' });
+      const join = loose.getByRole('button', { name: 'Juntar à série' });
+      await expect(choice).not.toBeChecked();
+      await expect(join).toBeDisabled();
+      await loose.getByLabel(/^Episódio de /).fill('1');
+      await expect(loose).toContainText('Numeração alterada: de T1 E2 para T1 E1');
+      await expect(loose).toContainText('T1 E1 já existe: entra como outra versão');
+      await expect(choice).not.toBeChecked();
+      await noOverflow(page);
+      await loose.scrollIntoViewIfNeeded();
+      await shot(page, '55b-tvmaze-celular-avisos');
+      await loose.getByLabel(/^Episódio de /).fill('2');
+      await expect(loose).not.toContainText('Numeração alterada');
+      await choice.focus();
+      await page.keyboard.press('Space');
+      await join.click();
+      const confirmation = page.getByRole('dialog');
+      await expect(confirmation).toContainText('Serie Teste - 02.mkv → T1 E2');
+      await expect(confirmation).toContainText('Não há como desfazer automaticamente');
+      // A captura só vale com a animação de abertura terminada.
+      await confirmation.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)));
+      await shot(page, '55c-tvmaze-celular-confirmacao');
+      await confirmation.getByRole('button', { name: 'Juntar' }).click();
       await expect(loose).toHaveCount(0, { timeout: 30_000 });
       await waitJobs(page);
       await page.reload();

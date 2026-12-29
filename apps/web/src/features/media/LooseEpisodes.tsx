@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/dialog';
 import { Checkbox, Input } from '@/components/ui/form';
@@ -16,14 +16,20 @@ type Edit = { selected: boolean; season: string; episode: string };
 const number = (value: string, minimum: number) => (/^\d{1,5}$/.test(value) && Number(value) >= minimum ? Number(value) : null);
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
-/** Episódios importados como obras soltas; só entram na série por ação explícita. */
-export function LooseEpisodes({ mediaId }: { mediaId: string }) {
+const code = (season: number | string, episode: number | string) => `T${season} E${episode}`;
+
+/**
+ * Episódios importados como obras soltas; só entram na série por ação explícita. `known` são os
+ * "temporada:episódio" que a série já tem.
+ */
+export function LooseEpisodes({ mediaId, known }: { mediaId: string; known: ReadonlySet<string> }) {
   const client = useQueryClient();
   const toast = useToast();
   const [edits, setEdits] = useState<Record<string, Edit>>({});
   const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const hintId = useId();
   const url = `/api/media/${encodeURIComponent(mediaId)}/loose-episodes`;
   const loose = useQuery({
     queryKey: [...mediaKey(mediaId), 'loose-episodes'],
@@ -42,7 +48,7 @@ export function LooseEpisodes({ mediaId }: { mediaId: string }) {
   if (!candidates.length) return null;
 
   const edit = (entry: LooseEpisode): Edit =>
-    edits[entry.itemId] ?? { selected: true, season: String(entry.season), episode: String(entry.episode) };
+    edits[entry.itemId] ?? { selected: false, season: String(entry.season), episode: String(entry.episode) };
   const change = (entry: LooseEpisode, next: Partial<Edit>) =>
     setEdits((current) => ({ ...current, [entry.itemId]: { ...edit(entry), ...next } }));
   const chosen = candidates.filter((entry) => edit(entry).selected);
@@ -52,6 +58,27 @@ export function LooseEpisodes({ mediaId }: { mediaId: string }) {
     episode: number(edit(entry).episode, 1),
   }));
   const valid = items.length > 0 && items.every((item) => item.season !== null && item.episode !== null);
+
+  /** Para onde o arquivo vai com a numeração digitada, e o que merece atenção antes de juntar. */
+  function review(entry: LooseEpisode) {
+    const { selected, season, episode } = edit(entry);
+    const target = { season: number(season, 0), episode: number(episode, 1) };
+    if (target.season === null || target.episode === null) {
+      return { label: null, version: false, warnings: ['Informe números válidos de temporada e episódio.'] };
+    }
+    const label = code(target.season, target.episode);
+    const changed = target.season !== entry.season || target.episode !== entry.episode;
+    const exists = known.has(`${target.season}:${target.episode}`) || (!changed && entry.exists);
+    const shared =
+      selected && items.filter((item) => item.season === target.season && item.episode === target.episode).length > 1;
+    const warnings = [
+      changed && `Numeração alterada: de ${code(entry.season, entry.episode)} para ${label}. Confira no vídeo se é essa mesma.`,
+      !changed && entry.absolute && 'Numeração sem temporada no nome: confira antes de marcar.',
+      exists && `${label} já existe: entra como outra versão desse episódio.`,
+      shared && `Outro arquivo marcado também é ${label}: viram versões do mesmo episódio.`,
+    ].filter((warning): warning is string => Boolean(warning));
+    return { label, version: exists || shared, warnings };
+  }
 
   async function group() {
     setConfirming(false);
@@ -74,7 +101,7 @@ export function LooseEpisodes({ mediaId }: { mediaId: string }) {
     <section aria-label="Episódios soltos" className="mt-10 max-w-3xl">
       <SectionTitle>{plural(candidates.length, 'episódio solto encontrado', 'episódios soltos encontrados')}</SectionTitle>
       <p className="mb-3 text-sm text-muted">
-        São arquivos desta biblioteca que parecem ser desta série. Confira a temporada e o episódio antes de juntar.
+        São arquivos desta biblioteca que parecem ser desta série, pelo nome. Confira a temporada e o episódio e marque só os que quer juntar.
       </p>
       {error && (
         <div className="mb-3">
@@ -86,13 +113,13 @@ export function LooseEpisodes({ mediaId }: { mediaId: string }) {
           <li key={entry.itemId} className="flex flex-wrap items-center justify-between gap-3 p-3">
             <div className="min-w-0 flex-1 basis-56 break-all">
               <Checkbox label={entry.fileName} checked={edit(entry).selected} onChange={(selected) => change(entry, { selected })} />
-              {(entry.exists || entry.absolute) && (
-                <p className="text-xs break-normal text-muted">
-                  {[entry.absolute && 'Numeração sem temporada: confira.', entry.exists && 'O episódio já existe: entra como outra versão.']
-                    .filter(Boolean)
-                    .join(' ')}
-                </p>
-              )}
+              <div aria-live="polite" className="text-xs break-normal">
+                {review(entry).warnings.map((warning) => (
+                  <p key={warning} className="mt-1 text-fg">
+                    {warning}
+                  </p>
+                ))}
+              </div>
             </div>
             <div className="flex gap-2">
               {(['season', 'episode'] as const).map((field) => (
@@ -111,14 +138,41 @@ export function LooseEpisodes({ mediaId }: { mediaId: string }) {
           </li>
         ))}
       </ul>
-      <Button className="mt-3" loading={pending} disabled={!valid || pending} onClick={() => setConfirming(true)}>
+      <Button
+        className="mt-3"
+        loading={pending}
+        disabled={!valid || pending}
+        aria-describedby={chosen.length ? undefined : hintId}
+        onClick={() => setConfirming(true)}
+      >
         Juntar à série
       </Button>
+      {!chosen.length && (
+        <p id={hintId} className="mt-2 text-xs text-muted">
+          Marque os arquivos que quer juntar.
+        </p>
+      )}
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
         title={`Juntar ${plural(chosen.length, 'episódio', 'episódios')} à série?`}
-        description="Os arquivos não são movidos. O progresso e os favoritos são mantidos."
+        description={
+          <>
+            {chosen.map((entry) => {
+              const { label, version } = review(entry);
+              return (
+                <span key={entry.itemId} className="block break-all">
+                  {entry.fileName} → {label}
+                  {version ? ' (outra versão)' : ''}
+                </span>
+              );
+            })}
+            <span className="mt-2 block font-semibold">
+              Não há como desfazer automaticamente: depois de juntar, o app não separa os arquivos de volta.
+            </span>
+            <span className="mt-1 block">Os arquivos não são movidos. O progresso e os favoritos são mantidos.</span>
+          </>
+        }
         confirmLabel="Juntar"
         onConfirm={() => void group()}
       />

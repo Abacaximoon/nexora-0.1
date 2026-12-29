@@ -267,7 +267,12 @@ function Detail({ media }: { media: MediaDetail }) {
         </section>
       )}
 
-      {canEdit && media.tvmaze && <LooseEpisodes mediaId={media.id} />}
+      {canEdit && media.tvmaze && (
+        <LooseEpisodes
+          mediaId={media.id}
+          known={new Set(seasons.flatMap((entry) => entry.episodes.map((episode) => `${entry.number}:${episode.number}`)))}
+        />
+      )}
       <CastList cast={media.cast ?? []} />
       {media.attribution && (
         <div className="mt-4">

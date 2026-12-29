@@ -2,15 +2,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { quickLinks } from '@/components/layout/navigation';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ToastProvider } from '@/components/ui/toast';
 import { sessionKey, setupStatusKey } from '@/features/auth/session';
 import { librariesKey } from '@/features/libraries/queries';
 import { UploadContext } from '@/features/uploads/context';
 import type { HomeSection, MediaCardData } from '@/lib/types';
-import BetaHome from './BetaHome';
-import { hueFrom, isSearchShortcut, pendingSetup, pickFeatured } from './logic';
+import MinimalHome from './MinimalHome';
+import { isSearchShortcut, pendingSetup, pickFeatured } from './logic';
 
 /** Cards e usuário sintéticos. */
 const card = (id: string, extra: Partial<MediaCardData> = {}): MediaCardData => ({
@@ -50,7 +49,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('lógica da Beta', () => {
+describe('lógica da Minimalista', () => {
   it('escolhe destaques reais sem repetir obra, ignorando indisponíveis e priorizando imagem de fundo', () => {
     const result = pickFeatured([
       section('movies', [card('c', { backdropUrl: '/c.jpg' })]),
@@ -58,12 +57,6 @@ describe('lógica da Beta', () => {
       section('continueWatching', [card('ep', { mediaItemId: 'a', type: 'EPISODE' })]),
     ]);
     expect(result.map((item) => item.id)).toEqual(['c', 'ep']);
-  });
-
-  it('gera matiz estável entre azul e roxo', () => {
-    expect(hueFrom('Obra')).toBe(hueFrom('Obra'));
-    expect(hueFrom('Outra obra')).toBeGreaterThanOrEqual(205);
-    expect(hueFrom('Outra obra')).toBeLessThan(295);
   });
 
   it('só lista pendências confirmadas', () => {
@@ -83,11 +76,6 @@ describe('lógica da Beta', () => {
     window.removeEventListener('keydown', listener);
     input.remove();
     expect(results).toEqual([true, true, false, false]);
-  });
-
-  it('atalhos do celular respeitam a permissão', () => {
-    expect(quickLinks(() => false).map((link) => link.to)).toEqual(['/']);
-    expect(quickLinks(() => true).map((link) => link.to)).toEqual(['/', '/explore', '/favorites']);
   });
 });
 
@@ -115,7 +103,7 @@ function renderHome(sections: HomeSection[], permissions: string[]) {
         <TooltipProvider>
           <UploadContext.Provider value={{ manager: null as never, openSend, openCenter: vi.fn(), openFiles: vi.fn(), openFolder: vi.fn() }}>
             <MemoryRouter>
-              <BetaHome />
+              <MinimalHome />
             </MemoryRouter>
           </UploadContext.Provider>
         </TooltipProvider>
@@ -125,7 +113,7 @@ function renderHome(sections: HomeSection[], permissions: string[]) {
   return { openSend };
 }
 
-describe('Home Beta', () => {
+describe('Home Minimalista', () => {
   it('no primeiro acesso, oferece só ações permitidas e abre o envio real', async () => {
     const { openSend } = renderHome([], ['library.view', 'media.upload']);
     expect(await screen.findByRole('heading', { name: 'Boas-vindas ao Servidor de teste, Pessoa' })).toBeInTheDocument();

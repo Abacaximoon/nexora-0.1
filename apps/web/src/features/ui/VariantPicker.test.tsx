@@ -54,13 +54,22 @@ describe('seletor de interface', () => {
     );
 
     expect(screen.getByRole('radio', { name: 'Seguir o padrão do servidor' })).toBeChecked();
+    // Mesma prévia e mesma descrição; só o nome e a marcação mudam.
+    const card = (name: string) => screen.getByRole('radio', { name }).closest('label')!;
+    const preview = (name: string) => card(name).querySelector('[data-ui]')!.outerHTML;
+    for (const name of ['Minimalista', 'Beta']) {
+      expect(screen.getByRole('radio', { name })).toHaveAccessibleDescription(/^Menu lateral/);
+    }
+    expect(preview('Beta')).toBe(preview('Minimalista'));
     fireEvent.click(screen.getByRole('radio', { name: 'Beta' }));
-    await waitFor(() => expect(document.documentElement.dataset.ui).toBe('beta'));
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Beta' })).toBeChecked());
     expect(fetch).toHaveBeenLastCalledWith('/api/auth/preferences', expect.objectContaining({ method: 'PATCH' }));
-    expect(screen.getByRole('radio', { name: 'Beta' })).toBeChecked();
+    expect(fetch.mock.calls.at(-1)![1].body).toBe('{"uiVariant":"BETA"}');
+    // O tema é um só: a escolha é gravada, mas o documento não muda de desenho.
+    expect(document.documentElement.dataset.ui).toBe('minimal');
 
     fireEvent.click(screen.getByRole('radio', { name: 'Seguir o padrão do servidor' }));
-    await waitFor(() => expect(document.documentElement.dataset.ui).toBe('minimal'));
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Seguir o padrão do servidor' })).toBeChecked());
     expect(fetch.mock.calls.at(-1)![1].body).toBe('{"uiVariant":null}');
   });
 });

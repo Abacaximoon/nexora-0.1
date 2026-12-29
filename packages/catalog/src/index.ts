@@ -1,3 +1,4 @@
+export * from './artwork';
 export * from './availability';
 export * from './duplicates';
 export * from './import';

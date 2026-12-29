@@ -113,7 +113,7 @@ export function openProfile({ profiles, name, version, ports = {}, mediaDir, hos
   const media = external ?? join(dir, 'media');
   mkdirSync(profiles, { recursive: true });
   mkdirSync(dir); // falha se outro processo criar o mesmo perfil
-  for (const sub of ['uploads', 'logs', 'config', 'redis']) mkdirSync(join(dir, sub));
+  for (const sub of ['uploads', 'cache', 'logs', 'config', 'redis']) mkdirSync(join(dir, sub));
   mkdirSync(media, { recursive: true });
   if (external) writeFileSync(join(dirname(media), OWNER_FILE), JSON.stringify({ id }), { flag: 'wx' });
   const secret = () => randomBytes(32).toString('hex');
@@ -178,6 +178,7 @@ export function appEnv(profile, { ffmpeg, ffprobe, system = process.env }) {
     TRUST_PROXY: '0',
     NEXORA_MEDIA_ROOTS: profile.mediaDir,
     NEXORA_UPLOADS_DIR: join(dir, 'uploads'),
+    NEXORA_CACHE_DIR: join(dir, 'cache'),
     NEXORA_MAX_UPLOAD_BYTES: String(200 * 1024 ** 3),
     NEXORA_UPLOAD_EXPIRY_DAYS: '7',
     FFMPEG_PATH: ffmpeg,
@@ -187,5 +188,7 @@ export function appEnv(profile, { ffmpeg, ffprobe, system = process.env }) {
     NEXORA_REQUEST_TIMEOUT_SECONDS: '21600',
     NEXORA_JOB_RETENTION_DAYS: '30',
     ARGON2_CONCURRENCY: '2',
+    // O launcher é só para uso local e testes (perfis em loopback): oferece "Pular configuração".
+    NEXORA_SETUP_SKIP: 'true',
   };
 }

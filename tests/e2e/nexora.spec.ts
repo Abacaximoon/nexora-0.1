@@ -59,7 +59,7 @@ async function asAdmin(page: Page) {
   if (adminCookies.length) {
     await page.context().addCookies(adminCookies);
     await page.goto('/');
-    await expect(page.getByRole('heading', { level: 1 })).toContainText(/Bom dia|Boa tarde|Boa noite/);
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(/Olá, /);
   } else {
     await login(page, ADMIN);
     adminCookies = await page.context().cookies();
@@ -91,7 +91,7 @@ async function chooseInterface(page: Page, name: 'Minimalista' | 'Beta') {
   const radio = page.getByRole('radio', { name, exact: true });
   await savePreference(page, radio);
   await expect(radio).toBeChecked();
-  await expect(html(page)).toHaveAttribute('data-ui', name === 'Beta' ? 'beta' : 'minimal');
+  await expect(html(page)).toHaveAttribute('data-ui', 'minimal');
 }
 
 async function expectNoHorizontalScroll(page: Page, route: string) {
@@ -128,6 +128,8 @@ test.describe.serial('Nexora de ponta a ponta', () => {
     await expect(page).toHaveURL(/\/setup$/);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Boas-vindas ao Nexora');
     await expect(page.getByText(VERSION_NAME)).toBeVisible();
+    // Sem NEXORA_SETUP_SKIP o servidor não pode oferecer o atalho de teste.
+    await expect(page.getByRole('button', { name: /Pular configuração/ })).toHaveCount(0);
     await shot(page, '00-setup-boas-vindas');
     const title = page.getByRole('heading', { level: 1 });
     const next = page.getByRole('button', { name: 'Avançar' });
@@ -222,7 +224,7 @@ test.describe.serial('Nexora de ponta a ponta', () => {
     await expect(page.getByText(VERSION_NAME)).toBeVisible();
     await page.getByRole('button', { name: 'Entrar no Nexora' }).click();
 
-    await expect(title).toContainText(/(Bom dia|Boa tarde|Boa noite), Admin/);
+    await expect(title).toHaveText('Olá, Admin');
     await expect(page).not.toHaveURL(/setup/);
     await page.goto('/setup');
     await expect(page).not.toHaveURL(/setup/);
@@ -455,30 +457,58 @@ test.describe.serial('Nexora de ponta a ponta', () => {
     await shot(page, '15-serie-3-episodios');
   });
 
-  test('9. interfaces Beta e Minimalista, destaque e animações por conta', async ({ page }) => {
+  test('9. Minimalista e Beta com o mesmo desenho, preferências por conta e do servidor', async ({ page }) => {
     await asAdmin(page);
     await page.goto('/settings');
     await expect(page.getByRole('radio', { name: 'Seguir o padrão do servidor' })).toBeChecked();
     await expect(page.getByRole('main').getByText(VERSION_NAME)).toBeVisible();
+    for (const name of ['Minimalista', 'Beta']) {
+      await expect(page.getByRole('radio', { name, exact: true })).toHaveAccessibleDescription(/^Menu lateral/);
+    }
+
+    const pin = page.getByRole('button', { name: /^(Desafixar menu|Fixar menu aberto)$/ });
+    const expectHome = async () => {
+      await page.goto('/');
+      await expect(html(page)).toHaveAttribute('data-ui', 'minimal');
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Olá, Admin');
+      await expect(page.getByRole('region', { name: 'Destaques' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Buscar no acervo' })).toBeVisible();
+      await expect(pin).toBeVisible();
+      await expect(page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Filmes' })).toBeVisible();
+      await expect(page.getByText(VERSION_NAME).filter({ visible: true }).first()).toBeVisible();
+      await expectNoHorizontalScroll(page, '/');
+    };
+    // A Minimalista é o padrão.
+    await expectHome();
+    await shot(page, '15b-minimalista-inicio');
 
     await chooseInterface(page, 'Beta');
     expect(await preferences(page)).toMatchObject({ uiVariant: 'BETA', uiVariantOverride: 'BETA' });
     await page.reload();
-    await expect(html(page)).toHaveAttribute('data-ui', 'beta');
     await expect(page.getByRole('radio', { name: 'Beta', exact: true })).toBeChecked();
-
-    await page.goto('/');
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Olá, Admin');
-    await expect(page.getByRole('region', { name: 'Destaques' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Buscar no acervo' })).toBeVisible();
-    await expect(page.getByRole('button', { name: /^(Desafixar menu|Fixar menu aberto)$/ })).toBeVisible();
-    await expect(page.getByText(VERSION_NAME).filter({ visible: true }).first()).toBeVisible();
-    await expectNoHorizontalScroll(page, '/ (Beta)');
+    await expectHome();
     await shot(page, '16-beta-inicio');
-    await page.goto('/admin');
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Visão geral');
-    await expect(page.getByRole('region', { name: 'Números do acervo' })).toBeVisible();
-    await shot(page, '17-beta-admin');
+
+    // Padrão do servidor: grava BETA, vale para quem o segue e volta para MINIMAL.
+    const setServerDefault = async (name: 'Minimalista' | 'Beta') => {
+      await page.goto('/admin/appearance');
+      const saved = page.waitForResponse(
+        (response) => response.url().endsWith('/api/admin/settings/ui') && response.request().method() === 'PATCH',
+      );
+      await page.getByRole('radio', { name, exact: true }).focus();
+      await page.keyboard.press('Space');
+      expect((await saved).ok()).toBeTruthy();
+      await page.reload();
+      await expect(page.getByRole('radio', { name, exact: true })).toBeChecked();
+    };
+    await setServerDefault('Beta');
+    await page.goto('/settings');
+    await savePreference(page, page.getByRole('radio', { name: 'Seguir o padrão do servidor' }));
+    expect(await preferences(page)).toMatchObject({ uiVariant: 'BETA', uiVariantOverride: null });
+    await expectHome();
+    await setServerDefault('Minimalista');
+    expect(await preferences(page)).toMatchObject({ uiVariant: 'MINIMAL', uiVariantOverride: null });
+    await chooseInterface(page, 'Beta');
 
     // Contrato de preferências no servidor real: grava, sobrevive ao recarregamento e volta.
     await page.goto('/settings');
@@ -494,10 +524,8 @@ test.describe.serial('Nexora de ponta a ponta', () => {
 
     await chooseInterface(page, 'Minimalista');
     await page.reload();
-    await expect(html(page)).toHaveAttribute('data-ui', 'minimal');
-    await page.goto('/');
-    await expect(page.getByRole('heading', { level: 1 })).toContainText(/Bom dia|Boa tarde|Boa noite/);
-    await expect(page.getByRole('region', { name: 'Destaques' })).toHaveCount(0);
+    await expect(page.getByRole('radio', { name: 'Minimalista', exact: true })).toBeChecked();
+    await expectHome();
     expect(await preferences(page)).toMatchObject({ uiVariant: 'MINIMAL', uiVariantOverride: 'MINIMAL' });
     await shot(page, '18-minimalista-de-volta');
   });
@@ -609,7 +637,7 @@ test.describe('celular', () => {
     await asAdmin(page);
     const films = await library(page, 'Filmes');
     for (const [route, heading, file] of [
-      ['/', /Bom dia|Boa tarde|Boa noite/, 'm-inicio'],
+      ['/', /Olá, /, 'm-inicio'],
       ['/explore', 'Explorar', 'm-explorar'],
       [`/libraries/${films.id}`, 'Filmes', 'm-biblioteca'],
       ['/inbox', 'Caixa de entrada', 'm-inbox'],

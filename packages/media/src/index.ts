@@ -9,5 +9,6 @@ export * from './probe';
 export * from './progress';
 export * from './range';
 export * from './subtitles';
+export * from './thumbnails';
 export * from './tus';
 export * from './walk';

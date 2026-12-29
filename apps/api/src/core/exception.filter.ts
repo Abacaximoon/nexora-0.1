@@ -33,6 +33,7 @@ export function toErrorResponse(exception: unknown): { status: number; body: Api
       PROBE_FAILED: 422,
       FFMPEG_UNAVAILABLE: 503,
       FILE_OPERATION_FAILED: 500,
+      THUMBNAIL_FAILED: 500,
     }[exception.code];
     return make(status, exception.code, exception.message);
   }

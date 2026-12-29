@@ -1,23 +1,21 @@
 import { Pin, PinOff, Search } from 'lucide-react';
-import { useEffect, useState, type FocusEvent, type KeyboardEvent } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useState, type FocusEvent, type KeyboardEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { NexoraLogo, NexoraMark } from '@/components/brand/NexoraLogo';
 import { VersionLabel } from '@/components/brand/VersionLabel';
 import { IconButton } from '@/components/ui/button';
 import { NavigationList } from '@/components/layout/Sidebar';
 import { UserMenu } from '@/components/layout/UserMenu';
-import { useCan, useSetupStatus } from '@/features/auth/session';
+import { useSetupStatus } from '@/features/auth/session';
 import { HeaderButtons } from '@/features/uploads/HeaderButtons';
 import { useStoredBoolean } from '@/lib/hooks';
-import { isSearchShortcut } from './logic';
-
-const SEARCH_INPUT = '#conteudo input[type="search"]';
+import { useSearch } from '@/features/search/useSearch';
 
 /**
- * Menu da Beta. Fixado, ocupa a coluna; solto, vira um trilho de ícones que se
+ * Menu da Minimalista. Fixado, ocupa a coluna; solto, vira um trilho de ícones que se
  * abre por cima do conteúdo ao passar o mouse ou focar pelo teclado.
  */
-export function BetaSidebar() {
+export function MinimalSidebar() {
   const [pinned, setPinned] = useStoredBoolean(
     'nexora.beta.sidebar.pinned',
     window.matchMedia?.('(min-width: 1024px)').matches ?? true,
@@ -46,7 +44,7 @@ export function BetaSidebar() {
         onFocus={onFocus}
         onBlur={onBlur}
         onKeyDown={onKeyDown}
-        className="ui-sidebar ui-beta-sidebar absolute inset-y-0 left-0 flex flex-col overflow-hidden border-r border-line bg-bg-soft"
+        className="ui-sidebar ui-rail absolute inset-y-0 left-0 flex flex-col overflow-hidden border-r border-line bg-bg-soft"
       >
         <Link to="/" aria-label="Nexora, ir para o início" className="mx-3 mt-3 mb-2 flex min-h-12 shrink-0 items-center rounded-md px-2.5">
           {expanded ? <NexoraLogo /> : <NexoraMark />}
@@ -74,42 +72,17 @@ export function BetaSidebar() {
   );
 }
 
-export function BetaTopbar({ title }: { title: string }) {
-  const can = useCan();
-  const navigate = useNavigate();
-  const location = useLocation();
+export function MinimalTopbar({ title }: { title: string }) {
   const serverName = useSetupStatus().data?.serverName;
-  const canSearch = can('library.view');
-
-  const openSearch = () => {
-    if (location.pathname === '/explore') document.querySelector<HTMLInputElement>(SEARCH_INPUT)?.focus();
-    else navigate('/explore', { state: { focusSearch: true } });
-  };
-
-  useEffect(() => {
-    if ((location.state as { focusSearch?: boolean } | null)?.focusSearch) {
-      document.querySelector<HTMLInputElement>(SEARCH_INPUT)?.focus();
-    }
-  }, [location.key, location.state]);
-
-  useEffect(() => {
-    if (!canSearch) return;
-    const onKey = (event: globalThis.KeyboardEvent) => {
-      if (!isSearchShortcut(event)) return;
-      event.preventDefault();
-      openSearch();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  });
+  const { canSearch, openSearch } = useSearch();
 
   return (
     <header className="ui-header sticky top-0 z-30 flex min-h-16 items-center gap-2 border-b border-line px-4 sm:gap-3 sm:px-6 lg:px-10">
       <Link to="/" aria-label="Nexora, ir para o início" className="flex min-h-11 shrink-0 items-center md:hidden">
         <NexoraMark />
       </Link>
-      <span className="min-w-0 flex-1 truncate font-display text-sm font-semibold sm:flex-none sm:basis-40">{title}</span>
-      <div className="flex justify-end sm:flex-1 sm:justify-center">
+      <span className="min-w-0 flex-1 truncate font-display text-sm font-semibold lg:flex-none lg:basis-40">{title}</span>
+      <div className="flex min-w-0 justify-end sm:flex-1 sm:justify-center">
         {canSearch && (
           <button
             type="button"

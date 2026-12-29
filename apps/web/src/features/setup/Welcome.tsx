@@ -1,4 +1,5 @@
 import { motion } from 'framer-motion';
+import type { ReactNode } from 'react';
 import { ArrowRight, SlidersHorizontal, Sparkles, Zap, type LucideIcon } from 'lucide-react';
 import { VersionLabel } from '@/components/brand/VersionLabel';
 import { NexoraMark } from '@/components/brand/NexoraLogo';
@@ -26,11 +27,17 @@ export function Welcome({
   onStart,
   onResume,
   onDiscard,
+  busy = false,
+  testMode,
 }: {
   onStart: (mode: SetupMode) => void;
   /** Presente quando há um rascunho salvo neste navegador. */
   onResume?: () => void;
   onDiscard: () => void;
+  /** Impede começar o assistente enquanto outra configuração é enviada. */
+  busy?: boolean;
+  /** Bloco exibido só quando o servidor está em modo de teste. */
+  testMode?: ReactNode;
 }) {
   return (
     <motion.main
@@ -58,10 +65,12 @@ export function Welcome({
           <p className="font-semibold">Há uma configuração interrompida neste navegador.</p>
           <p className="text-sm text-muted">Os dados preenchidos foram guardados, exceto a senha.</p>
           <div className="flex flex-wrap gap-2">
-            <Button variant="primary" onClick={onResume}>
+            <Button variant="primary" disabled={busy} onClick={onResume}>
               Continuar de onde parei
             </Button>
-            <Button onClick={onDiscard}>Começar de novo</Button>
+            <Button disabled={busy} onClick={onDiscard}>
+              Começar de novo
+            </Button>
           </div>
         </div>
       )}
@@ -71,6 +80,7 @@ export function Welcome({
           <li key={mode} className="flex">
             <button
               type="button"
+              disabled={busy}
               onClick={() => onStart(mode)}
               className="panel group flex w-full flex-col items-start gap-2 p-5 text-left transition-colors hover:border-accent"
             >
@@ -84,6 +94,7 @@ export function Welcome({
           </li>
         ))}
       </ul>
+      {testMode}
       <Notice tone="warning">{DEV_NOTICE}</Notice>
     </motion.main>
   );

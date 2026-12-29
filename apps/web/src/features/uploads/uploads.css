@@ -51,9 +51,9 @@
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-overlay);
 }
-/* A barra inferior da Beta é flutuante e mais alta. */
+/* A barra inferior da Minimalista é flutuante e mais alta. */
 @media (max-width: 767px) {
-  :root[data-ui='beta'] .ui-upload-panel {
+  :root[data-ui='minimal'] .ui-upload-panel {
     bottom: calc(5.25rem + env(safe-area-inset-bottom));
     max-height: min(60dvh, calc(100dvh - 10rem));
   }

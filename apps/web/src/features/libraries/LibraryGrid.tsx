@@ -39,7 +39,7 @@ export function LibraryGrid({ libraries, visible }: { libraries: Library[]; visi
 
   return (
     <>
-      <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <ul className="ui-library-grid grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {shown.map((library, index) => (
           <li key={library.id} className="grid min-w-0">
             <LibraryCard

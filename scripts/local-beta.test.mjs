@@ -30,7 +30,7 @@ test('portas reservadas, repetidas ou inválidas são recusadas', () => {
 
 test('perfil novo tem diretórios próprios e segredos aleatórios fora do marcador', () => {
   const profile = open();
-  for (const dir of ['media', 'uploads', 'logs', 'config', 'redis']) assert.ok(existsSync(join(profile.dir, dir)), dir);
+  for (const dir of ['media', 'uploads', 'cache', 'logs', 'config', 'redis']) assert.ok(existsSync(join(profile.dir, dir)), dir);
   assert.ok(!existsSync(join(profile.dir, 'pgdata')), 'o initdb cria o cluster');
   const marker = readFileSync(join(profile.dir, 'profile.json'), 'utf8');
   assert.equal(profile.secrets.postgres.length, 64);
@@ -108,7 +108,10 @@ test('ambiente da aplicação é isolado do .env e do shell', () => {
   assert.match(env.DATABASE_URL, /^postgresql:\/\/nexora:[0-9a-f]{64}@127\.0\.0\.1:55432\/nexora/);
   assert.match(env.REDIS_URL, /^redis:\/\/:[0-9a-f]{64}@127\.0\.0\.1:56379$/);
   assert.equal(env.NEXORA_MEDIA_ROOTS, profile.mediaDir);
+  assert.equal(env.NEXORA_CACHE_DIR, join(profile.dir, 'cache'));
   assert.equal(env.CHECKPOINT_DISABLE, '1');
+  // Launcher local roda em produção, mas oferece "Pular configuração" para testes.
+  assert.deepEqual([env.NODE_ENV, env.NEXORA_SETUP_SKIP], ['production', 'true']);
   // Toda chave do .env.example fica definida, para o Prisma não completar nada a partir do .env.
   const example = readFileSync(new URL('../.env.example', import.meta.url), 'utf8');
   const appKeys = [...example.split('# --- Docker')[0].matchAll(/^([A-Z0-9_]+)=/gm)].map((match) => match[1]);

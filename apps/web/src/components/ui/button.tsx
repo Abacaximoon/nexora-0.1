@@ -8,7 +8,7 @@ export type ButtonSize = 'sm' | 'md' | 'lg';
 
 const variants: Record<ButtonVariant, string> = {
   // Gradiente escurecido para manter contraste AA com texto branco.
-  primary: 'bg-linear-to-r from-[#2560d8] to-[#6c42d9] text-white hover:brightness-112',
+  primary: 'ui-primary bg-linear-to-r from-[#2560d8] to-[#6c42d9] text-white hover:brightness-112',
   secondary: 'border border-line-strong bg-surface text-fg hover:bg-surface-2',
   ghost: 'text-muted hover:bg-surface-2 hover:text-fg',
   danger: 'border border-danger/60 bg-danger/12 text-[#ff8a98] hover:bg-danger/22',

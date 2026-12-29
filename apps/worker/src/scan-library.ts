@@ -5,8 +5,10 @@ import {
   inLibrary,
   json,
   lockCatalog,
+  recentArtworkFailure,
   reconcileFiles,
   verifyFilesystem,
+  versionNeedsArtwork,
   refreshPreferred,
   recalculateAvailability,
   registerMedia,
@@ -31,7 +33,7 @@ import {
 } from '@nexora/media';
 import { stat } from 'node:fs/promises';
 import path from 'node:path';
-import { log, PermanentError, type Context, type Report } from './context';
+import { log, PermanentError, queueArtwork, type Context, type Report } from './context';
 
 const STILL_COPYING_MS = 5000;
 
@@ -83,6 +85,7 @@ async function indexFile(
   folder: Folder,
   absolute: string,
   counters: Counters,
+  seriesMemo: Map<string, boolean>,
 ): Promise<void> {
   const { prisma, guard, env } = context;
   await guard.resolveInside(folder.locationPath, absolute);
@@ -112,6 +115,11 @@ async function indexFile(
 
   if (known) {
     const { version } = known;
+    /** Gera só o que falta, sem insistir no que acabou de falhar. */
+    const backfillArtwork = async () => {
+      if (!(await versionNeedsArtwork(prisma, version, env.cacheDir, seriesMemo))) return;
+      if (!(await recentArtworkFailure(prisma, known.id))) await queueArtwork(context, known.id);
+    };
     const sameContent =
       known.bytes === BigInt(info.size) && known.modifiedAt?.getTime() === info.mtime.getTime() && known.probe;
     const stored = version.subtitleTracks.flatMap((t) => (t.externalPath ? [t.externalPath] : [])).sort();
@@ -119,8 +127,12 @@ async function indexFile(
     if (sameContent && sameSubtitles && known.availability === 'AVAILABLE') {
       await prisma.mediaFile.update({ where: { id: known.id }, data: { lastSeenAt: new Date() } });
       counters.skipped += 1;
+      // Completa o acervo indexado antes de existirem miniaturas.
+      await backfillArtwork();
       return;
     }
+    const contentChanged =
+      known.bytes !== BigInt(info.size) || known.modifiedAt?.getTime() !== info.mtime.getTime();
     const probe = sameContent ? (known.probe as unknown as ProbeResult) : await probeNow();
     const mediaItemId = version.mediaItemId ?? version.episode!.season.seriesId;
     await prisma.$transaction(async (tx) => {
@@ -132,6 +144,8 @@ async function indexFile(
       await recalculateAvailability(tx, [mediaItemId]);
     });
     counters.updated += 1;
+    if (contentChanged) await queueArtwork(context, known.id, true);
+    else await backfillArtwork();
     return;
   }
 
@@ -161,6 +175,7 @@ async function indexFile(
   }
 
   let duplicateOf: string | null = null;
+  let indexedFileId: string | null = null;
   if (probe && identification.identity) {
     const identity = identification.identity;
     let checksum: string | null = null;
@@ -180,10 +195,13 @@ async function indexFile(
         where: key,
         data: { status: 'IMPORTED', mediaItemId: result.mediaItemId, error: null },
       });
+      indexedFileId = result.fileId;
       return 'indexed' as const;
     });
     if (typeof outcome === 'string') {
       counters[outcome] += 1;
+      // Só depois da transação confirmada: o job precisa encontrar o arquivo no banco.
+      if (outcome === 'indexed' && indexedFileId) await queueArtwork(context, indexedFileId);
       return;
     }
     duplicateOf = outcome.duplicateOf;
@@ -255,6 +273,7 @@ export async function scanLibrary(
     externalAudio: 0,
   };
   const offline: string[] = [];
+  const seriesMemo = new Map<string, boolean>();
   const reconcile = async (where: Prisma.MediaFileWhereInput) => {
     const reconciled = await reconcileFiles(prisma, guard, where);
     counters.unavailable += reconciled.unavailable;
@@ -289,7 +308,7 @@ export async function scanLibrary(
     counters.failed += walk.errors;
     for (const [position, file] of walk.files.entries()) {
       try {
-        await indexFile(context, library, folder, file, counters);
+        await indexFile(context, library, folder, file, counters, seriesMemo);
       } catch (error) {
         if (error instanceof MediaError && error.code === 'FFMPEG_UNAVAILABLE') {
           throw new PermanentError(error.message);

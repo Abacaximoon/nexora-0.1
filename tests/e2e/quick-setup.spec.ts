@@ -69,7 +69,7 @@ test.describe.serial('configuração rápida limpa', () => {
     await page.getByRole('button', { name: 'Concluir' }).click();
     await expect(title).toHaveText('Tudo pronto');
     await page.getByRole('button', { name: 'Entrar no Nexora' }).click();
-    await expect(title).toContainText(/Bom dia|Boa tarde|Boa noite/);
+    await expect(title).toContainText(/Olá, /);
 
     expect(await libraries(page)).toHaveLength(1);
     const system = await systemLibrary(page);

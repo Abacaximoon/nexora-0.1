@@ -1,5 +1,6 @@
 // Teste de integração real: PostgreSQL + Redis + FFmpeg + API e worker compilados.
 // APAGA o banco indicado (o nome precisa terminar em _test ou _b2) e o DB Redis informado.
+// Também cria e derruba o banco <nome>_skip_test (o usuário precisa poder criar bancos).
 //   NEXORA_TEST_DATABASE_URL=... NEXORA_TEST_REDIS_URL=redis://host:port/5 \
 //   FFMPEG_PATH=... FFPROBE_PATH=... [NEXORA_TEST_DIR=...] node scripts/integration.mjs
 import { PrismaClient } from '@prisma/client';
@@ -8,10 +9,16 @@ import { execFileSync, spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
+import { createRequire } from 'node:module';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import * as tus from 'tus-js-client';
+
+// Mesma extração do worker (compilada), para conferir o quadro escolhido.
+const { extractThumbnail, pickThumbnailTime, THUMBNAIL_PRESETS } = createRequire(import.meta.url)(
+  '../packages/media/dist/index.js',
+);
 
 const root = resolve(import.meta.dirname, '..');
 const databaseUrl = process.env.NEXORA_TEST_DATABASE_URL;
@@ -24,8 +31,9 @@ const work = resolve(process.env.NEXORA_TEST_DIR || join(tmpdir(), 'nexora-integ
 const media = join(work, 'media');
 const uploads = join(work, 'uploads');
 const sources = join(work, 'sources');
+const cache = join(work, 'cache');
 rmSync(work, { recursive: true, force: true });
-for (const dir of [media, uploads, sources]) mkdirSync(dir, { recursive: true });
+for (const dir of [media, uploads, sources, cache]) mkdirSync(dir, { recursive: true });
 
 let passed = 0;
 const failures = [];
@@ -43,12 +51,12 @@ const sha = (buffer) => createHash('sha256').update(buffer).digest('hex');
 const old = (file) => utimesSync(file, new Date(Date.now() - 3_600_000), new Date(Date.now() - 3_600_000));
 
 let seed = 0;
-function makeVideo(file, { seconds = 20, size = '640x360' } = {}) {
+function makeVideo(file, { seconds = 20, size = '640x360', pattern = 'testsrc' } = {}) {
   seed += 1;
   mkdirSync(resolve(file, '..'), { recursive: true });
   execFileSync(ffmpeg, [
     '-v', 'error', '-y',
-    '-f', 'lavfi', '-i', `testsrc=duration=${seconds}:size=${size}:rate=12`,
+    '-f', 'lavfi', '-i', `${pattern}=duration=${seconds}:size=${size}:rate=12`,
     '-f', 'lavfi', '-i', `sine=frequency=${300 + seed * 37}:duration=${seconds}`,
     '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac',
     '-metadata', `comment=teste-${seed}`, '-shortest', file,
@@ -72,10 +80,10 @@ async function wipeDatabase() {
   await db.$executeRawUnsafe('CREATE SCHEMA public');
 }
 const prismaCli = join(root, 'node_modules/prisma/build/index.js');
-const migrate = (args) =>
+const migrate = (args, url = databaseUrl) =>
   execFileSync(process.execPath, [prismaCli, ...args], {
     cwd: root,
-    env: { ...process.env, DATABASE_URL: databaseUrl },
+    env: { ...process.env, DATABASE_URL: url },
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -126,13 +134,15 @@ const env = {
   NEXORA_PORT: String(port),
   NEXORA_MEDIA_ROOTS: media,
   NEXORA_UPLOADS_DIR: uploads,
+  NEXORA_CACHE_DIR: cache,
   NEXORA_MAX_UPLOAD_BYTES: String(500 * 1024 ** 2),
   NEXORA_UPLOAD_RESERVE_BYTES: String(1024 ** 2),
   CORS_ORIGINS: '',
+  NEXORA_SETUP_SKIP: 'true',
 };
 let logs = '';
-function start(entry) {
-  const child = spawn(process.execPath, [entry], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
+function start(entry, overrides = {}) {
+  const child = spawn(process.execPath, [entry], { cwd: root, env: { ...env, ...overrides }, stdio: ['ignore', 'pipe', 'pipe'] });
   child.stdout.on('data', (d) => (logs += d));
   child.stderr.on('data', (d) => (logs += d));
   return child;
@@ -147,8 +157,8 @@ const stop = (child) =>
 let api = start('apps/api/dist/main.js');
 let worker;
 
-async function call(method, path, { body, cookie, headers = {}, raw } = {}) {
-  const res = await fetch(base + path, {
+async function call(method, path, { body, cookie, headers = {}, raw, server = base } = {}) {
+  const res = await fetch(server + path, {
     method,
     headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(cookie ? { cookie } : {}), ...headers },
     body: raw ?? (body ? JSON.stringify(body) : undefined),
@@ -195,6 +205,19 @@ const settled = (url, cookie = admin) =>
     return ['COMPLETED', 'FAILED'].includes(r.body.status) ? r.body : null;
   });
 
+/** Espera o worker terminar tudo: miniaturas mantêm vídeos abertos (e o Windows não deixa renomear). */
+const idle = () =>
+  until('fila vazia', async () => (await db.processingJob.count({ where: { status: { in: ['QUEUED', 'RUNNING'] } } })) === 0, 120_000);
+
+const isJpeg = (res) =>
+  res.status === 200 && res.headers.get('content-type') === 'image/jpeg' && res.buffer[0] === 0xff && res.buffer[1] === 0xd8;
+const local = (url) => !!url?.startsWith('/api/artwork/');
+const artworkOf = (id) =>
+  until(`arte de ${id}`, async () => {
+    const r = await call('GET', `/api/media/${id}`, { cookie: admin });
+    return local(r.body.posterUrl) && local(r.body.backdropUrl) ? r.body : null;
+  });
+
 /** PATCH que anuncia o restante, envia só uma parte e derruba a conexão. */
 function interruptedPatch(url, offset, buffer, send) {
   return new Promise((done) => {
@@ -223,8 +246,88 @@ async function scan(libraryId) {
   });
 }
 
+// ---------- "Pular configuração": banco próprio e limpo, numa API extra sem worker ----------
+async function skipSetupScenario() {
+  const url = new URL(databaseUrl);
+  const name = `${decodeURIComponent(url.pathname.slice(1))}_skip_test`;
+  url.pathname = `/${name}`;
+  const drop = () => db.$executeRawUnsafe(`DROP DATABASE IF EXISTS "${name}"`);
+  await drop();
+  await db.$executeRawUnsafe(`CREATE DATABASE "${name}"`);
+
+  const skipDb = new PrismaClient({ datasourceUrl: url.href });
+  const port = await freePort();
+  const server = `http://127.0.0.1:${port}`;
+  const dirs = { media: join(work, 'media-skip'), uploads: join(work, 'uploads-skip'), cache: join(work, 'cache-skip') };
+  for (const dir of Object.values(dirs)) mkdirSync(dir, { recursive: true });
+  const request = (method, path, options) => call(method, path, { ...options, server });
+  let extra;
+  const boot = async (flag) => {
+    await stop(extra);
+    extra = start('apps/api/dist/main.js', {
+      DATABASE_URL: url.href,
+      NEXORA_PORT: String(port),
+      NEXORA_MEDIA_ROOTS: dirs.media,
+      NEXORA_UPLOADS_DIR: dirs.uploads,
+      NEXORA_CACHE_DIR: dirs.cache,
+      NEXORA_SETUP_SKIP: flag,
+    });
+    await until('API extra', async () => (await request('GET', '/api/health')).status === 200);
+    await until('papéis da API extra', async () => (await skipDb.role.count()) > 0);
+  };
+  try {
+    migrate(['migrate', 'deploy', '--schema', join(prismaDir, 'schema.prisma')], url.href);
+
+    await boot('false');
+    let status = (await request('GET', '/api/setup/status')).body;
+    check('pular desligado: status não oferece', status.needsSetup === true && status.skipAvailable === false, status);
+    let r = await request('POST', '/api/setup/skip');
+    check('pular desligado: 403 sem criar nada', r.status === 403 && r.body.error.code === 'SETUP_SKIP_DISABLED' && !r.headers.get('set-cookie') && (await skipDb.user.count()) === 0 && (await skipDb.library.count()) === 0, r.body);
+
+    await boot('true');
+    status = (await request('GET', '/api/setup/status')).body;
+    check('pular ligado: status oferece', status.needsSetup === true && status.skipAvailable === true, status);
+    r = await request('POST', '/api/setup/skip', { headers: { origin: 'http://outro.exemplo' } });
+    check('pular recusa origem de outro site', r.status === 403 && r.body.error.code === 'ORIGIN_NOT_ALLOWED' && (await skipDb.user.count()) === 0, r.body);
+
+    // Dois cliques ao mesmo tempo: o lock no PostgreSQL deixa passar um só.
+    const both = await Promise.all([request('POST', '/api/setup/skip'), request('POST', '/api/setup/skip')]);
+    const done = both.find((res) => res.status === 201);
+    const lost = both.find((res) => res !== done);
+    check('pular concorrente: um 201 e um 409', !!done && lost.status === 409 && lost.body.error.code === 'SETUP_ALREADY_COMPLETED', both.map((res) => [res.status, res.body?.error]));
+    const { user, credentials } = done.body;
+    const setCookie = done.headers.get('set-cookie') ?? '';
+    check('pular devolve administrador e credenciais', Object.keys(done.body).sort().join() === 'credentials,user' && user.role.name === 'Administrator' && user.email === 'admin@nexora.local' && credentials.email === user.email && credentials.password.length >= 24, [user, Object.keys(done.body)]);
+    check('pular cria a sessão em cookie HttpOnly', /^nexora_session=[^;]+;.*HttpOnly/i.test(setCookie), setCookie.replace(/=[^;]+/, '=…'));
+    const cookie = setCookie.split(';')[0];
+    r = await request('GET', '/api/auth/me', { cookie });
+    check('cookie do pular é do administrador', r.status === 200 && r.body.user.id === user.id && r.body.user.permissions.length > 0 && r.body.user.role.name === 'Administrator', r.body);
+    const only = (await request('GET', '/api/libraries', { cookie })).body;
+    check('pular cria só Não classificados, com pasta reservada', only.length === 1 && only[0].name === 'Não classificados' && only[0].isSystem === true && only[0].folderCount === 1 && only[0].folders[0].path.endsWith('.nexora-unclassified') && existsSync(join(dirs.media, '.nexora-unclassified')), only);
+    status = (await request('GET', '/api/setup/status')).body;
+    check('depois de pular o setup está concluído', status.needsSetup === false && status.skipAvailable === false && status.serverName === 'Nexora' && status.language === 'pt-BR' && status.defaultUiVariant === 'MINIMAL' && status.availableRoots.length === 0, status);
+    r = await request('POST', '/api/setup/skip');
+    check('pular de novo: 409 sem novo usuário', r.status === 409 && r.body.error.code === 'SETUP_ALREADY_COMPLETED' && !r.headers.get('set-cookie') && (await skipDb.user.count()) === 1, [r.status, r.body]);
+    r = await request('POST', '/api/auth/login', { body: credentials });
+    check('credenciais devolvidas fazem login', r.status === 200 && r.body.user.id === user.id, r.body);
+
+    const stored = await skipDb.user.findFirstOrThrow();
+    const records = JSON.stringify([stored, await skipDb.auditLog.findMany(), await skipDb.serverSetting.findMany()]);
+    const flag = await skipDb.serverSetting.findUnique({ where: { key: 'setup.completed' } });
+    check('senha só em hash: fora do banco, da auditoria e dos logs', stored.passwordHash.startsWith('$argon2id$') && !records.includes(credentials.password) && !logs.includes(credentials.password), stored.email);
+    check('pular fica registrado', flag?.value.skipped === true && (await skipDb.auditLog.count({ where: { action: 'setup.skipped', userId: user.id } })) === 1, flag);
+  } finally {
+    await stop(extra);
+    await skipDb.$disconnect();
+    await drop().catch((error) => console.log(`Banco extra não removido: ${error.message}`));
+  }
+  const [left] = await db.$queryRawUnsafe('SELECT count(*)::int AS count FROM pg_database WHERE datname = $1', name);
+  check('banco extra removido', left.count === 0, left);
+}
+
 try {
   await until('API', async () => (await call('GET', '/api/health')).status === 200);
+  await skipSetupScenario();
   worker = start('apps/worker/dist/main.js');
 
   await until('papéis', async () => (await db.role.count()) > 0);
@@ -246,6 +349,12 @@ try {
   });
   check('setup', setup.status === 201, setup.body);
   admin = setup.headers.get('set-cookie').split(';')[0];
+  const users = await db.user.count();
+  const skipped = await call('POST', '/api/setup/skip');
+  const skipStatus = (await call('GET', '/api/setup/status')).body;
+  check('servidor já configurado: pular dá 409 sem criar usuário', skipped.status === 409 && skipped.body.error.code === 'SETUP_ALREADY_COMPLETED' && skipStatus.skipAvailable === false && (await db.user.count()) === users, [skipped.status, skipped.body, skipStatus]);
+  const openapi = (await call('GET', '/api/openapi.json')).body;
+  check('OpenAPI lista a rota de pular', !!openapi?.paths?.['/api/setup/skip']?.post, Object.keys(openapi?.paths ?? {}).filter((p) => p.includes('setup')));
   const libs = Object.fromEntries((await call('GET', '/api/libraries', { cookie: admin })).body.map((l) => [l.name, l]));
 
   // ---------- protocolo ----------
@@ -330,10 +439,24 @@ try {
   r = await head(movieUrl);
   check('HEAD após concluir', r.headers.get('upload-offset') === String(movie.length), [...r.headers]);
 
+  // ---------- miniaturas do filme ----------
+  const movieArt = await artworkOf(movieId);
+  const poster = await call('GET', movieArt.posterUrl, { cookie: admin });
+  const backdrop = await call('GET', movieArt.backdropUrl, { cookie: admin });
+  check('filme ganha capa e fundo JPEG', isJpeg(poster) && isJpeg(backdrop) && sha(poster.buffer) !== sha(backdrop.buffer), [movieArt.posterUrl, poster.status, backdrop.status]);
+  check('arte com cache privado e imutável', poster.headers.get('cache-control') === 'private, max-age=604800, immutable' && poster.headers.get('content-length') === String(poster.buffer.length), [...poster.headers]);
+  r = await call('HEAD', movieArt.posterUrl, { cookie: admin });
+  check('HEAD da arte sem corpo', r.status === 200 && r.buffer.length === 0 && r.headers.get('content-length') === String(poster.buffer.length), [...r.headers]);
+  check('arte exige sessao', (await call('GET', movieArt.posterUrl)).status === 401);
+  check('arte inexistente: 404', (await call('GET', '/api/artwork/00000000-0000-4000-8000-000000000000', { cookie: admin })).status === 404);
+  r = await call('GET', `/api/libraries/${libs.Filmes.id}/items`, { cookie: admin });
+  check('cartão usa a mesma arte', r.body.items[0].posterUrl === movieArt.posterUrl && r.body.items[0].backdropUrl === movieArt.backdropUrl, r.body);
+
   // ---------- série com tus-js-client real (aborta e retoma) ----------
   for (const n of [1, 2]) {
     const name = `Serie.Teste.S01E0${n}.1080p.mkv`;
-    const buffer = makeVideo(join(sources, name));
+    // Padrões distintos: as duas miniaturas nunca coincidem por acaso.
+    const buffer = makeVideo(join(sources, name), { pattern: n === 1 ? 'testsrc' : 'testsrc2' });
     const options = {
       endpoint: `${base}/api/uploads`,
       headers: { Cookie: admin },
@@ -363,6 +486,27 @@ try {
   r = await call('GET', `/api/media/${seriesId}`, { cookie: admin });
   const episodes = r.body.series.seasons[0].episodes;
   check('detalhe da série', episodes.length === 2 && r.body.playableFileId === null && r.body.versions.length === 0, r.body);
+  const seriesArt = await until('miniaturas dos episódios', async () => {
+    const d = (await call('GET', `/api/media/${seriesId}`, { cookie: admin })).body;
+    return local(d.posterUrl) && local(d.backdropUrl) && d.series.seasons[0].episodes.every((e) => local(e.stillUrl)) ? d : null;
+  });
+  const stills = [];
+  for (const [index, episode] of seriesArt.series.seasons[0].episodes.entries()) {
+    const image = await call('GET', episode.stillUrl, { cookie: admin });
+    const { durationSeconds } = await db.mediaVersion.findFirstOrThrow({ where: { episodeId: episode.id } });
+    const expected = join(work, `esperado-${index}.jpg`);
+    await extractThumbnail(join(sources, `Serie.Teste.S01E0${index + 1}.1080p.mkv`), expected, {
+      ffmpegPath: ffmpeg,
+      timestampSeconds: pickThumbnailTime(durationSeconds, `${episode.id}:still`),
+      preset: THUMBNAIL_PRESETS.still,
+    });
+    check(`miniatura do E0${index + 1} é o quadro do momento sorteado`, isJpeg(image) && sha(image.buffer) === sha(readFileSync(expected)), [episode.stillUrl, image.status]);
+    stills.push(sha(image.buffer));
+  }
+  check('miniaturas dos episódios diferem entre si', stills.length === 2 && stills[0] !== stills[1], stills);
+  r = await call('GET', `/api/episodes/${episodes[0].id}`, { cookie: admin });
+  check('detalhe do episódio traz a miniatura', r.body.stillUrl === seriesArt.series.seasons[0].episodes[0].stillUrl, r.body);
+  check('série com uma única capa e um fundo', (await db.artwork.count({ where: { mediaItemId: seriesId } })) === 2);
   const nextOf = async (id) => (await call('GET', `/api/episodes/${id}/playback`, { cookie: admin })).body.nextEpisode;
   let next = await nextOf(episodes[0].id);
   check('playback informa o próximo episódio', next?.id === episodes[1].id && next.seasonNumber === 1 && next.number === 2 && next.durationSeconds > 19 && next.progress === null, next);
@@ -392,6 +536,7 @@ try {
   r = await call('DELETE', url, { cookie: admin, headers: TUS });
   check('cancelar parcial', r.status === 204 && (await head(url)).status === 404 && readdirSync(join(uploads, '.partial')).length === 0, r.status);
 
+  await idle();
   // ---------- worker parado: fila persistente ----------
   await stop(worker);
   const manual = makeVideo(join(sources, 'gravacao.mp4'));
@@ -429,6 +574,8 @@ try {
   const commit = { libraryId: libs.Filmes.id, type: 'MOVIE', title: 'Aniversário', year: 2023 };
   r = await call('POST', `/api/inbox/${inboxId}/commit`, { cookie: admin, body: commit });
   check('commit manual', r.status === 200 && r.body.mediaItemId && r.body.inboxFile.status === 'IMPORTED' && existsSync(join(media, 'filmes/Aniversário (2023)/Aniversário (2023) - SD.mp4')), r.body);
+  const committedArt = await artworkOf(r.body.mediaItemId);
+  check('commit manual gera capa e fundo', isJpeg(await call('GET', committedArt.posterUrl, { cookie: admin })), committedArt.posterUrl);
   const again = await call('POST', `/api/inbox/${inboxId}/commit`, { cookie: admin, body: commit });
   check('commit idempotente', again.body.mediaItemId === r.body.mediaItemId, again.body);
   r = await call('POST', `/api/inbox/${duplicateInbox}/ignore`, { cookie: admin });
@@ -455,6 +602,24 @@ try {
   check('scan não move arquivos', existsSync(join(media, 'series/Outra Serie/Temporada 03/Episodio 07.mkv')));
   job = await scan(libs['Séries'].id);
   check('rescan idempotente', job.result.indexed === 0 && job.result.inbox === 0 && job.result.unavailable === 0 && job.result.found === 5, job.result);
+  await idle();
+  const fromScan = { episode: { versions: { some: { files: { some: { relativePath: { contains: 'Outra Serie' } } } } } } };
+  const indexedStills = await db.artwork.findMany({ where: fromScan });
+  check('scan gera miniatura do que indexou', indexedStills.length === 2, indexedStills);
+  await db.artwork.delete({ where: { id: indexedStills[0].id } });
+  await scan(libs['Séries'].id);
+  await idle();
+  const restoredStills = await db.artwork.findMany({ where: fromScan });
+  check('scan completa miniatura que falta', restoredStills.length === 2 && !restoredStills.some((a) => a.id === indexedStills[0].id), restoredStills);
+  // Cache apagado (só desta série): uma miniatura de episódio e a capa da série somem do disco.
+  const scannedSeries = await db.mediaItem.findFirstOrThrow({ where: { title: 'Outra Serie' } });
+  const seriesPoster = () => db.artwork.findFirstOrThrow({ where: { mediaItemId: scannedSeries.id, type: 'POSTER' } });
+  const lost = [restoredStills[0], await seriesPoster()];
+  for (const art of lost) rmSync(join(cache, art.localPath));
+  await scan(libs['Séries'].id);
+  await idle();
+  const rebuilt = [await db.artwork.findFirstOrThrow({ where: { episodeId: lost[0].episodeId } }), await seriesPoster()];
+  check('scan recria imagens apagadas do cache', rebuilt.every((a, i) => a.id !== lost[i].id && existsSync(join(cache, a.localPath))), [lost, rebuilt]);
   const anime = join(media, 'anime/Anime - 125.mkv');
   makeVideo(anime);
   job = await scan(libs.Anime.id);
@@ -493,6 +658,7 @@ try {
   await db.storageLocation.update({ where: { id: disk.id }, data: { filesystemId: 'outro' } });
   await scan(libs['Séries'].id);
   check('id de dispositivo novo com arquivos presentes é adotado', (await db.storageLocation.findUniqueOrThrow({ where: { id: disk.id } })).filesystemId === stored.filesystemId);
+  await idle();
   // Ponto de montagem vazio: outro sistema de arquivos e nenhum arquivo conhecido.
   const empty = join(work, 'media-desmontada');
   renameSync(media, empty);
@@ -603,6 +769,7 @@ try {
 
   // ---------- disco indisponível ----------
   const location = (await call('GET', '/api/storage/locations', { cookie: admin })).body[0];
+  await idle();
   renameSync(join(media, 'filmes'), join(work, 'filmes-fora'));
   await call('POST', `/api/storage/locations/${location.id}/check`, { cookie: admin });
   r = await call('GET', `/api/media/${movieId}`, { cookie: admin });
@@ -659,6 +826,9 @@ try {
   const user = await login('user@teste.local', 'User');
   const guest = await login('guest@teste.local', 'Guest');
   check('sem acesso: mídia 404', (await call('GET', `/api/media/${movieId}`, { cookie: user })).status === 404);
+  const hidden = (await call('GET', `/api/media/${movieId}`, { cookie: admin })).body;
+  const hiddenStill = (await call('GET', `/api/episodes/${episodes[0].id}`, { cookie: admin })).body.stillUrl;
+  check('sem acesso: arte 404', (await call('GET', hidden.posterUrl, { cookie: user })).status === 404 && (await call('GET', hidden.backdropUrl, { cookie: guest })).status === 404 && (await call('GET', hiddenStill, { cookie: user })).status === 404, [hidden.posterUrl, hiddenStill]);
   check('sem acesso: stream 404', (await call('GET', playback.streamUrl, { cookie: user })).status === 404);
   check('sem acesso: home e busca vazias', (await call('GET', '/api/home', { cookie: user })).body.sections.length === 0 && (await call('GET', '/api/search', { cookie: user })).body.total === 0);
   check('sem acesso: upload para biblioteca', (await create(10, { filename: 'a.mp4', libraryId: libs.Filmes.id }, user)).status === 404);
@@ -725,16 +895,25 @@ try {
   const stale = await db.processingJob.create({ data: { type: 'SCAN', status: 'COMPLETED', createdAt: longAgo, finishedAt: longAgo } });
   const recentTemporary = join(media, 'filmes', 'x.mp4.00000000-0000-4000-8000-000000000000.tmp');
   writeFileSync(recentTemporary, 'x');
+  const orphan = join(cache, 'thumbnails', '00000000-0000-4000-8000-000000000000.jpg');
+  writeFileSync(orphan, 'x');
+  old(orphan);
+  await idle();
+  const imagesBefore = readdirSync(join(cache, 'thumbnails')).length;
   await stop(worker);
   worker = start('apps/worker/dist/main.js');
   await until('limpeza', async () => !(await db.processingJob.findUnique({ where: { id: stale.id } })));
   check('jobs antigos expurgados; temporário recente mantido', existsSync(recentTemporary) && (await db.processingJob.count()) > 0);
+  await until('limpeza do cache', async () => !existsSync(orphan));
+  const referenced = await db.artwork.findMany({ where: { localPath: { not: null } } });
+  check('limpeza apaga só a imagem órfã', readdirSync(join(cache, 'thumbnails')).length === imagesBefore - 1 && referenced.every((a) => existsSync(join(cache, a.localPath))), [imagesBefore, referenced.length]);
+  await idle();
 
   r = await call('GET', '/api/admin/overview', { cookie: admin });
   const actual = { movies: await db.mediaItem.count({ where: { type: 'MOVIE' } }), series: await db.mediaItem.count({ where: { type: 'SERIES' } }), episodes: await db.episode.count() };
   check('visão geral com números reais', r.body.metrics.movies === 3 && actual.movies === 3 && r.body.metrics.series === actual.series && r.body.metrics.episodes === actual.episodes && r.body.metrics.activeUploads === 2 && r.body.metrics.pendingJobs === 0 && r.body.metrics.storageUsedByMediaBytes > movie.length, [r.body.metrics, actual]);
   r = await call('GET', '/api/openapi.json');
-  check('OpenAPI inclui novos endpoints', ['/api/libraries/move', '/api/libraries/batch', '/api/uploads', '/api/inbox/{id}/restore', '/api/inbox/{id}/commit', '/api/stream/files/{fileId}', '/api/home', '/api/admin/jobs'].every((p) => r.body.paths[p]), Object.keys(r.body.paths ?? {}));
+  check('OpenAPI inclui novos endpoints', ['/api/libraries/move', '/api/libraries/batch', '/api/uploads', '/api/inbox/{id}/restore', '/api/inbox/{id}/commit', '/api/stream/files/{fileId}', '/api/home', '/api/artwork/{id}', '/api/admin/jobs'].every((p) => r.body.paths[p]), Object.keys(r.body.paths ?? {}));
   // ---------- Não classificados: envio sem destino, ACL e duplicados ----------
   const libraryList = async (cookie) => (await call('GET', '/api/libraries', { cookie })).body;
   check('quem envia vê a biblioteca de sistema; convidado não', (await libraryList(user)).some((l) => l.isSystem) && !(await libraryList(admin)).every((l) => !l.isSystem));
@@ -866,6 +1045,9 @@ try {
   const firstPlay = (await call('GET', `/api/media/${state.processing?.mediaItemId}/playback`, { cookie: admin })).body;
   check('instalação nova recebe e reproduz', state.status === 'COMPLETED' && (await call('GET', firstPlay.streamUrl, { cookie: admin })).buffer.equals(first2), state);
 
+  await artworkOf(state.processing.mediaItemId);
+  await idle();
+  check('nenhuma miniatura falhou', !/Miniatura n.o (gerada|enfileirada)/.test(logs), logs.split('\n').filter((l) => /Miniatura/.test(l)).slice(0, 5));
   check('logs sem erros 500', !/\[Exceptions\]|ERROR .*Exceptions/.test(logs), logs.split('\n').filter((l) => /Exceptions/.test(l)).slice(0, 5));
 } catch (error) {
   failures.push('execução interrompida');

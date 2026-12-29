@@ -1,5 +1,7 @@
 import type { HomeSection, MediaCardData } from '@/lib/types';
 
+export { isSearchShortcut } from '@/features/search/useSearch';
+
 export const FEATURED_LIMIT = 5;
 
 /** Ordem de preferência das seções reais que alimentam o destaque. */
@@ -23,22 +25,6 @@ export function pickFeatured(sections: HomeSection[], limit = FEATURED_LIMIT): M
       return true;
     });
   return [...unique.filter((item) => item.backdropUrl), ...unique.filter((item) => !item.backdropUrl)].slice(0, limit);
-}
-
-/** Matiz estável para obras sem arte, entre azul e roxo. */
-export function hueFrom(text: string): number {
-  let hash = 0;
-  for (const char of text) hash = (hash * 31 + char.codePointAt(0)!) % 9973;
-  return 205 + (hash % 90);
-}
-
-/** "/" ou Ctrl/⌘+K, fora de campos de texto e diálogos. */
-export function isSearchShortcut(event: KeyboardEvent): boolean {
-  const command = (event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k';
-  const slash = event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey;
-  if (event.defaultPrevented || (!command && !slash)) return false;
-  const target = event.target instanceof HTMLElement ? event.target : null;
-  return !target?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"], [role="listbox"]');
 }
 
 export interface PendingItem {

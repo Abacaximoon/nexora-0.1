@@ -25,7 +25,23 @@ async function video(name: string, content = 'conteudo') {
   return (await stat(file)).mtime;
 }
 
-function setup(known: Record<string, unknown>, candidates: unknown[] = []) {
+interface Art {
+  type: string;
+  mediaItemId?: string;
+  episodeId?: string;
+  localPath: string;
+  remoteUrl: null;
+}
+
+/** Linha de arte com o arquivo correspondente no cache sintético. */
+async function stored(owner: { mediaItemId: string } | { episodeId: string }, type: string): Promise<Art> {
+  const localPath = `thumbnails/${type}.jpg`;
+  await mkdir(path.join(dir, 'cache', 'thumbnails'), { recursive: true });
+  await writeFile(path.join(dir, 'cache', localPath), 'jpeg');
+  return { ...owner, type, localPath, remoteUrl: null };
+}
+
+function setup(known: Record<string, unknown>, candidates: unknown[] = [], art: Art[] = []) {
   const db = {
     library: {
       findUnique: async () => ({
@@ -51,12 +67,51 @@ function setup(known: Record<string, unknown>, candidates: unknown[] = []) {
       findUnique: async () => null,
       upsert: vi.fn(async (_args: { create: Record<string, unknown> }) => ({})),
     },
+    artwork: {
+      findMany: vi.fn(async ({ where }: { where: { mediaItemId?: string; episodeId?: string; type: { in: string[] } } }) =>
+        art.filter(
+          (row) =>
+            row.mediaItemId === where.mediaItemId &&
+            row.episodeId === where.episodeId &&
+            where.type.in.includes(row.type),
+        ),
+      ),
+    },
+    processingJob: {
+      create: vi.fn(async ({ data }: { data: { type: string; targetId: string; payload: unknown } }) => ({
+        id: 'j',
+        ...data,
+      })),
+      update: vi.fn(),
+      findFirst: vi.fn(async (): Promise<object | null> => null),
+    },
     $executeRaw: vi.fn(),
     $transaction: async (run: (tx: unknown) => unknown) => run(db),
   };
-  const context = { prisma: db, guard: new PathGuard([dir]), env: { ffprobePath: 'ffprobe' } };
-  return { db, run: () => scanLibrary(context as never, 'origem', async () => undefined) };
+  const queue = { add: vi.fn(async () => undefined) };
+  const context = { prisma: db, queue, guard: new PathGuard([dir]), env: { ffprobePath: 'ffprobe', cacheDir: path.join(dir, 'cache') } };
+  return { db, queue, run: () => scanLibrary(context as never, 'origem', async () => undefined) };
 }
+
+/** Arquivo já indexado e sem mudanças (8 bytes = "conteudo"). */
+const indexed = (modifiedAt: Date, extra: object = {}) => ({
+  id: 'f',
+  bytes: 8n,
+  modifiedAt,
+  probe: { video: { width: 1, height: 1 }, audio: [], subtitles: [], chapters: [] },
+  availability: 'AVAILABLE',
+  version: {
+    id: 'v',
+    mediaItemId: 'm',
+    episodeId: null,
+    mediaItem: { libraryId: 'origem' },
+    subtitleTracks: [],
+  },
+  ...extra,
+});
+
+const thumbnails = (db: ReturnType<typeof setup>['db']) =>
+  db.processingJob.create.mock.calls.map(([args]) => args.data);
 
 describe('scan', () => {
   it('não reimporta nem devolve obra movida para outra biblioteca', async () => {
@@ -111,5 +166,83 @@ describe('scan', () => {
       status: 'NEEDS_REVIEW',
       suggestion: { conflict: 'DUPLICATE' },
     });
+  });
+});
+
+describe('miniaturas no scan', () => {
+  it('completa o acervo já indexado que ainda não tem arte', async () => {
+    const modifiedAt = await video('antigo.mp4');
+    const { db, queue, run } = setup({ 'lib/antigo.mp4': indexed(modifiedAt) });
+    await expect(run()).resolves.toMatchObject({ skipped: 1 });
+    expect(thumbnails(db)).toMatchObject([
+      { type: 'THUMBNAIL', targetId: 'f', payload: { fileId: 'f', force: false } },
+    ]);
+    expect(queue.add).toHaveBeenCalledTimes(1);
+  });
+
+  it('arte completa em disco não enfileira; com o cache apagado, enfileira de novo', async () => {
+    const modifiedAt = await video('antigo.mp4');
+    const art = [await stored({ mediaItemId: 'm' }, 'BACKDROP'), await stored({ mediaItemId: 'm' }, 'POSTER')];
+    const { db, queue, run } = setup({ 'lib/antigo.mp4': indexed(modifiedAt) }, [], art);
+    await run();
+    expect(queue.add).not.toHaveBeenCalled();
+    await rm(path.join(dir, 'cache'), { recursive: true, force: true });
+    await run();
+    expect(thumbnails(db)).toMatchObject([{ targetId: 'f', payload: { force: false } }]);
+  });
+
+  it.each(['POSTER', 'BACKDROP'])('episódio com miniatura, mas série sem %s, enfileira', async (absent) => {
+    const modifiedAt = await video('antigo.mp4');
+    const version = {
+      id: 'v',
+      mediaItemId: null,
+      episodeId: 'e',
+      mediaItem: null,
+      episode: { season: { seriesId: 's' } },
+      subtitleTracks: [],
+    };
+    const known = { 'lib/antigo.mp4': indexed(modifiedAt, { version }) };
+    const complete = [
+      await stored({ episodeId: 'e' }, 'THUMBNAIL'),
+      await stored({ mediaItemId: 's' }, 'BACKDROP'),
+      await stored({ mediaItemId: 's' }, 'POSTER'),
+    ];
+    const whole = setup(known, [], complete);
+    await whole.run();
+    expect(whole.queue.add).not.toHaveBeenCalled();
+    const partial = setup(known, [], complete.filter((row) => row.type !== absent));
+    await partial.run();
+    expect(partial.queue.add).toHaveBeenCalledTimes(1);
+  });
+
+  const failure = (extra: object = {}) => ({
+    status: 'FAILED',
+    result: { generated: [], failed: ['media:POSTER'] },
+    createdAt: new Date(),
+    finishedAt: new Date(),
+    ...extra,
+  });
+
+  it.each([
+    ['falha de extração recente', failure(), 0],
+    ['falha sem failed', failure({ result: null }), 1],
+    ['job posterior concluído', failure({ status: 'COMPLETED', result: null }), 1],
+    ['falha antiga', failure({ createdAt: new Date(0), finishedAt: new Date(0) }), 1],
+  ])('backfill com %s', async (_label, latest, queued) => {
+    const modifiedAt = await video('antigo.mp4');
+    const { db, queue, run } = setup({ 'lib/antigo.mp4': indexed(modifiedAt) });
+    db.processingJob.findFirst.mockResolvedValue(latest);
+    await expect(run()).resolves.toMatchObject({ skipped: 1, failed: 0 });
+    expect(queue.add).toHaveBeenCalledTimes(queued);
+  });
+
+  it('fila indisponível não derruba o scan', async () => {
+    const modifiedAt = await video('antigo.mp4');
+    const { queue, run } = setup({ 'lib/antigo.mp4': indexed(modifiedAt) });
+    queue.add.mockRejectedValue(new Error('redis fora'));
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    await expect(run()).resolves.toMatchObject({ skipped: 1, failed: 0 });
+    expect(log.mock.calls.join()).toContain('Miniatura não enfileirada');
+    log.mockRestore();
   });
 });

@@ -3,6 +3,7 @@ import {
   enqueueJob,
   json,
   publishJob,
+  removeOrphanArtwork,
   resolveUpload,
   updateOpenInbox,
   uploadFiles,
@@ -175,5 +176,6 @@ export async function cleanup(context: Context): Promise<void> {
   const recovered = await reconcileJobs(context);
   const purged = await purgeJobs(context);
   const temporaries = await sweepTemporaries(context);
-  log('info', 'Limpeza concluída', { expired, recovered, purged, temporaries });
+  const thumbnailsRemoved = await removeOrphanArtwork({ prisma: context.prisma, cacheDir: context.env.cacheDir });
+  log('info', 'Limpeza concluída', { expired, recovered, purged, temporaries, thumbnailsRemoved });
 }

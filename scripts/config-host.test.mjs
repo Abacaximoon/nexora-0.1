@@ -37,6 +37,32 @@ test('NEXORA_HOST explícito vence e valor inválido é recusado', () => {
   assert.throws(() => loadEnv({ ...base, NEXORA_HOST: 'exemplo invalido' }, false), /NEXORA_HOST/);
 });
 
+test('o cache de miniaturas tem padrao em data/cache e aceita caminho próprio', () => {
+  assert.match(loadEnv(base, false).cacheDir, /[\\/]data[\\/]cache$/);
+  const custom = join(work, 'meu-cache');
+  assert.equal(loadEnv({ ...base, NEXORA_CACHE_DIR: custom }, false).cacheDir, custom);
+});
+
+test('"Pular configuração" só vale por padrão fora de produção', () => {
+  const skip = (extra) => loadEnv({ ...base, ...extra }, false).setupSkip;
+  assert.equal(skip({}), true);
+  assert.equal(skip({ NODE_ENV: 'development' }), true);
+  assert.equal(skip({ NODE_ENV: 'test' }), true);
+  assert.equal(skip({ NODE_ENV: 'production' }), false);
+  assert.equal(skip({ NODE_ENV: 'production', NEXORA_SETUP_SKIP: '' }), false);
+});
+
+test('NEXORA_SETUP_SKIP explícito vence o padrão, e só aceita true ou false', () => {
+  const skip = (NODE_ENV, NEXORA_SETUP_SKIP) => loadEnv({ ...base, NODE_ENV, NEXORA_SETUP_SKIP }, false).setupSkip;
+  assert.equal(skip('production', 'true'), true);
+  assert.equal(skip('production', ' TRUE '), true);
+  assert.equal(skip('development', 'false'), false);
+  assert.equal(skip('development', 'False'), false);
+  for (const invalid of ['1', '0', 'sim', 'yes', 'truex']) {
+    assert.throws(() => skip('development', invalid), /NEXORA_SETUP_SKIP deve ser true ou false/, invalid);
+  }
+});
+
 test('a API usa o host configurado', () => {
   const main = readFileSync(join(root, 'apps/api/src/main.ts'), 'utf8');
   assert.match(main, /app\.listen\(env\.port, env\.host\)/);

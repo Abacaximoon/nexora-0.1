@@ -3,15 +3,19 @@ import { useId } from 'react';
 import type { UiVariant } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
+// As duas opções têm o mesmo desenho; o nome é o que as distingue.
+const DESCRIPTION = 'Menu lateral, destaque rotativo, brilho suave e cantos amplos.';
+
 export const UI_VARIANT_INFO: Record<UiVariant, { label: string; description: string }> = {
-  MINIMAL: { label: 'Minimalista', description: 'Plana, sóbria e direta. O visual clássico do Nexora.' },
-  BETA: { label: 'Beta', description: 'Profundidade, brilho suave e cantos amplos. Em desenvolvimento.' },
+  MINIMAL: { label: 'Minimalista', description: DESCRIPTION },
+  BETA: { label: 'Beta', description: DESCRIPTION },
 };
 
-/** Miniatura desenhada com os mesmos tokens CSS do tema. */
-export function VariantPreview({ variant }: { variant: UiVariant }) {
+/** Miniatura do arranjo da interface, desenhada com os tokens do próprio tema. */
+export function VariantPreview() {
+  const canvas = 'ui-canvas flex h-28 gap-1.5 overflow-hidden rounded-md border border-line p-1.5';
   return (
-    <span aria-hidden data-ui={variant.toLowerCase()} className="ui-canvas flex h-28 gap-1.5 overflow-hidden rounded-md border border-line p-1.5">
+    <span aria-hidden data-ui="minimal" className={canvas}>
       <span className="ui-sidebar flex w-1/4 flex-col gap-1 rounded-sm border border-line p-1">
         <span className="brand-gradient h-2 w-2 rounded-sm" />
         <span className="ui-nav-active mt-1 h-2 rounded-sm bg-surface-2" />
@@ -31,7 +35,6 @@ export function VariantPreview({ variant }: { variant: UiVariant }) {
     </span>
   );
 }
-
 export interface VariantPickerProps {
   legend: string;
   /** `null` = seguir o padrão do servidor (só quando `serverDefault` é informado). */
@@ -43,13 +46,12 @@ export interface VariantPickerProps {
 
 export function VariantPicker({ legend, value, onChange, serverDefault, busy }: VariantPickerProps) {
   const name = useId();
-  const options: { value: UiVariant | null; preview: UiVariant; label: string; description: string }[] = (
+  const options: { value: UiVariant | null; label: string; description: string }[] = (
     ['MINIMAL', 'BETA'] as const
-  ).map((variant) => ({ value: variant, preview: variant, ...UI_VARIANT_INFO[variant] }));
+  ).map((variant) => ({ value: variant, ...UI_VARIANT_INFO[variant] }));
   if (serverDefault) {
     options.unshift({
       value: null,
-      preview: serverDefault,
       label: 'Seguir o padrão do servidor',
       description: `Hoje: ${UI_VARIANT_INFO[serverDefault].label}.`,
     });
@@ -79,7 +81,7 @@ export function VariantPicker({ legend, value, onChange, serverDefault, busy }: 
                 aria-describedby={`${id}-description`}
                 onChange={() => onChange(option.value)}
               />
-              <VariantPreview variant={option.preview} />
+              <VariantPreview />
               <span className="flex items-center justify-between gap-2 text-sm font-semibold">
                 <span id={`${id}-label`}>{option.label}</span>
                 {checked && <Check aria-hidden className="size-4 shrink-0" />}

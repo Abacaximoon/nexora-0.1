@@ -4,7 +4,7 @@ import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { Splash } from '@/components/layout/Splash';
 import { clearDraft } from '@/features/setup/draft';
 import { ErrorState } from '@/components/ui/states';
-import { signedOutKey, useCan, useSession, useSetupStatus } from '@/features/auth/session';
+import { signedOutKey, useCan, useSession, useSetupHold, useSetupStatus } from '@/features/auth/session';
 import { ForbiddenPage } from '@/pages/ForbiddenPage';
 
 /** Só renderiza as rotas depois de saber se há setup pendente e sessão. */
@@ -39,7 +39,9 @@ export function RootGate() {
 
 export function SetupGate() {
   const { data } = useSetupStatus();
-  if (data?.needsSetup) return <Outlet />;
+  // O status pode ser relido (reconexão, por exemplo) antes de o assistente terminar.
+  const holding = useSetupHold();
+  if (data?.needsSetup || holding) return <Outlet />;
   // Servidor configurado: o rascunho do assistente não tem mais uso.
   clearDraft();
   return <Navigate to="/" replace />;

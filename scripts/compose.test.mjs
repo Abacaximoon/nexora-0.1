@@ -13,6 +13,10 @@ test('compose publica só em loopback por padrão e escuta em 0.0.0.0 dentro do 
   assert.match(compose, /NEXORA_HOST: 0\.0\.0\.0/);
 });
 
+test('compose não oferece "Pular configuração" sem pedido explícito', () => {
+  assert.match(compose, /^ {4}NEXORA_SETUP_SKIP: \$\{NEXORA_SETUP_SKIP:-false\}$/m);
+});
+
 test('compose preserva os 4 serviços e os volumes usados em upgrades', () => {
   const services = compose.split('\nservices:\n')[1].split('\nnetworks:\n')[0];
   assert.deepEqual(

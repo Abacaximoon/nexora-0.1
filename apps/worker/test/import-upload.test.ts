@@ -67,10 +67,15 @@ function setup(upload: Record<string, unknown> = {}, access = true) {
     },
     inboxFile: { upsert: vi.fn(async (_args: { create: Record<string, unknown> }) => ({ id: 'i' })) },
     auditLog: { create: vi.fn() },
+    processingJob: {
+      create: vi.fn(async ({ data }: { data: object }) => ({ id: 'j', ...data })),
+      update: vi.fn(),
+    },
     $transaction: async (run: (tx: unknown) => unknown) => run(db),
   };
-  const context = { prisma: db, env: { uploadsDir: dir, ffprobePath: 'ffprobe' }, guard: {} };
-  return { db, run: () => importUpload(context as never, 'u', async () => undefined) };
+  const queue = { add: vi.fn(async () => undefined) };
+  const context = { prisma: db, queue, env: { uploadsDir: dir, ffprobePath: 'ffprobe' }, guard: {} };
+  return { db, queue, run: () => importUpload(context as never, 'u', async () => undefined) };
 }
 
 /** Simula o que o catálogo faz ao achar duplicata: confirma na transação e lança. */
@@ -130,6 +135,39 @@ describe('importação automática', () => {
     await run();
     expect(imported).not.toHaveBeenCalled();
     expect(db.inboxFile.upsert).toHaveBeenCalled();
+  });
+
+  it('importação concluída enfileira a miniatura do arquivo, sem forçar', async () => {
+    imported.mockResolvedValue({ mediaItemId: 'm', episodeId: null, fileId: 'f' } as never);
+    const { db, queue, run } = setup();
+    await run();
+    expect(db.processingJob.create.mock.calls[0]![0].data).toMatchObject({
+      type: 'THUMBNAIL',
+      targetId: 'f',
+      payload: { fileId: 'f', force: false },
+    });
+    expect(queue.add).toHaveBeenCalledTimes(1);
+  });
+
+  it('fila fora do ar não muda o resultado do envio', async () => {
+    imported.mockResolvedValue({ mediaItemId: 'm', episodeId: null, fileId: 'f' } as never);
+    const { queue, run } = setup();
+    queue.add.mockRejectedValue(new Error('redis fora'));
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    await expect(run()).resolves.toEqual({ mediaItemId: 'm', episodeId: null });
+    expect(log.mock.calls.join()).toContain('Miniatura não enfileirada');
+    log.mockRestore();
+  });
+
+  it('duplicata e revisão manual não geram miniatura', async () => {
+    // A ordem importa: o descarte da duplicata apaga o temporário compartilhado.
+    const manual = setup({ mode: 'INBOX' });
+    await manual.run();
+    const skipped = setup({ metadata: { duplicatePolicy: 'SKIP' } });
+    duplicate(skipped.db);
+    await skipped.run();
+    expect(manual.queue.add).not.toHaveBeenCalled();
+    expect(skipped.queue.add).not.toHaveBeenCalled();
   });
 
   it('retomada após concluir remove o temporário remanescente', async () => {

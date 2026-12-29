@@ -1,4 +1,4 @@
-import type { QueueData } from '@nexora/catalog';
+import { enqueueArtworkJob, type QueueData } from '@nexora/catalog';
 import type { AppEnv } from '@nexora/config';
 import type { Prisma, PrismaClient } from '@nexora/database';
 import type { PathGuard } from '@nexora/media';
@@ -13,6 +13,15 @@ export interface Context {
 
 export type Report = (percent: number) => Promise<void>;
 
+/** Miniaturas são acessórias: falha ao enfileirar nunca derruba o scan nem a importação. */
+export async function queueArtwork({ prisma, queue }: Context, fileId: string, force = false): Promise<void> {
+  try {
+    await enqueueArtworkJob(prisma, queue, fileId, force);
+  } catch (error) {
+    log('warn', 'Miniatura não enfileirada', { fileId, error: (error as Error).message });
+  }
+}
+
 /** Falha que não adianta repetir. */
 export class PermanentError extends Error {
   constructor(
@@ -26,6 +35,10 @@ export class PermanentError extends Error {
 export function log(level: 'info' | 'warn' | 'error', msg: string, extra: Record<string, unknown> = {}): void {
   const line = JSON.stringify({ time: new Date().toISOString(), level, msg, ...extra });
   (level === 'error' ? console.error : console.log)(line);
+}
+
+export function payloadFlag(payload: Prisma.JsonValue, key: string): boolean {
+  return Boolean(payload && typeof payload === 'object' && !Array.isArray(payload) && payload[key] === true);
 }
 
 export function payloadId(payload: Prisma.JsonValue, key: string): string {

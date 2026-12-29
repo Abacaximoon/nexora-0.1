@@ -7,6 +7,13 @@ export const sessionKey = ['auth', 'me'] as const;
 /** Marca uma saída pedida pelo usuário (diferente de uma sessão expirada). */
 export const signedOutKey = ['auth', 'signedOut'] as const;
 
+/** Mantém o assistente na tela enquanto ele mostra algo que só existe uma vez (a senha de teste). */
+export const setupHoldKey = ['setup', 'hold'] as const;
+
+export function useSetupHold(): boolean {
+  return useQuery({ queryKey: setupHoldKey, queryFn: () => false, enabled: false, initialData: false }).data;
+}
+
 export function useSetupStatus() {
   return useQuery({
     queryKey: setupStatusKey,

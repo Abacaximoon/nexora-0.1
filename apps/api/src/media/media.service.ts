@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { availabilityOf } from '@nexora/catalog';
-import type { ArtworkType, Prisma } from '@nexora/database';
+import { artworkUrlOfType, availabilityOf } from '@nexora/catalog';
+import type { Prisma } from '@nexora/database';
 import { normalizeSearchText, slugify, type SessionUser } from '@nexora/shared';
 import { visibleItems } from '../core/access';
 import { AuditService } from '../core/audit.service';
@@ -32,9 +32,6 @@ const detailInclude = (userId: string) =>
       },
     },
   }) satisfies Prisma.MediaItemInclude;
-
-const remote = (artwork: { type: ArtworkType; remoteUrl: string | null }[], type: ArtworkType) =>
-  artwork.find((a) => a.type === type)?.remoteUrl ?? null;
 
 const day = (value: Date | null | undefined) => value?.toISOString().slice(0, 10) ?? null;
 
@@ -79,8 +76,8 @@ export class MediaService {
       libraryName: item.library.name,
       createdAt: item.createdAt.toISOString(),
       updatedAt: item.updatedAt.toISOString(),
-      posterUrl: remote(item.artwork, 'POSTER'),
-      backdropUrl: remote(item.artwork, 'BACKDROP'),
+      posterUrl: artworkUrlOfType(item.artwork, 'POSTER'),
+      backdropUrl: artworkUrlOfType(item.artwork, 'BACKDROP'),
       genres: item.genres.map((g) => g.genre.name).sort(),
       lockedFields: item.lockedFields,
       progress: item.type === 'SERIES' ? null : progressOf(item.id),
@@ -102,7 +99,7 @@ export class MediaService {
             overview: episode.overview,
             airDate: day(episode.airDate),
             runtimeMinutes: episode.runtimeMinutes,
-            stillUrl: remote(episode.artwork, 'THUMBNAIL'),
+            stillUrl: artworkUrlOfType(episode.artwork, 'THUMBNAIL'),
             availability: availabilityOf(episode.versions.flatMap((v) => v.files)),
             progress: progressOf(episode.id),
           })),
@@ -182,7 +179,7 @@ export class MediaService {
       overview: episode.overview,
       airDate: day(episode.airDate),
       runtimeMinutes: episode.runtimeMinutes,
-      stillUrl: remote(episode.artwork, 'THUMBNAIL'),
+      stillUrl: artworkUrlOfType(episode.artwork, 'THUMBNAIL'),
       availability: availabilityOf(episode.versions.flatMap((v) => v.files)),
       progress: toProgress(progress),
       series: { id: series.id, title: series.title, libraryId: series.libraryId },

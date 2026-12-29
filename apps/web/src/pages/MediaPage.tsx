@@ -98,8 +98,8 @@ function Detail({ media }: { media: MediaDetail }) {
           </div>
         )}
         {!media.backdropUrl && media.posterUrl && (
-          // Sem imagem de fundo: a Beta usa o próprio pôster desfocado.
-          <div aria-hidden className="absolute inset-0 hidden scale-110 opacity-40 blur-2xl beta:block">
+          // Sem imagem de fundo: a Minimalista usa o próprio pôster desfocado.
+          <div aria-hidden className="absolute inset-0 hidden scale-110 opacity-40 blur-2xl minimal:block">
             <Artwork src={media.posterUrl} title={media.title} showTitle={false} />
           </div>
         )}

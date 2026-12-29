@@ -4,10 +4,10 @@ import { Link } from 'react-router-dom';
 import { IconButton } from '@/components/ui/button';
 import { Badge } from '@/components/ui/display';
 import { DropdownMenu } from '@/components/ui/dropdown';
-import { hueFrom } from '@/features/beta/logic';
 import type { Library } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { LIBRARY_DRAG, useLibraryDrop } from './dnd';
+import { hueFrom } from './logic';
 import { libraryIcon, libraryTypeLabel } from './meta';
 
 export function LibraryCard({
@@ -44,7 +44,7 @@ export function LibraryCard({
       }}
       {...drop.handlers}
       className={cn(
-        'group panel relative flex min-h-44 min-w-0 flex-col overflow-hidden transition-[border-color,transform] hover:-translate-y-0.5 hover:border-line-strong motion-reduce:hover:translate-y-0',
+        'ui-library group panel relative flex min-h-44 min-w-0 flex-col overflow-hidden transition-[border-color,transform] hover:-translate-y-0.5 hover:border-line-strong motion-reduce:hover:translate-y-0',
         library.isSystem && 'border-dashed',
         drop.over && 'border-accent! ring-2 ring-accent',
       )}

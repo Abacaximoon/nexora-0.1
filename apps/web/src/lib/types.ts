@@ -160,6 +160,8 @@ export interface SetupStatus {
   defaultUiVariant: UiVariant;
   availableRoots?: MediaRoot[];
   hardware?: HardwareInfo;
+  /** Só em modo de teste, antes do setup: permite pular o assistente. */
+  skipAvailable?: boolean;
 }
 
 export interface LibraryFolder {

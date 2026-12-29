@@ -1,13 +1,15 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type { Prisma } from '@nexora/database';
 import { ADMINISTRATOR_ROLE, DEFAULT_ACCENT_COLOR, type SessionUser } from '@nexora/shared';
+import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { assertStrongPassword, hashPassword } from '../auth/password';
 import { asUiVariant, toSessionUser, UI_DEFAULT_KEY, userWithAccess } from '../auth/session-user';
 import { SessionService } from '../auth/session.service';
 import { ensureRoles } from '../bootstrap/roles.service';
 import { auditData } from '../core/audit.service';
-import { badRequest, conflict } from '../core/errors';
+import { ENV, type AppEnv } from '../core/env';
+import { AppError, badRequest, conflict } from '../core/errors';
 import { PrismaService } from '../core/prisma.service';
 import type { ClientMeta } from '../core/request';
 import { APP_VERSION, APP_VERSION_NAME } from '../core/version';
@@ -20,6 +22,8 @@ import { detectHardware } from '../system/hardware';
 import type { SetupDto, SetupLibraryDto } from './setup.dto';
 
 const SETUP_KEY = 'setup.completed';
+/** Administrador criado por "Pular configuração". O e-mail é fixo (não é segredo); a senha, aleatória. */
+const SKIP_ADMIN = { name: 'Administrador de testes', email: 'admin@nexora.local' };
 
 interface PlannedLocation {
   name: string;
@@ -42,6 +46,7 @@ export class SetupService {
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
     private readonly sessions: SessionService,
+    @Inject(ENV) private readonly env: AppEnv,
   ) {}
 
   async status() {
@@ -56,6 +61,7 @@ export class SetupService {
     };
     return {
       needsSetup: !completed,
+      skipAvailable: !completed && this.env.setupSkip,
       serverName: setting('server.name', 'Nexora'),
       language: setting('server.language', 'pt-BR'),
       version: APP_VERSION,
@@ -76,94 +82,146 @@ export class SetupService {
     const libraries = await this.planLibraries(input.libraries ?? [], locations);
     const passwordHash = await hashPassword(input.admin.password);
 
-    const created: string[] = [];
-    const transaction = this.prisma.$transaction(
-      async (tx) => {
-        // Serializa setups concorrentes; o segundo só prossegue após o commit do primeiro.
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('nexora.setup'))`;
-        if (await this.isCompleted(tx)) throw alreadyCompleted();
-
-        await ensureRoles(tx);
-        const adminRole = await tx.role.findUniqueOrThrow({ where: { name: ADMINISTRATOR_ROLE } });
-        const user = await tx.user.create({
-          data: {
-            name: input.admin.name,
-            email: input.admin.email.toLowerCase(),
-            passwordHash,
-            roleId: adminRole.id,
-            lastLoginAt: new Date(),
-            preference: {
-              create: { language: input.language, accentColor: input.appearance?.accentColor ?? DEFAULT_ACCENT_COLOR },
-            },
+    return this.firstRun(async (tx, adminRole, created) => {
+      const user = await tx.user.create({
+        data: {
+          name: input.admin.name,
+          email: input.admin.email.toLowerCase(),
+          passwordHash,
+          roleId: adminRole.id,
+          lastLoginAt: new Date(),
+          preference: {
+            create: { language: input.language, accentColor: input.appearance?.accentColor ?? DEFAULT_ACCENT_COLOR },
           },
-          include: userWithAccess,
+        },
+        include: userWithAccess,
+      });
+
+      const settings: { key: string; value: Prisma.InputJsonValue }[] = [
+        // Chave primária: segunda garantia de que o setup acontece uma vez só.
+        { key: SETUP_KEY, value: { completedAt: new Date().toISOString() } },
+        { key: 'server.name', value: input.serverName },
+        { key: 'server.language', value: input.language },
+      ];
+      if (input.transcode) settings.push({ key: 'transcode', value: { ...input.transcode } });
+      if (input.uiVariant) settings.push({ key: UI_DEFAULT_KEY, value: input.uiVariant });
+      if (input.appearance) settings.push({ key: 'appearance', value: { ...input.appearance } });
+      await tx.serverSetting.createMany({ data: settings });
+
+      const locationIds = new Map<string, string>();
+      for (const location of locations) {
+        const created = await tx.storageLocation.create({
+          data: {
+            name: location.name,
+            path: location.path,
+            status: statusOf(location.info),
+            filesystemId: location.info.filesystemId,
+            lastCheckedAt: new Date(),
+          },
         });
+        locationIds.set(location.path, created.id);
+      }
 
-        const settings: { key: string; value: Prisma.InputJsonValue }[] = [
-          // Chave primária: segunda garantia de que o setup acontece uma vez só.
-          { key: SETUP_KEY, value: { completedAt: new Date().toISOString() } },
-          { key: 'server.name', value: input.serverName },
-          { key: 'server.language', value: input.language },
-        ];
-        if (input.transcode) settings.push({ key: 'transcode', value: { ...input.transcode } });
-        if (input.uiVariant) settings.push({ key: UI_DEFAULT_KEY, value: input.uiVariant });
-        if (input.appearance) settings.push({ key: 'appearance', value: { ...input.appearance } });
-        await tx.serverSetting.createMany({ data: settings });
+      for (const library of libraries) {
+        const folders = library.folder
+          ? [
+              {
+                storageLocationId: locationIds.get(library.folder.locationPath)!,
+                relativePath: library.folder.relativePath,
+              },
+            ]
+          : [];
+        await insertLibrary(tx, library.data, folders, library.roleIds ?? [adminRole.id]);
+      }
 
-        const locationIds = new Map<string, string>();
-        for (const location of locations) {
-          const created = await tx.storageLocation.create({
-            data: {
-              name: location.name,
-              path: location.path,
-              status: statusOf(location.info),
-              filesystemId: location.info.filesystemId,
-              lastCheckedAt: new Date(),
-            },
-          });
-          locationIds.set(location.path, created.id);
+      // Depois das escolhidas: pode usar um local recém-cadastrado ou uma raiz permitida.
+      await ensureSystemLibrary(tx, this.storage.guard, created);
+
+      const session = await this.sessions.create(user.id, meta, tx);
+      await tx.auditLog.create({
+        data: auditData({
+          action: 'setup.completed',
+          userId: user.id,
+          ip: meta.ip,
+          details: { locations: locations.length, libraries: libraries.length },
+        }),
+      });
+      // Só agora, com tudo aceito pelo banco e sob o lock do setup.
+      const chosen: string[] = [];
+      try {
+        for (const { folder } of libraries) {
+          if (folder) await this.storage.createFolder(folder, chosen);
         }
+      } finally {
+        // Depois da pasta de sistema, que pode estar dentro de uma delas e precisa sair antes.
+        created.push(...chosen);
+      }
+      return { user: toSessionUser(user, asUiVariant(input.uiVariant)), ...session };
+    });
+  }
 
-        for (const library of libraries) {
-          const folders = library.folder
-            ? [
-                {
-                  storageLocationId: locationIds.get(library.folder.locationPath)!,
-                  relativePath: library.folder.relativePath,
-                },
-              ]
-            : [];
-          await insertLibrary(tx, library.data, folders, library.roleIds ?? [adminRole.id]);
-        }
+  /**
+   * "Pular configuração", para testes: cria um administrador com senha aleatória, aplica os padrões e
+   * conclui o setup, sem bibliotecas além de "Não classificados". A senha só existe no retorno.
+   */
+  async skip(meta: ClientMeta) {
+    if (!this.env.setupSkip) {
+      throw new AppError(403, 'SETUP_SKIP_DISABLED', 'Pular a configuração não está disponível neste servidor.');
+    }
+    if (await this.isCompleted(this.prisma)) throw alreadyCompleted();
+    // O prefixo garante a política de senha; a força vem dos 144 bits aleatórios.
+    const credentials = { email: SKIP_ADMIN.email, password: `Aa1!${randomBytes(18).toString('base64url')}` };
+    assertStrongPassword(credentials.password);
+    const passwordHash = await hashPassword(credentials.password);
 
-        // Depois das escolhidas: pode usar um local recém-cadastrado ou uma raiz permitida.
-        await ensureSystemLibrary(tx, this.storage.guard, created);
+    return this.firstRun(async (tx, adminRole, created) => {
+      const user = await tx.user.create({
+        data: {
+          ...SKIP_ADMIN,
+          passwordHash,
+          roleId: adminRole.id,
+          lastLoginAt: new Date(),
+          preference: { create: { language: 'pt-BR', accentColor: DEFAULT_ACCENT_COLOR } },
+        },
+        include: userWithAccess,
+      });
+      await tx.serverSetting.createMany({
+        data: [
+          { key: SETUP_KEY, value: { completedAt: new Date().toISOString(), skipped: true } },
+          { key: 'server.name', value: 'Nexora' },
+          { key: 'server.language', value: 'pt-BR' },
+        ],
+      });
+      await ensureSystemLibrary(tx, this.storage.guard, created);
+      const session = await this.sessions.create(user.id, meta, tx);
+      await tx.auditLog.create({
+        data: auditData({ action: 'setup.skipped', userId: user.id, ip: meta.ip, details: { skipped: true } }),
+      });
+      return { user: toSessionUser(user, asUiVariant(null)), credentials, ...session };
+    });
+  }
 
-        const session = await this.sessions.create(user.id, meta, tx);
-        await tx.auditLog.create({
-          data: auditData({
-            action: 'setup.completed',
-            userId: user.id,
-            ip: meta.ip,
-            details: { locations: locations.length, libraries: libraries.length },
-          }),
-        });
-        // Só agora, com tudo aceito pelo banco e sob o lock do setup.
-        const chosen: string[] = [];
-        try {
-          for (const { folder } of libraries) {
-            if (folder) await this.storage.createFolder(folder, chosen);
-          }
-        } finally {
-          // Depois da pasta de sistema, que pode estar dentro de uma delas e precisa sair antes.
-          created.push(...chosen);
-        }
-        return { user: toSessionUser(user, asUiVariant(input.uiVariant)), ...session };
-      },
-      { maxWait: 10_000, timeout: 30_000 },
-    );
+  /**
+   * Transação que conclui o setup uma única vez. Pastas anotadas em `created` são desfeitas se ela
+   * falhar.
+   */
+  private async firstRun<T>(
+    work: (tx: Prisma.TransactionClient, adminRole: { id: string }, created: string[]) => Promise<T>,
+  ): Promise<T> {
+    const created: string[] = [];
     try {
-      return await transaction;
+      return await this.prisma.$transaction(
+        async (tx) => {
+          // Serializa setups concorrentes; o segundo só prossegue após o commit do primeiro.
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('nexora.setup'))`;
+          if (await this.isCompleted(tx)) throw alreadyCompleted();
+
+          await ensureRoles(tx);
+          const adminRole = await tx.role.findUniqueOrThrow({ where: { name: ADMINISTRATOR_ROLE } });
+          return work(tx, adminRole, created);
+        },
+        { maxWait: 10_000, timeout: 30_000 },
+      );
     } catch (error) {
       if (created.length) await this.storage.removeCreated(created);
       throw error;

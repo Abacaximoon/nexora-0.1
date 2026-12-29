@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   findSidecars,
   importIntoLibrary,
@@ -70,6 +70,7 @@ const canDecide = (row: InboxRow, user: SessionUser) =>
 @Injectable()
 export class InboxService {
   private readonly busy = new Set<string>();
+  private readonly logger = new Logger(InboxService.name);
 
   constructor(
     private readonly prisma: PrismaService,
@@ -373,6 +374,12 @@ export class InboxService {
         targetType: 'MediaItem',
         targetId: result.mediaItemId,
       });
+      // A importação já foi confirmada: sem fila, a miniatura fica para o próximo scan.
+      await this.queue
+        .enqueue({ type: 'THUMBNAIL', targetId: result.fileId, payload: { fileId: result.fileId, force: false } })
+        .catch((error: unknown) =>
+          this.logger.warn(`Miniatura não enfileirada (${result.fileId}): ${(error as Error).message}`),
+        );
       return {
         mediaItemId: result.mediaItemId,
         mediaType: result.mediaType,

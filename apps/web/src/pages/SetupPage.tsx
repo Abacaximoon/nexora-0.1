@@ -24,7 +24,7 @@ import { NexoraLogo } from '@/components/brand/NexoraLogo';
 import { VersionLabel } from '@/components/brand/VersionLabel';
 import { Button } from '@/components/ui/button';
 import { Notice } from '@/components/ui/states';
-import { sessionKey, setupStatusKey, useSetupStatus } from '@/features/auth/session';
+import { sessionKey, setupHoldKey, setupStatusKey, useSetupStatus } from '@/features/auth/session';
 import { clearDraft, loadDraft, saveDraft } from '@/features/setup/draft';
 import {
   buildPayload,
@@ -47,6 +47,8 @@ import { ReviewStep } from '@/features/setup/steps/review';
 import { DirectoriesStep } from '@/features/setup/steps/storage';
 import { HardwareStep, MetadataStep, TranscodeStep } from '@/features/setup/steps/system';
 import type { StepProps } from '@/features/setup/steps/types';
+import { SkippedSetup } from '@/features/setup/SkippedSetup';
+import { SkipSetup, type SkipResult } from '@/features/setup/SkipSetup';
 import { Welcome } from '@/features/setup/Welcome';
 import { ApiError, apiFetch } from '@/lib/api';
 import { useDocumentTitle } from '@/lib/hooks';
@@ -118,6 +120,21 @@ function Wizard({ status }: { status: SetupStatus }) {
   });
   const alreadyConfigured = finish.error instanceof ApiError && finish.error.status === 409;
 
+  // Modo de teste: o servidor cria a conta, já abre a sessão e devolve a senha uma única vez.
+  const skip = useMutation({
+    mutationFn: () => apiFetch<SkipResult>('/api/setup/skip', { method: 'POST' }),
+    onMutate: () => void queryClient.setQueryData(setupHoldKey, true),
+    onError: (error) => {
+      queryClient.setQueryData(setupHoldKey, false);
+      // Outra pessoa (ou aba) concluiu antes: relê o status e o gate encaminha.
+      if (error instanceof ApiError && error.code === 'SETUP_ALREADY_COMPLETED') {
+        void queryClient.invalidateQueries({ queryKey: setupStatusKey });
+      }
+    },
+  });
+  // Sair do assistente por outro caminho não pode deixar o gate segurado.
+  useEffect(() => () => void queryClient.setQueryData(setupHoldKey, false), [queryClient]);
+
   useEffect(() => {
     if (mode && !finish.isSuccess) saveDraft({ mode, step: stepId, completed, data });
   }, [mode, stepId, completed, data, finish.isSuccess]);
@@ -133,7 +150,26 @@ function Wizard({ status }: { status: SetupStatus }) {
     if (attempt) formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [attempt]);
 
-  const canvas = { 'data-ui': data.uiVariant.toLowerCase(), className: 'ui-canvas min-h-dvh' };
+  const canvas = { 'data-ui': 'minimal', className: 'ui-canvas min-h-dvh' };
+
+  if (skip.isSuccess) {
+    const { user, credentials } = skip.data;
+    const enter = () => {
+      clearDraft();
+      queryClient.setQueryData(sessionKey, user);
+      queryClient.setQueryData<SetupStatus>(setupStatusKey, (current) =>
+        current ? { ...current, needsSetup: false, serverName: 'Nexora', defaultUiVariant: 'MINIMAL', skipAvailable: false } : current,
+      );
+      queryClient.setQueryData(setupHoldKey, false);
+      // Confere com o servidor os padrões que ele de fato aplicou.
+      void queryClient.invalidateQueries({ queryKey: setupStatusKey });
+    };
+    return (
+      <div {...canvas}>
+        <SkippedSetup credentials={credentials} onEnter={enter} />
+      </div>
+    );
+  }
 
   if (finish.isSuccess) {
     const { user } = finish.data;
@@ -180,6 +216,12 @@ function Wizard({ status }: { status: SetupStatus }) {
     return (
       <div {...canvas}>
         <Welcome
+          busy={skip.isPending}
+          testMode={
+            status.skipAvailable && status.needsSetup ? (
+              <SkipSetup pending={skip.isPending} error={skip.error} onSkip={() => skip.mutate()} />
+            ) : undefined
+          }
           onStart={(next) => {
             setDraft(null);
             setMode(next);

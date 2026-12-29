@@ -11,10 +11,11 @@ import { APP_VERSION, loadEnv } from '@nexora/config';
 import { PrismaClient, type ProcessingJob } from '@nexora/database';
 import { PathGuard } from '@nexora/media';
 import { UnrecoverableError, Worker, type Job } from 'bullmq';
-import { log, payloadId, PermanentError, type Context, type Report } from './context';
+import { log, payloadFlag, payloadId, PermanentError, type Context, type Report } from './context';
 import { importUpload } from './import-upload';
 import { cleanup, reprocessInbox } from './maintenance';
 import { scanLibrary } from './scan-library';
+import { generateArtwork } from './thumbnails';
 
 function run(context: Context, job: ProcessingJob, report: Report) {
   switch (job.type) {
@@ -24,6 +25,8 @@ function run(context: Context, job: ProcessingJob, report: Report) {
       return scanLibrary(context, payloadId(job.payload, 'libraryId'), report);
     case 'PROBE':
       return reprocessInbox(context, payloadId(job.payload, 'inboxFileId'));
+    case 'THUMBNAIL':
+      return generateArtwork(context, payloadId(job.payload, 'fileId'), payloadFlag(job.payload, 'force'));
     default:
       throw new PermanentError('Tipo de job ainda não suportado.');
   }

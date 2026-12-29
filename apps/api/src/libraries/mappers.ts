@@ -1,3 +1,4 @@
+import { artworkUrlOfType } from '@nexora/catalog';
 import type { Prisma } from '@nexora/database';
 import { type LibraryDto, type MediaCard, type SessionUser } from '@nexora/shared';
 import path from 'node:path';
@@ -57,9 +58,6 @@ export function toMediaCard(
   item: MediaCardRow,
   progress?: { positionSeconds: number; durationSeconds: number; completed: boolean },
 ): MediaCard {
-  // Somente arte remota: ainda não há rota para servir arquivos locais.
-  const artwork = (type: 'POSTER' | 'BACKDROP') =>
-    item.artwork.find((entry) => entry.type === type)?.remoteUrl ?? null;
   return {
     id: item.id,
     type: item.type,
@@ -67,8 +65,8 @@ export function toMediaCard(
     originalTitle: item.originalTitle,
     year: item.year,
     overview: item.overview,
-    posterUrl: artwork('POSTER'),
-    backdropUrl: artwork('BACKDROP'),
+    posterUrl: artworkUrlOfType(item.artwork, 'POSTER'),
+    backdropUrl: artworkUrlOfType(item.artwork, 'BACKDROP'),
     contentRating: item.contentRating,
     runtimeMinutes: item.runtimeMinutes,
     genres: item.genres.map((entry) => entry.genre.name),

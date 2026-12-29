@@ -14,7 +14,7 @@ import { FirstRun } from './FirstRun';
 import { Hero } from './Hero';
 import { pickFeatured } from './logic';
 
-function HomeSkeleton() {
+function MinimalSkeleton() {
   return (
     <div role="status" className="flex flex-col gap-8">
       <span className="sr-only">Carregando início</span>
@@ -45,7 +45,7 @@ function LibraryShortcuts({ libraries }: { libraries: Library[] }) {
   );
 }
 
-export default function BetaHome() {
+export default function MinimalHome() {
   useDocumentTitle('Início');
   const user = useCurrentUser();
   const can = useCan();
@@ -67,7 +67,7 @@ export default function BetaHome() {
 
   let content;
   if (home.isPending || (empty && libraries.isPending)) {
-    content = <HomeSkeleton />;
+    content = <MinimalSkeleton />;
   } else if (!home.data) {
     content = <ErrorState error={home.error} onRetry={() => void home.refetch()} />;
   } else {

@@ -25,6 +25,50 @@ export function invalidateCatalog(client: QueryClient) {
   );
 }
 
+const ARTWORK_INTERVAL = 2_500;
+
+/**
+ * As miniaturas são geradas em segundo plano, depois do envio: busca de novo até aparecerem.
+ * O limite evita consultar para sempre um acervo que nunca terá arte (falha permanente, por
+ * exemplo). Ele conta a partir da última mudança no que falta, então uma temporada que chega
+ * aos poucos ou um envio novo na mesma sessão ganham novas tentativas. Erros também contam.
+ */
+function pollMissingArtwork<T>(missing: (data: T) => string[], limit: number) {
+  const seen = new WeakMap<object, { key: string; from: number }>();
+  return (query: { state: { data?: T; dataUpdateCount: number; errorUpdateCount: number } }) => {
+    const key = query.state.data ? missing(query.state.data).sort().join() : '';
+    if (!key) {
+      seen.delete(query);
+      return false;
+    }
+    const updates = query.state.dataUpdateCount + query.state.errorUpdateCount;
+    let entry = seen.get(query);
+    if (entry?.key !== key) {
+      entry = { key, from: updates };
+      seen.set(query, entry);
+    }
+    return updates - entry.from < limit ? ARTWORK_INTERVAL : false;
+  };
+}
+
+const homeArtworkInterval = pollMissingArtwork<HomeResponse>(
+  (home) =>
+    home.sections
+      .flatMap((section) => section.items)
+      .filter((item) => item.availability === 'AVAILABLE' && !item.posterUrl && !item.backdropUrl)
+      .map((item) => item.id),
+  8,
+);
+
+const detailArtworkInterval = pollMissingArtwork<MediaDetail>((media) => {
+  const episodes = (media.series?.seasons ?? [])
+    .flatMap((season) => season.episodes)
+    .filter((episode) => episode.availability === 'AVAILABLE' && !episode.stillUrl)
+    .map((episode) => episode.id);
+  if (media.availability !== 'AVAILABLE') return episodes;
+  return [...episodes, ...(media.posterUrl ? [] : ['poster']), ...(media.backdropUrl ? [] : ['backdrop'])];
+}, 12);
+
 export function useHome(enabled: boolean) {
   return useQuery({
     queryKey: ['home'],
@@ -32,6 +76,7 @@ export function useHome(enabled: boolean) {
     enabled,
     // Reprodução e edições invalidam a chave; voltar ao início não precisa refazer tudo.
     staleTime: 30_000,
+    refetchInterval: homeArtworkInterval,
   });
 }
 
@@ -54,6 +99,7 @@ export function useMediaDetail(id: string | undefined) {
     queryKey: mediaKey(id ?? ''),
     queryFn: ({ signal }) => apiFetch<MediaDetail>(`/api/media/${encodeURIComponent(id!)}`, { signal }),
     enabled: Boolean(id),
+    refetchInterval: detailArtworkInterval,
   });
 }
 

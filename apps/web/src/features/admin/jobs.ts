@@ -32,10 +32,22 @@ const COUNTERS: Record<string, string> = {
   restored: 'restaurados',
 };
 
+/** Miniaturas: o resultado traz listas do que foi gerado e do que ficou sem imagem. */
+function artworkSummary(generated: unknown, failed: unknown): string | null {
+  const done = Array.isArray(generated) ? generated.length : 0;
+  const missing = Array.isArray(failed) ? failed.length : 0;
+  const parts = [
+    done > 0 && `${done.toLocaleString('pt-BR')} ${done === 1 ? 'imagem gerada' : 'imagens geradas'}`,
+    missing > 0 && `${missing.toLocaleString('pt-BR')} sem imagem`,
+  ].filter(Boolean);
+  return parts.join(' · ') || null;
+}
+
 /** Resume o resultado sem despejar o JSON. */
 export function resultSummary(result: unknown): string | null {
   if (!result || typeof result !== 'object') return null;
   const record = result as Record<string, unknown>;
+  if (Array.isArray(record.generated) || Array.isArray(record.failed)) return artworkSummary(record.generated, record.failed);
   const counters = Object.entries(COUNTERS)
     .filter(([key]) => typeof record[key] === 'number' && (key === 'found' || (record[key] as number) > 0))
     .map(([key, label]) => `${(record[key] as number).toLocaleString('pt-BR')} ${label}`);

@@ -26,6 +26,8 @@ import { LibrariesController } from './libraries/libraries.controller';
 import { LibrariesService } from './libraries/libraries.service';
 import { InboxController } from './inbox/inbox.controller';
 import { InboxService } from './inbox/inbox.service';
+import { ArtworkController } from './media/artwork.controller';
+import { ArtworkService } from './media/artwork.service';
 import { MediaController } from './media/media.controller';
 import { MediaService } from './media/media.service';
 import { PlayableService } from './media/playable.service';
@@ -59,6 +61,7 @@ export class AppModule {
         UploadsController,
         InboxController,
         MediaController,
+        ArtworkController,
         StreamController,
         ProgressController,
         DiscoveryController,
@@ -89,6 +92,7 @@ export class AppModule {
         HomeService,
         PlayableService,
         MediaService,
+        ArtworkService,
         ProgressService,
       ],
     };

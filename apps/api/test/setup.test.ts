@@ -77,7 +77,7 @@ const meta = { ip: null, userAgent: null };
 function service(prisma: unknown) {
   const sessions = { create: vi.fn(async () => ({ token: 't', expiresAt: new Date() })) };
   const storage = { available: async () => [], guard: { roots: [] } };
-  return new SetupService(prisma as never, storage as never, sessions as never);
+  return new SetupService(prisma as never, storage as never, sessions as never, { setupSkip: false } as never);
 }
 
 describe('setup atômico', () => {

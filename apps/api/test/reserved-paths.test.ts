@@ -71,7 +71,7 @@ describe('pastas reservadas como local de armazenamento ou pasta de biblioteca',
       user: { count: async () => 0 },
       $transaction: vi.fn(),
     };
-    const setup = new SetupService(database as never, storage(root), {} as never);
+    const setup = new SetupService(database as never, storage(root), {} as never, {} as never);
     await expect(
       setup.run(
         {

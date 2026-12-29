@@ -42,7 +42,8 @@ LABEL org.opencontainers.image.title="Nexora" \
 ENV NODE_ENV=production \
     NEXORA_PORT=8585 \
     NEXORA_MEDIA_ROOTS=/media \
-    NEXORA_UPLOADS_DIR=/uploads
+    NEXORA_UPLOADS_DIR=/uploads \
+    NEXORA_CACHE_DIR=/cache
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ffmpeg gosu tini \
   && rm -rf /var/lib/apt/lists/* \

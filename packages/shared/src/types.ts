@@ -116,6 +116,12 @@ export interface SessionUser {
   preferences: UserPreferences;
 }
 
+/** Resposta de POST /api/setup/skip (modo de teste). A senha só é entregue aqui. */
+export interface SetupSkipResponse {
+  user: SessionUser;
+  credentials: { email: string; password: string };
+}
+
 export interface LibraryFolderDto {
   id: string;
   storageLocationId: string;

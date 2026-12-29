@@ -18,6 +18,8 @@ export interface AppEnv {
   corsOrigins: string[];
   trustProxy: number;
   uploadsDir: string;
+  /** Arquivos derivados e descartáveis (ex.: miniaturas geradas dos próprios vídeos). */
+  cacheDir: string;
   maxUploadBytes: number;
   uploadExpiryDays: number;
   ffmpegPath: string;
@@ -27,6 +29,12 @@ export interface AppEnv {
   argon2Concurrency: number;
   requestTimeoutSeconds: number;
   jobRetentionDays: number;
+  /**
+   * Modo de teste: permite "Pular configuração" no assistente, criando um administrador com senha
+   * aleatória. `NEXORA_SETUP_SKIP` aceita `true` ou `false`; ausente, vale `true` fora de produção e
+   * `false` com `NODE_ENV=production`. Não habilitar em servidor exposto.
+   */
+  setupSkip: boolean;
 }
 
 /** Raiz do repositório (ou /app na imagem): base para caminhos relativos, igual na API e no worker. */
@@ -84,8 +92,16 @@ export function loadEnv(
   const host = source.NEXORA_HOST?.trim() || (container ? '0.0.0.0' : '127.0.0.1');
   if (!isIP(host) && host !== 'localhost') problems.push('NEXORA_HOST deve ser um endereço IP ou localhost');
 
+  const nodeEnv = source.NODE_ENV?.trim() || 'development';
+  const flag = (name: string, fallback: boolean): boolean => {
+    const raw = source[name]?.trim().toLowerCase();
+    if (!raw) return fallback;
+    if (raw !== 'true' && raw !== 'false') problems.push(`${name} deve ser true ou false`);
+    return raw === 'true';
+  };
+
   const env: AppEnv = {
-    nodeEnv: source.NODE_ENV?.trim() || 'development',
+    nodeEnv,
     host,
     port: integer('NEXORA_PORT', 8585, 1, 65535),
     databaseUrl,
@@ -97,6 +113,7 @@ export function loadEnv(
     corsOrigins: list(source.CORS_ORIGINS).map((value) => origin('CORS_ORIGINS', value)),
     trustProxy: integer('TRUST_PROXY', 0, 0, 10),
     uploadsDir: path.resolve(PROJECT_ROOT, source.NEXORA_UPLOADS_DIR?.trim() || 'data/uploads'),
+    cacheDir: path.resolve(PROJECT_ROOT, source.NEXORA_CACHE_DIR?.trim() || 'data/cache'),
     maxUploadBytes: integer('NEXORA_MAX_UPLOAD_BYTES', 200 * 1024 ** 3, 1, Number.MAX_SAFE_INTEGER),
     uploadExpiryDays: integer('NEXORA_UPLOAD_EXPIRY_DAYS', 7, 1, 90),
     ffmpegPath: source.FFMPEG_PATH?.trim() || 'ffmpeg',
@@ -106,6 +123,7 @@ export function loadEnv(
     argon2Concurrency: integer('ARGON2_CONCURRENCY', 2, 1, 8),
     requestTimeoutSeconds: integer('NEXORA_REQUEST_TIMEOUT_SECONDS', 6 * 3600, 60, 7 * 86_400),
     jobRetentionDays: integer('NEXORA_JOB_RETENTION_DAYS', 30, 1, 3650),
+    setupSkip: flag('NEXORA_SETUP_SKIP', nodeEnv !== 'production'),
   };
 
   if (problems.length) throw new Error(`Configuração inválida:\n- ${problems.join('\n- ')}`);

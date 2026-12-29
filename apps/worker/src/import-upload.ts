@@ -21,7 +21,7 @@ import {
 import { ADMINISTRATOR_ROLE } from '@nexora/shared';
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
-import { log, PermanentError, type Context, type Report } from './context';
+import { log, PermanentError, queueArtwork, type Context, type Report } from './context';
 
 const ACCESS_LOST = 'Seu acesso à biblioteca de destino mudou. O arquivo aguarda revisão.';
 const LIBRARY_GONE = 'A biblioteca de destino não existe mais. Escolha outra para importar o arquivo.';
@@ -227,6 +227,8 @@ export async function importUpload(
           duplicate = { mediaItemId, inboxFileId: null };
         },
       });
+      // Já confirmado no banco e no disco: a miniatura não altera o resultado do envio.
+      await queueArtwork(context, result.fileId);
       return json({ mediaItemId: result.mediaItemId, episodeId: result.episodeId });
     } catch (error) {
       if (error instanceof AccessRevokedError) {

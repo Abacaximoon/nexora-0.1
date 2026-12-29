@@ -4,6 +4,7 @@ export type MediaErrorCode =
   | 'NO_VIDEO_STREAM'
   | 'PROBE_FAILED'
   | 'FFMPEG_UNAVAILABLE'
+  | 'THUMBNAIL_FAILED'
   | 'FILE_OPERATION_FAILED';
 
 /** Erro de domínio com mensagem segura para o usuário (sem caminhos do servidor). */

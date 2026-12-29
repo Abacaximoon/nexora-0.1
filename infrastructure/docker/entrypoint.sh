@@ -17,9 +17,13 @@ if [ "$(id -u)" = "0" ]; then
   if [ -d /media ] && [ "$(stat -c %u /media)" = "0" ] && [ -z "$(ls -A /media)" ]; then
     chown "$PUID:$PGID" /media || echo "Não foi possível ajustar o dono de /media." >&2
   fi
-  for dir in /config /cache /transcode /uploads /backups; do
+  for dir in /config /transcode /uploads /backups; do
     chown "$PUID:$PGID" "$dir"
   done
+  # /cache só tem dados derivados e regeneráveis (miniaturas): o -R (que não segue symlinks) faz o
+  # que já existe acompanhar uma troca de PUID/PGID. Falha aqui não impede o início: o worker pode
+  # estar trocando um temporário neste instante.
+  chown -R "$PUID:$PGID" /cache || echo "Não foi possível ajustar o dono de /cache." >&2
   # Parciais são reabertos para escrita: os arquivos que já existem também precisam do novo dono.
   # -R não segue symlinks e fica restrito a /uploads.
   mkdir -p /uploads/.partial /uploads/.incoming /uploads/.trash

@@ -8,11 +8,10 @@ import { useCan, useCurrentUser } from '@/features/auth/session';
 import { Artwork } from '@/features/media/Artwork';
 import { detailLink, episodeCode, watchLink } from '@/features/media/logic';
 import { useSetFlag } from '@/features/media/queries';
-
 import { useMediaQuery } from '@/lib/hooks';
 import type { MediaCardData } from '@/lib/types';
 import { cn } from '@/lib/utils';
-import { hueFrom } from './logic';
+import { hueFrom } from '@/features/libraries/logic';
 
 const INTERVAL = 8000;
 

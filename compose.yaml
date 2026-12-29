@@ -4,7 +4,7 @@
 name: nexora
 
 # Atualizada por "npm run version:sync" a partir do package.json.
-x-version: &version 0.2.0-beta.3
+x-version: &version 0.2.5
 
 x-logging: &logging
   driver: json-file
@@ -13,7 +13,7 @@ x-logging: &logging
     max-file: "3"
 
 x-app: &app
-  image: ${NEXORA_LOCAL_IMAGE:-nexora:0.2.0-beta.3}
+  image: ${NEXORA_LOCAL_IMAGE:-nexora:0.2.5}
   restart: unless-stopped
   logging: *logging
   security_opt:
@@ -32,6 +32,7 @@ x-app: &app
     TRUST_PROXY: ${TRUST_PROXY:-0}
     NEXORA_MEDIA_ROOTS: /media
     NEXORA_UPLOADS_DIR: /uploads
+    NEXORA_CACHE_DIR: /cache
     NEXORA_MAX_UPLOAD_BYTES: ${NEXORA_MAX_UPLOAD_BYTES:-214748364800}
     NEXORA_UPLOAD_EXPIRY_DAYS: ${NEXORA_UPLOAD_EXPIRY_DAYS:-7}
     WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-2}
@@ -39,6 +40,8 @@ x-app: &app
     NEXORA_REQUEST_TIMEOUT_SECONDS: ${NEXORA_REQUEST_TIMEOUT_SECONDS:-21600}
     NEXORA_JOB_RETENTION_DAYS: ${NEXORA_JOB_RETENTION_DAYS:-30}
     ARGON2_CONCURRENCY: ${ARGON2_CONCURRENCY:-2}
+    # "Pular configuração" (só para testes): desligado, salvo pedido explícito no .env.
+    NEXORA_SETUP_SKIP: ${NEXORA_SETUP_SKIP:-false}
     DATABASE_URL: postgresql://nexora:${POSTGRES_PASSWORD:?defina no .env}@postgres:5432/nexora?schema=public
     REDIS_URL: redis://:${REDIS_PASSWORD:?defina no .env}@redis:6379
   volumes:

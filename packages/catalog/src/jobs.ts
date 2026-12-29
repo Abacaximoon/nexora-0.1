@@ -10,7 +10,14 @@ export const JOB_NAMES = {
   SCAN: 'scan-library',
   PROBE: 'reprocess-inbox',
   CLEANUP: 'cleanup',
+  THUMBNAIL: 'thumbnail',
 } as const;
+
+/**
+ * No BullMQ, jobs sem prioridade passam à frente dos priorizados: assim milhares de miniaturas
+ * não atrasam envios, scans nem reanálises.
+ */
+const LOW_PRIORITY = 10;
 
 export interface QueueData {
   processingJobId?: string;
@@ -52,6 +59,7 @@ export async function publishJob(queue: Queue<QueueData>, job: Pick<ProcessingJo
       { processingJobId: job.id },
       {
         jobId: job.id,
+        ...(job.type === 'THUMBNAIL' ? { priority: LOW_PRIORITY } : {}),
         attempts: MAX_ATTEMPTS,
         backoff: { type: 'exponential', delay: 3000 },
         removeOnComplete: { count: 200 },

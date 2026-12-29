@@ -1,48 +1,63 @@
 # Nexora
 
-> ## Nexora **v0.2.5** — release pública de 29/12/2026
-> Publicada com autorização explícita do dono: **[Release v0.2.5 no GitHub](https://github.com/Abacaximoon/nexora-0.1/releases/tag/v0.2.5)** · [Novidades da v0.2.5](#novidades-da-v025) · [CHANGELOG](CHANGELOG.md)
-> **Projeto pré-1.0 em desenvolvimento** — funcionalidades podem apresentar instabilidades ou sofrer alterações. Além do **código-fonte** (tag `v0.2.5` = `ba0e9ac`), há **imagem Docker pública**: `ghcr.io/abacaximoon/nexora:v0.2.5` e `:latest` (mesmo digest `sha256:5a4334…b34df`, linux/amd64, versão 0.2.5 na imagem), publicada em 29/12/2026 com autorização do dono ([run 52443560893](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52443560893), `main` em `6518528`; build, inspeção de camadas, smoke e stack isolada API/worker/SPA no runner; leitura anônima confirmada). A CI da árvore enviada passou ([run 52439880882](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52439880882), commit `536486f`). A instalação pelo `compose.yaml` desta árvore (build local **no seu host**) segue sendo a via oficial da tag; **a subida no seu servidor e o upgrade com dados reais continuam sendo validação sua**.
-> Histórico datado (28/12/2026): a `0.2.0-beta.3` foi distribuída como pré-release de código com imagem no GHCR do projeto (pacote privado e, em run posterior, cópia em pacote público); essas imagens históricas **não** instalam a 0.2.5. Se você já usa o Nexora a partir da 0.1 ou da Beta 3, leia o [guia de atualização](docs/DOCKER.md) antes de trocar o Compose.
+> ## Nexora **v0.2.6** — lançamento de 29/12/2026 (em execução pelo dono)
+> Novidades: **metadados do TMDB com credencial pessoal** (consentimento explícito), migração aditiva `Person.externalId`, atribuição oficial ao TMDB com **logo local** (sem busca em runtime). **Estado desta nota: o lançamento (release no GitHub + imagens `v0.2.6`/`latest` no GHCR) ainda será executado pelo dono** — até lá, a única via pública garantida é **esta árvore de código com build local** (`compose.yaml`), e a única imagem já publicada no GHCR é a `v0.2.5`/`:latest` da release anterior. Release: https://github.com/Abacaximoon/nexora-0.1/releases/tag/v0.2.6 · [CHANGELOG](CHANGELOG.md)
+> A versão anterior, **v0.2.5**, foi publicada em 29/12/2026 com código (tag `ba0e9ac`) e imagem `ghcr.io/abacaximoon/nexora:v0.2.5`/`:latest` ([run 52443560893](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52443560893); mesma árvore passou na CI — run [52439880882](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52439880882)).
+> Projeto pré-1.0 em desenvolvimento: funcionalidades podem mudar. **A integração TMDB foi validada em testes de integração com TMDB simulado; nunca foi testada com credencial real** — faça um teste pequeno antes de reprocessar o acervo inteiro.
 
-O Nexora é um servidor pessoal de filmes, séries e vídeos. Você guarda os arquivos no seu próprio servidor e usa o navegador para organizar a biblioteca, assistir e continuar de onde parou. Há **duas opções de interface** (**Minimalista** e **Beta**) compartilhando a mesma API, escolhidas por usuário ou pelo padrão do servidor; **desde a rodada final da 0.2.5 as duas são idênticas**: ambas renderizam o **desenho da Beta 3** (menu lateral fixável, busca, "Olá", destaques rotativos e primeiro acesso), com mesma descrição/prévia no seletor — muda só o nome/marcação; a preferência `uiVariant` continua persistida normalmente.
+O Nexora é um servidor pessoal de filmes, séries e vídeos. Você guarda os arquivos no seu próprio servidor e usa o navegador para organizar a biblioteca, assistir e continuar de onde parou. Desde a 0.2.6, o Nexora pode **completar capa, sinopse, ano, elenco e avaliação da comunidade a partir do TMDB**, usando **a sua própria credencial** e só depois do seu consentimento explícito. As duas interfaces (**Minimalista** e **Beta**, hoje com o mesmo desenho) continuam compartilhando a mesma API.
 
-**compose.yaml** (instalação única) · [Guia de instalação](docs/DOCKER.md) · [CHANGELOG](CHANGELOG.md) · [Release v0.2.5](https://github.com/Abacaximoon/nexora-0.1/releases/tag/v0.2.5)
+**compose.yaml** (instalação única) · [Guia de instalação](docs/DOCKER.md) · [CHANGELOG](CHANGELOG.md)
 
-## Novidades da v0.2.5
+## Novidades da v0.2.6
 
-- **Miniaturas, capas e fundos gerados a partir dos seus próprios vídeos** (FFmpeg): a lista de episódios mostra os quadros reais (`stillUrl`), e obras ganham pôster (480×720) e fundo (1280×720) no destaque do início. Acervo já indexado ganha imagens ao **Escanear**; a rota autenticada `/api/artwork/:id` serve os JPEGs do cache.
-- **Interface unificada:** **Minimalista** e **Beta** agora são **idênticas** — ambas renderizam o desenho da Beta 3 (menu lateral fixável, "Buscar no acervo", "Olá, {nome}", destaques rotativos e primeiro acesso), com a mesma descrição/prévia no seletor. As preferências `uiVariant` (por conta) e o padrão do servidor continuam persistidos; o catálogo editorial da Beta e a fonte Bricolage Grotesque foram removidos.
-- **"Pular configuração (modo de teste)"** no assistente — função **exclusiva para desenvolvimento/testes**; leia os [avisos abaixo](#avisos-sobre-o-pular-configuração-modo-de-teste).
-- **Sem migração de banco nova** em relação à Beta 3 (reusa a tabela `Artwork` e o job `THUMBNAIL`). Lista completa no [CHANGELOG](CHANGELOG.md).
+- **TMDB pessoal**: capas, fundos, sinopses, títulos de temporada/episódio, elenco (ator/diretor/roteirista) e **avaliação da comunidade** (média 0–10 e nº de votos), em pt-BR, buscados no TMDB com **credencial da sua conta** (token de leitura v4 ou chave v3).
+- **Consentimento é obrigatório**: nada sai do seu servidor para o TMDB sem você autorizar em **Administração → TMDB**; há opção de enriquecer automaticamente **novos** envios e um **reprocessamento em lote** do acervo (com progresso), além de **correção manual** obra a obra (buscar, vincular, atualizar, desvincular).
+- **Privacidade mínima**: o Nexora envia ao TMDB somente **título, ano e identificadores das obras** — nunca caminhos, nomes de usuário ou os vídeos. As imagens voltam para o **seu cache** (`/cache/tmdb`) e são servidas pela própria API; nada é baixado do TMDB em runtime pelo navegador.
+- **Atribuição oficial**: aviso em inglês exigido pelo TMDB, com **logo empacotado localmente** e link, na área "Sobre/Créditos", discretamente abaixo da marca Nexora.
+- **Migração aditiva** `20270102000000_person_external_id` (adiciona `Person.externalId`, único, para não duplicar pessoas entre provedor e catálogo). Nenhuma tabela é apagada; upgrade de 0.2.x não perde dados.
+- Continua valendo tudo da 0.2.5: artes geradas dos próprios vídeos, interface unificada (Beta = Minimalista) e o modo de teste do assistente (avisos abaixo).
+
+## Como configurar o TMDB (painel)
+
+1. Crie uma conta no TMDB e gere um **token de leitura (v4)** ou uma **chave de API (v3)** — o painel tem o link "Obter credencial no TMDB". A credencial é **pessoal sua**; o Nexora não a repõe nem a exibe de volta (a API mostra apenas origem e tipo).
+2. Abra a administração em **Administração → TMDB** (exige `settings.manage`) **por HTTPS/VPN** — nunca por HTTP puro em rede não confiável, pois a credencial trafega no corpo da requisição.
+3. Salve a credencial. Alternativa sem painel: defina `NEXORA_TMDB_CREDENTIAL` no `.env` antes de subir (com o env ativo, o painel não troca nem remove).
+4. Marque **"Autorizo o envio de dados ao TMDB"** (leia o texto de privacidade na tela). O enriquecimento automático de novos envios (`autoEnrich`) só pode ser ligado **depois** do consentimento; desmarcar o consentimento desliga o automático.
+5. Clique em **Testar** (confirma conexão) e então em **Reprocessar acervo** — job em lote com progresso (inclui "Não classificados"; sem "atualizar existentes", só vincula o que ainda não está). Acompanhe em **Processamento** (jobs `METADATA`).
+6. Para erros do vínculo automático ("Possível duplicata" de título), abra a obra e use **Procurar no TMDB → vincular** (a série só aceita série; filme só aceita filme) ou **Desvincular** — desvincular remove os dados do TMDB e **restaura os valores anteriores**; suas edições manuais (`lockedFields`) nunca são sobrescritas.
+
+## Como atualizar (Dockge) com segurança
+
+- **Backup consistente antes de tudo**: `pg_dump` do banco `nexora`, volumes `config`/`postgres-data`/`redis-data`, conteúdo de `NEXORA_DATA_PATH` (`media`, `uploads`, `cache`, `transcode`, `backups`) **e o `.env` atual** (senha do banco e, se usada, `NEXORA_TMDB_CREDENTIAL`). Guarde `.env` e backup em local privado. **Não apague volumes** — a migração `Person.externalId` é aditiva e roda sozinha na subida da API (testada em banco sintético isolado, preservando registros).
+- **Preserve os caminhos montados**: `/config` (contém a chave local `tmdb.key` que cifra a credencial salva no painel — **sem ela, será preciso informar a credencial de novo**), `/cache` compartilhado entre API e worker (artes locais em `thumbnails/`, imagens do TMDB em `tmdb/`, prévias de busca em `tmdb-preview/` — tudo derivado e regenerável), e `media`/`uploads` sob `NEXORA_DATA_PATH`.
+- **Build local (via oficial da tag)**: coloque o código 0.2.6 no servidor e faça o build. **Imagem pronta**: ao converter o Compose de build, além de remover `build:`, **remova `pull_policy:` dos dois serviços** (a API traz `${NEXORA_PULL_POLICY:-build}`, o worker `never` — mantê-los impede o pull da tag nova; ou defina `always` em ambos) e **ajuste/remova `NEXORA_PULL_POLICY` no `.env`**, apontando API e worker para a **mesma** `ghcr.io/abacaximoon/nexora:v0.2.6`/`:latest` quando o dono publicar. **Se o seu Compose já era de imagem pronta `:latest`** (via Beta 3), basta conferir a tag e usar **Update** no Dockge. Depois confira `/api/health` (`version: 0.2.6`, `status: ok`) e o worker. Passo a passo completo: [docs/DOCKER.md](docs/DOCKER.md).
+- **Sem promessa de rollback simples após rodar jobs `METADATA` (TMDB)**: a 0.2.5 não os entende — reverter exige restaurar o backup prévio em ambiente **isolado, sem misturar filas/Redis** entre versões, e validar antes de voltar ao serviço.
 
 ## O que já dá para fazer
 
 - Criar contas e escolher quem pode acessar cada biblioteca (papéis + permissões).
 - Assistir com **Direct Play** (HTTP Range), legendas externas SRT/VTT, progresso e histórico por usuário; episódio seguinte sugerido automaticamente.
-- **Miniaturas, capas e fundos gerados a partir dos seus próprios vídeos** (FFmpeg, 0.2.5): a lista de episódios mostra os quadros reais (`stillUrl`), e obras ganham pôster (480×720) e fundo (1280×720) no destaque do início. Acervo já indexado ganha imagens ao **Escanear**; a rota autenticada `/api/artwork/:id` serve os JPEGs do cache.
+- **Miniaturas, capas e fundos gerados a partir dos seus próprios vídeos** (FFmpeg) — e, desde a 0.2.6, **artes e textos do TMDB** no seu cache autenticado: pôster (480×720), fundo (1280×720), quadro real do episódio (`stillUrl`), capas de temporada e fotos do elenco.
 - Importar pastas existentes ou enviar vídeos pelo navegador (tus, com pausa e retomada; o painel de transferências acompanha até 500 envios, 200 guardados no navegador).
-- Enviar arrastando para o **cartão** de uma biblioteca, pela biblioteca aberta, pela sua **biblioteca padrão** ou por **Não classificados** (nessa ordem); o destino escolhido nunca é trocado em silêncio. O **Envio manual** à Caixa de Entrada continua para quem quer revisar antes.
-- Controlar duplicados: mesmo conteúdo na biblioteca pode virar conflito **"Possível duplicata"** na Caixa de Entrada ou ser **descartado** automaticamente, conforme a preferência da conta.
-- Revisar títulos e episódios na **Caixa de Entrada** antes de adicioná-los ao catálogo.
-- **Mover obras entre bibliotecas** (só a vinculação muda; nenhum arquivo é copiado ou removido) e editar ano, classificação e sinopse **em lote** — até 500 obras por operação.
-- Buscar, favoritar, manter uma lista pessoal e acompanhar o histórico.
-- Escolher a interface (**Minimalista** ou **Beta** — hoje com o **mesmo desenho**: menu lateral fixável, busca, "Olá" e destaques rotativos) e a cor de destaque em Configurações; padrão global em Administração → Aparência.
-- Acompanhar armazenamento, sessões e processamento no painel administrativo, agora com resumo dos jobs de miniaturas ("N imagens geradas").
+- Enviar arrastando com destino previsível (cartão → biblioteca aberta → padrão → Não classificados); duplicados viram conflito na **Caixa de Entrada** ou são descartados, conforme a preferência.
+- Revisar pendências na **Caixa de Entrada**, **mover obras entre bibliotecas** e editar ano/classificação/sinopse **em lote** (até 500 por operação).
+- Buscar, favoritar, manter lista pessoal, acompanhar histórico — agora com **avaliação da comunidade (TMDB)** e **elenco** na página da obra.
+- Escolher a interface (Minimalista/Beta — mesmo desenho hoje) e a cor de destaque; padrão global em Administração → Aparência; metadados do TMDB em Administração → TMDB.
+- Acompanhar armazenamento, sessões e processamento no painel administrativo, com os jobs `METADATA` do reprocessamento do TMDB.
 
 ## Requisitos
 
-- **Instalação com Docker:** Docker + Compose v2 (ou Dockge) em Linux (ou Docker Desktop), porta 8585 livre (publicada **só no próprio servidor** por padrão) e disco para `NEXORA_DATA_PATH`. FFmpeg/FFprobe já vão na imagem. Duas vias: **(a) build local** com o `compose.yaml` desta árvore (`nexora:0.2.5`, a via oficial da tag, sem download de registro) ou **(b) imagem pública pronta** `ghcr.io/abacaximoon/nexora:v0.2.5`/`:latest` (linux/amd64, publicada em 29/12/2026 com autorização; sem login — ver [docs/DOCKER.md](docs/DOCKER.md)). Em ambos os casos a stack **nunca foi subida neste host de desenvolvimento**; valide no seu ambiente.
+- **Instalação com Docker:** Docker + Compose v2 (ou Dockge) em Linux (ou Docker Desktop), porta 8585 livre (publicada **só no próprio servidor** por padrão) e disco para `NEXORA_DATA_PATH`. FFmpeg/FFprobe já vão na imagem. Vias: **(a) build local** com o `compose.yaml` desta árvore (`nexora:0.2.6`, oficial da tag) ou **(b) imagem do GHCR público** — a `v0.2.5`/`:latest` está publicada; a `v0.2.6`/`:latest` **dependerá do lançamento executado pelo dono** (não declarado publicado nesta nota). Para TMDB: acesso de saída para `api.themoviedb.org` e `image.tmdb.org` quando o consentimento estiver ativo (sem rede/credencial, o app segue 100% local).
 - **Desenvolvimento local:** Node.js ≥ 24, PostgreSQL ≥ 12 (17 é o usado no Compose), Redis ≥ 7 e FFmpeg/FFprobe no PATH. Detalhes em [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## Instalar (Docker / Dockge) — exemplo
 
-1. Obtenha o código no servidor: baixe a release [v0.2.5](https://github.com/Abacaximoon/nexora-0.1/releases/tag/v0.2.5) ou clone o repositório (a imagem é compilada localmente a partir dele).
-2. Crie o `.env` ao lado do `compose.yaml` com `POSTGRES_PASSWORD` e `REDIS_PASSWORD` (ou `node scripts/generate-env.mjs`).
-3. `docker compose up -d --build`. Acesse `http://127.0.0.1:8585` no próprio servidor. Mantenha o endereço local padrão durante a configuração inicial e a avaliação.
-4. Conclua o **assistente de instalação** (boas-vindas; modo rápido com 4 etapas ou avançado com 11). A primeira pessoa a terminar vira administradora. No Compose o botão **"Pular configuração (modo de teste)"** vem **desligado** (`NEXORA_SETUP_SKIP:-false`); ligá-lo é escolha explícita e só faz sentido em teste isolado.
-
-Os arquivos ficam sob `NEXORA_DATA_PATH` (padrão `./data`: `media`, `uploads`, `cache`, `transcode`, `backups`; em `cache/thumbnails` vivem as **artes geradas**, regeneráveis pelo **Escanear**). Atualizando de uma instalação 0.1.0, leia o passo a passo em [docs/DOCKER.md](docs/DOCKER.md) (volumes antigos precisam ser copiados antes). **Alternativa sem build:** usar a imagem pública `ghcr.io/abacaximoon/nexora:v0.2.5`/`:latest` no Compose (API e worker na mesma imagem, `/cache` compartilhado, sem bloco `build:`) — passo a passo e verificação em [docs/DOCKER.md](docs/DOCKER.md). **A stack em Docker nunca foi subida neste host**: a publicação da imagem 0.2.5 passou por build, inspeção de camadas, smoke e stack isolada **no runner** (run [52443560893](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52443560893)) — a subida no seu servidor é validação sua.
+1. Obtenha o código: baixe a release v0.2.6 quando publicada (ou clone/checkout a `main`). A imagem é compilada localmente a partir dele.
+2. Crie o `.env` ao lado do `compose.yaml` com `POSTGRES_PASSWORD` e `REDIS_PASSWORD` (ou `node scripts/generate-env.mjs`). Opcional: `NEXORA_TMDB_CREDENTIAL` (senão, informe pelo painel).
+3. `docker compose up -d --build`. Acesse `http://127.0.0.1:8585` no próprio servidor. Mantenha o endereço local padrão durante a configuração inicial.
+4. Conclua o **assistente de instalação** (rápido com 4 etapas ou avançado com 11). A primeira pessoa a terminar vira administradora. O botão **"Pular configuração (modo de teste)"** vem **desligado** no Compose (`NEXORA_SETUP_SKIP:-false`).
+5. Para metadados externos: **Administração → TMDB** → credencial → consentimento → testar → reprocessar (seção acima). Sem consentimento, nada sai da máquina.
 
 ## Rodar sem Docker (desenvolvimento) — exemplo
 
@@ -53,39 +68,39 @@ npm run dev:worker                            # em outro terminal
 npm run dev -w @nexora/web                    # Vite em http://localhost:5173 (proxy /api)
 ```
 
-Fora de produção, o assistente pode exibir o **"Pular configuração (modo de teste)"** (0.2.5) — veja os avisos abaixo. Os perfis do `scripts/local-beta.mjs` já sobem nesse modo.
+Fora de produção, o assistente pode exibir o **"Pular configuração (modo de teste)"** — veja os avisos abaixo. Os perfis do `scripts/local-beta.mjs` já sobem nesse modo.
 
 ## Como testar
 
-1. Confirme `GET /api/health` com `status: ok` e `version: 0.2.5`; abra `http://127.0.0.1:8585` e percorra o assistente (ou pule em teste local isolado).
-2. Envie vídeos por arrastar (cartão da biblioteca → biblioteca aberta → padrão → Não classificados), revise a **Caixa de Entrada** (inclusive "Possível duplicata") e clique **Escanear** para gerar as artes do acervo já indexado; abra uma obra e confira pôster/fundo e os quadros dos episódios (`/api/artwork/:id`).
-3. Reproduza com **Direct Play** (MKV/HEVC podem não tocar no navegador — não há transcodificação), teste legendas SRT/VTT, progresso, "próximo episódio" e a troca de interface/cor em Configurações (Beta e Minimalista hoje idênticas).
-4. Suítes locais registradas nesta árvore (28/12/2026): `npm run lint` (0 erros/0 avisos), `npm run typecheck`, `npm test` (**473 unitários**) e `npm run test:e2e` (Chromium, **19+2** cenários; exige app em execução e estado limpo). A integração (`npm run test:integration`) tem registro local anterior (**221/0**, não reexecutado na rodada local; os **221** foram reproduzidos na **CI do envio** — run 52439880882, com E2E 19; os 2 opt-in seguem só locais).
-5. O que **não** está validado (teste no seu ambiente antes de confiar): subida real da stack em Docker/Dockge, upgrade com dados da 0.1, Firefox/Safari, aparelho físico, HDR, leitor de tela, zoom 200% e acervos grandes. A imagem pública existe (`ghcr.io/abacaximoon/nexora:v0.2.5`/`:latest`; a verificação da publicação — camadas, smoke e stack isolada — rodou **no runner**, não no seu servidor) e a CI da árvore enviada passou (run [52439880882](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52439880882), commit `536486f`), mas isso **não cobre a subida real com os seus dados**.
+1. Confirme `GET /api/health`: `status: ok` e `version: 0.2.6`; rode o assistente (ou pule em teste local isolado).
+2. **Sem credencial/consentimento**: nada muda em relação à 0.2.5 — TMDB desligado, `ready` ausente/false na UI, botão de reprocessar bloqueado (409 `TMDB_NOT_READY`).
+3. **Com TMDB**: configure pelo painel em HTTPS/VPN, teste com **uma biblioteca pequena** antes do lote; confira vínculo (`MATCHED`), duplicata ambígua (`AMBIGUOUS` → corrigir manualmente), capa/fundo/elenco/avaliação na obra, jobs `METADATA` em Processamento e cache `/cache/tmdb`. Desmarque o consentimento e confirme que as chamadas param.
+4. Suítes: `npm run lint` (0/0), `npm run typecheck`, `npm test` (**542 testes, sem pulos**) e `npm run test:e2e` (Chromium; app em execução e estado limpo — **19 principais + 2 rápidos + 1 do TMDB**, com API/worker reais e **só o TMDB simulado em loopback**). A **integração real registrou 281 verificações, 0 falhas** com PostgreSQL/Redis/FFmpeg reais e **TMDB simulado** (inclui série de 2005 em Não classificados e remake com troca manual); **não há teste com credencial TMDB real**.
+5. O que **não** está validado (teste no seu ambiente): subida real da stack em Docker/Dockge com dados, upgrade 0.1→0.2, TMDB com credencial real/limites do TMDB, Firefox/Safari, aparelho físico, HDR, leitor de tela, zoom 200% e acervos grandes.
 
 ## Avisos sobre o "Pular configuração (modo de teste)"
 
-- **Exclusivo para desenvolvimento/testes.** Um clique cria um administrador de testes (`admin@nexora.local`, com senha forte exibida **uma única vez**) e a biblioteca **Não classificados** — útil para avaliar sem percorrer as 11 etapas.
-- Fora de produção o botão aparece por padrão; em **produção/Docker vem desligado** (`NEXORA_SETUP_SKIP:-false`) e só aparece com `NEXORA_SETUP_SKIP=true` no `.env` — escolha explícita, que **só faz sentido em teste isolado**.
-- **Nunca habilite em servidor exposto:** com o modo ativo antes do setup concluído, **qualquer visitante pode criar um administrador**. Em uso real, conclua o assistente e deixe o gate desligado.
+- **Exclusivo para desenvolvimento/testes.** Um clique cria um administrador de testes (`admin@nexora.local`, com senha forte exibida **uma única vez**) e a biblioteca **Não classificados**.
+- Fora de produção o botão aparece por padrão; em **produção/Docker vem desligado** (`NEXORA_SETUP_SKIP:-false`) e só aparece com `NEXORA_SETUP_SKIP=true` no `.env`.
+- **Nunca habilite em servidor exposto:** com o modo ativo antes do setup, **qualquer visitante pode criar um administrador**.
 
 ## Limitações conhecidas
 
-- **Use apenas em rede de confiança** (o bind padrão já restringe a escuta ao próprio servidor; liberar a rede é escolha explícita). Auditoria em 29/12/2026 (árvore publicada): produção com **7 alertas — 4 altos, 3 moderados, sem críticas** (`npm audit --omit=dev`); relatório completo com **12 (2 críticas, 6 altas, 4 moderadas)** na cadeia de ferramentas de desenvolvimento (Prisma CLI/BullMQ/Vitest). A CI bloqueia apenas críticas de produção; a etapa completa não bloqueia.
-- O **"Pular configuração (modo de teste)"** é apenas para desenvolvimento/testes — ver os avisos acima: habilitá-lo num servidor exposto permite que qualquer visitante crie um administrador.
-- **Sem transcodificação/remux/HLS**: só Direct Play. MKV/HEVC e contêineres que o navegador não decodifica podem não tocar. O assistente e a interface informam isso; metadados externos (TMDB/AniList) também **não** estão implementados.
-- Sem troca de faixa de áudio incorporada e sem capítulos na UI do player. As **artes geradas existem desde a 0.2.5**, mas com limites reais: acervo já indexado só ganha imagens após **Escanear**; apagar o cache exige **Escanear** (ou mudança de conteúdo) para recriar; o pôster é um **recorte central** do quadro 16:9 (pode cortar laterais); HDR **não foi testado**.
-- **Beta e Minimalista são hoje a mesma interface:** as duas opções persistem (`uiVariant` por conta + padrão do servidor), mas compartilham **o mesmo desenho** (Beta 3: menu lateral fixável, busca, "Olá", destaques rotativos, primeiro acesso; mesma descrição/prévia no seletor; `data-ui` sempre `minimal`). O catálogo editorial da Beta e a fonte Bricolage Grotesque foram **removidos na rodada final da 0.2.5**; estágios anteriores ("sala de projeção", unificação clássica, "sala de cinema editorial" com Italiana/Cormorant) também não existem mais. É software pré-1.0 em evolução: a diferenciação visual pode voltar a mudar.
-- Sem backup/restauração automatizado (rotina manual em [docs/DOCKER.md](docs/DOCKER.md)), sem salas sincronizadas/WebSocket (o frontend faz polling), sem controle parental, 2FA, notificações e apps de TV.
-- **Execute uma única instância da API**: as travas de upload e da Caixa de Entrada são em memória.
-- Retomar upload após recarregar a página exige reselecionar o mesmo arquivo (a sessão retomada é a mesma, sem duplicar o envio).
-- A atualização da stack em Docker/Dockge com dados de uma instalação anterior **não foi validada** (histórico da Beta 3: build/inspeção da imagem passaram na CI, e a publicação da época subiu uma stack de teste no runner Linux). A subida no host do usuário e o upgrade real com volumes da 0.1 seguem sem teste. A 0.2.5 foi publicada em 29/12/2026 como **release de código + imagem no GHCR público** (run [52443560893](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52443560893): build, inspeção de camadas, smoke e stack isolada API/worker/SPA no runner; CI verde no envio — run 52439880882). Consulte os [testes locais](TASKS.md).
-- Testes E2E cobrem Chromium (desktop e celular emulado); Safari/Firefox, aparelho real, leitor de tela e zoom 200% não foram validados.
-- O repositório tornou-se **público** em 29/12/2026, mas **ainda não tem licença de distribuição definida** — a publicação não concede direitos de redistribuição; a escolha da licença cabe ao mantenedor.
+- **Use apenas em rede de confiança** (bind padrão só no próprio servidor). Auditoria em 29/12/2026 (árvore publicada 0.2.5): produção com 7 alertas (4 altos, 3 moderados, sem críticas); relatório completo com 12 (2 críticos, 6 altos, 4 moderadas — Prisma CLI/BullMQ/Vitest). A CI bloqueia apenas críticas de produção; a etapa completa não bloqueia.
+- **TMDB**: depende de **credencial pessoal** e **consentimento**; foi exercitado apenas contra **servidor TMDB simulado** em testes de integração — comportamento com a API real (limites, indisponibilidade) não foi validado. Busca sem correspondência vira `AMBIGUOUS`/`NOT_FOUND` e exige correção manual. Não há AniList, busca automática por coleções, nem sincronização periódica (o `refresh` é manual, por obra ou lote).
+- As imagens do TMDB ficam **no seu cache** (`/cache/tmdb`, servidas pela rota autenticada `/api/artwork/:id`; prévias de busca em `/cache/tmdb-preview`, expiram em 7 dias). Esvaziar o cache não perde o catálogo — o Nexora re-baixa quando necessário. Artes locais (0.2.5) seguem regeneráveis pelo **Escanear**.
+- **Sem transcodificação/remux/HLS**: só Direct Play; MKV/HEVC podem não tocar. O assistente e a interface informam isso.
+- Sem troca de faixa de áudio incorporada e sem capítulos na UI do player; pôster é recorte central (pode cortar laterais); HDR não testado.
+- **Beta e Minimalista são hoje a mesma interface** (`uiVariant` persistido; diferenciação visual pode voltar em iterações futuras). É software pré-1.0 em evolução.
+- Sem backup/restauração automatizado (rotina manual em [docs/DOCKER.md](docs/DOCKER.md)), sem salas sincronizadas/WebSocket (polling), sem controle parental, 2FA, notificações e apps de TV.
+- **Execute uma única instância da API** (travas de upload/Inbox em memória). Retomar upload após recarregar a página exige reselecionar o arquivo.
+- A atualização da stack em Docker/Dockge com dados de uma instalação anterior **não foi validada**; a verificação da publicação 0.2.5 (camadas, smoke, stack isolada) rodou no runner, não em servidor real.
+- Testes E2E cobrem Chromium; Safari/Firefox, aparelho real, leitor de tela e zoom 200% não foram validados.
+- O repositório é público, mas **ainda não tem licença de distribuição definida** — a publicação não concede direitos de redistribuição; a escolha cabe ao mantenedor. Os termos do TMDB (atribuição exibida, uso da API pela sua conta) são responsabilidade de quem configura a credencial.
 
 ## Documentação
 
-- [docs/DOCKER.md](docs/DOCKER.md) — operação com Docker/Dockge e upgrade 0.1→0.2 | [docs/API.md](docs/API.md) — endpoints
+- [docs/DOCKER.md](docs/DOCKER.md) — instalação, upgrade 0.1→0.2, backup | [docs/API.md](docs/API.md) — endpoints (inclui TMDB)
 - [ARCHITECTURE.md](ARCHITECTURE.md) — arquitetura e fluxos reais | [DEVELOPMENT.md](DEVELOPMENT.md) — ambiente e comandos
 - [TASKS.md](TASKS.md) — status detalhado | [ROADMAP.md](ROADMAP.md) — fases | [CHANGELOG.md](CHANGELOG.md) — histórico
 - [SECURITY.md](SECURITY.md) — modelo de segurança | [docs/LICENSES.md](docs/LICENSES.md) — licenças de dependências

@@ -63,7 +63,7 @@ O `Dockerfile` roda `npm ci --omit=dev`, então, em princípio, estas não são 
 ## Marcas e serviços de terceiros
 
 - **Jellyfin, Plex e Immich** são citados na documentação apenas como referências funcionais de categoria ("como um X da vida"). Nenhum código, arte ou marca deles é incluído neste repositório.
-- **TMDB e AniList** ainda não são integrados (fase v0.4 do ROADMAP). Quando forem, o produto deverá cumprir os termos próprios de cada API (atribuição obrigatória ao TMDB nos dados usados; regras de cache/atribuição da API da AniList) e os usuários fornecerão suas chaves.
+- **TMDB** está integrado desde a **0.2.6** com **credencial pessoal do administrador** (token v4/chave v3) — os termos de uso da API do TMDB correm por conta de quem fornece a chave. A **atribuição obrigatória** está implementada conforme os termos: aviso oficial em inglês, ipsis litteris ("This product uses the TMDB API but is not endorsed or certified by TMDB."), **logo empacotado localmente** no bundle do app (sem fetch em runtime) com link para themoviedb.org, exibido em "Sobre/Créditos" com destaque menor que a marca Nexora. Dados do TMDB (textos/imagens) têm os termos próprios do provedor; as imagens são cacheadas no servidor (`/cache/tmdb`, `/cache/tmdb-preview`) como dado derivado. **AniList** segue **não integrado**; quando for, cumprir seus termos de cache/atribuição.
 - Logos e nomes de terceiros pertencem aos seus titulares; este resumo não concede direitos sobre eles.
 
 ## Itens que não foi possível confirmar apenas lendo os pacotes instalados

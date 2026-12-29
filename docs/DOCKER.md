@@ -1,17 +1,15 @@
 # Docker
 
-A instalação da árvore atual (**`0.2.5`**, release pública de código-fonte `v0.2.5` publicada em 29/12/2026, tag = `ba0e9ac`) tem duas vias: **(a) build local** da imagem (`nexora:0.2.5`) a partir do código, com o
-`compose.yaml` da raiz, via `docker compose` ou Dockge — a via oficial da tag; ou **(b) imagem pública pronta**
-`ghcr.io/abacaximoon/nexora:v0.2.5` (e `:latest`, mesmo digest `sha256:5a4334335eb550f46962c32b2894e3830e93c880be9ebc0fb455de95eb6b34df`, linux/amd64, versão 0.2.5 na imagem) —
-publicada em 29/12/2026 com autorização do dono ([run 52443560893](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52443560893): build, inspeção de camadas, smoke e stack
-isolada API/worker/SPA no runner; leitura anônima confirmada) — ver [Atualização pela imagem pública](#atualização-pela-imagem-pública-do-ghcr-025-sem-login).
+A árvore atual é a **`0.2.6`** (metadados do TMDB com credencial pessoal; lançamento de 29/12/2026 **em execução pelo dono**: release no GitHub e imagens `ghcr.io/abacaximoon/nexora:v0.2.6`/`:latest` — **ainda não publicadas neste registro**). A instalação padrão é **(a) build local** da imagem (`nexora:0.2.6`) a partir do código, com o
+`compose.yaml` da raiz, via `docker compose` ou Dockge — a via oficial da tag. **(b) Imagem pública pronta no GHCR**: a `v0.2.5` (digest `sha256:5a4334335eb550f46962c32b2894e3830e93c880be9ebc0fb455de95eb6b34df`, linux/amd64) já está publicada ([run 52443560893](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52443560893): camadas, smoke e stack
+isolada API/worker/SPA no runner; leitura anônima confirmada); a `v0.2.6`/`:latest` dependerá do lançamento do dono — ver [Atualização pela imagem pública](#atualização-pela-imagem-pública-do-ghcr-025-sem-login).
 Histórico: a **Beta 3** (`0.2.0-beta.3`) teve imagem no GHCR **privado** do projeto (tags `v0.2.0-beta.3` e `latest`; depois também em cópia pública) — ver
-[Atualização pelo GHCR privado](#atualização-pelo-ghcr-privado-imagem-pronta); esse caminho histórico **não** é a via da 0.2.5.
+[Atualização pelo GHCR privado](#atualização-pelo-ghcr-privado-imagem-pronta); esse caminho histórico **não** é a via da 0.2.6.
 São 4 serviços (`nexora`, `nexora-worker`, `postgres`, `redis`); só a porta 8585 é publicada — e,
 por padrão, **apenas no próprio servidor** (loopback).
 
 **Estado:** a stack **nunca foi subida em Docker neste host**, em nenhuma árvore 0.2. Histórico (28/12/2026, Beta 3):
-a imagem foi compilada e inspecionada na CI ([run 52357405215](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52357405215)) e publicada no pacote privado com subida de uma stack de teste no runner Linux ([run 52363117144](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52363117144)). Na `0.2.5`, a CI do envio (run 52439880882) compila a imagem sem publicar; a **publicação** veio do workflow manual (run 52443560893, 29/12/2026), que inspecionou camadas, rodou smoke e subiu uma **stack isolada (API/worker/SPA) no runner** — mas a stack **no host do usuário** e o **upgrade real com dados da 0.1** continuam sem teste; esses testes de runner não simulam uma atualização com os dados do seu servidor.
+a imagem foi compilada e inspecionada na CI ([run 52357405215](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52357405215)) e publicada no pacote privado com subida de uma stack de teste no runner Linux ([run 52363117144](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52363117144)). Na `0.2.5`, a CI do envio (run 52439880882) compila a imagem sem publicar; a **publicação** veio do workflow manual (run 52443560893, 29/12/2026), que inspecionou camadas, rodou smoke e subiu uma **stack isolada (API/worker/SPA) no runner** — mas a stack **no host do usuário** e o **upgrade real com dados da 0.1** continuam sem teste; essas validações de runner não simulam uma atualização com os dados do seu servidor. Na **`0.2.6`** (registro 29/12/2026): **nada publicado ainda** (release/imagem a cargo do dono), sem resultado de CI registrado neste documento e sem execução de Docker em host real — a cobertura registrada é a **integração 281/0 (TMDB simulado em loopback) + E2E 19+2+1 + 542 testes sem pulos** (ver `TASKS.md`/CHANGELOG).
 
 ## Requisitos
 
@@ -24,7 +22,7 @@ a imagem foi compilada e inspecionada na CI ([run 52357405215](https://github.co
    precisa do código, não apenas do `compose.yaml`.
 2. Crie o `.env` ao lado do `compose.yaml` (`node scripts/generate-env.mjs`, ou à mão).
    Obrigatórios: `POSTGRES_PASSWORD` e `REDIS_PASSWORD`, distintos, aleatórios e em hexadecimal.
-3. Opcionais: `NEXORA_DATA_PATH` (padrão `./data`), `NEXORA_PORT` (8585), `PUID`/`PGID` (1000), `TZ`.
+3. Opcionais: `NEXORA_DATA_PATH` (padrão `./data`), `NEXORA_PORT` (8585), `PUID`/`PGID` (1000), `TZ` e, para metadados externos, `NEXORA_TMDB_CREDENTIAL` (token de leitura v4 ou chave v3 da **sua** conta TMDB; vazio = informe pelo painel Administração → TMDB). **Nunca versione o `.env`**; nada sai ao TMDB sem o consentimento dado no painel.
 4. Suba: `docker compose up -d --build`.
 5. Acesse `http://127.0.0.1:8585` no próprio servidor. A primeira pessoa a concluir o assistente
    vira administradora. Mantenha `NEXORA_BIND_ADDRESS` no padrão local pelo menos durante a configuração e a avaliação inicial.
@@ -45,17 +43,44 @@ confirmada; a imagem reporta versão `0.2.5`). Não exige `docker login`. Para u
 
 1. **Backup antes**: dump do banco, volumes `config`/`postgres-data`/`redis-data`, pastas de
    `NEXORA_DATA_PATH` (sobretudo `uploads`) e o `.env` atual ([rotina manual](#backup-ainda-sem-rotina-no-produto)). **Não apague volumes** nem o projeto.
-2. No Compose da stack, aponte **API e worker para a mesma imagem** `ghcr.io/abacaximoon/nexora:latest`
-   (ou a tag fixa `v0.2.5`, preferível para reprodutibilidade), **sem** bloco `build:`.
-3. **Mantenha `/cache` compartilhado entre API e worker** (as artes geradas vivem em `/cache/thumbnails`;
+2. **Convertendo o Compose de build local para imagem pronta** (o `compose.yaml` da árvore é da via build): além de **remover o bloco `build:`**, **remova as linhas `pull_policy:` dos dois serviços** — a API traz `pull_policy: ${NEXORA_PULL_POLICY:-build}` e o worker `pull_policy: never`; com elas, o Compose **nunca puxa** uma tag nova do registro (ou **defina `always` em ambos**) — e **remova/ajuste `NEXORA_PULL_POLICY` no `.env`/env** (padrão `build`; use `always` se mantiver a variável). Aponte **API e worker para a MESMA imagem** `ghcr.io/abacaximoon/nexora:latest` (ou a tag fixa, preferível), mantendo volumes, segredos e montagens intactos.
+3. **Se a stack do usuário já usa imagem pronta** (`ghcr.io/abacaximoon/nexora:latest` sem `build:` — o caminho prático da Beta 3), basta conferir as tags e fazer o Update.
+4. **Mantenha `/cache` compartilhado entre API e worker** (as artes geradas vivem em `/cache/thumbnails`;
    a limpeza horária é do worker). Preserve também as montagens de `NEXORA_DATA_PATH`.
-4. No Dockge, **Update** puxa a imagem e recria a stack — sem código do Git no servidor.
-5. Confirme em `http://127.0.0.1:8585/api/health` o `version: 0.2.5` e `status: ok`; valide worker,
+5. No Dockge, **Update** puxa a imagem e recria a stack — sem código do Git no servidor.
+6. Confirme em `http://127.0.0.1:8585/api/health` o `version: 0.2.5` e `status: ok`; valide worker,
    catálogo, reprodução e pendências. **Sem migração nova em relação à Beta 3** (as aditivas da 0.2 já
    estão no schema).
 
 A verificação da publicação rodou em ambiente isolado no runner; **a subida no seu servidor e o
 upgrade com dados reais (0.1→0.2) não foram testados** — a validação final no seu ambiente é sua.
+**Não conte com rollback simples depois de rodar jobs `METADATA`** (TMDB): a 0.2.5 não os entende.
+Se precisar reverter, restaure o **backup consistente prévio** em ambiente **isolado** — banco +
+volumes + dados juntos, **sem misturar filas** (não aponte a versão antiga para o Redis que processou
+jobs da nova) — e valide a restauração antes de voltar ao serviço.
+
+## Upgrade para a 0.2.6 (Dockge; backup e preservação primeiro)
+
+A 0.2.6 traz **uma migração aditiva** (`20270102000000_person_external_id`: `Person.externalId`,
+nullable + índice único) aplicada **automaticamente pela API na subida**; nada é apagado e bancos
+0.2.x (0.2.5) atualizam sem perda registrada em migração — mas **a 0.2.6 ainda não tem release/
+imagem pública** (o dono vai publicar `v0.2.6`/`:latest` no GHCR e a release no GitHub). Passos:
+
+1. **Backup antes de qualquer troca**: `pg_dump` do banco `nexora`; volumes `config`,
+   `postgres-data`, `redis-data`; conteúdo de `NEXORA_DATA_PATH` (`media`, `uploads`, `cache`,
+   `transcode`, `backups`); **e o `.env` atual** (inclui as senhas e, se usada,
+   `NEXORA_TMDB_CREDENTIAL`). Guarde backup e `.env` em local privado. **Não exclua stack nem
+   volumes.** Teste a restauração em ambiente separado se for a primeira vez.
+2. **Preserve as montagens** ao trocar o Compose: `/config` (contém `tmdb.key`, a chave local que
+   cifra a credencial TMDB salva no painel — **perder o `/config` não perde o catálogo**, mas a
+   credencial fica ilegível e precisará ser informada de novo), `/cache` compartilhado entre API e
+   worker (artes locais `thumbnails/`, imagens do TMDB `tmdb/`, prévias de busca `tmdb-preview/` —
+   tudo derivado: recria-se com Escanear/reprocessamento), e `media`/`uploads` sob
+   `NEXORA_DATA_PATH`. API e worker devem usar a **mesma imagem**.
+3. **Build local**: atualize o código para a tag `v0.2.6` e faça o build. **Imagem pronta** (após o dono publicar `v0.2.6`/`:latest`): além de remover o bloco `build:`, **remova `pull_policy:` dos dois serviços** (a API traz `${NEXORA_PULL_POLICY:-build}`, o worker `never`; com isso o Compose não puxa tag nova — ou defina `always` em ambos) e **ajuste/remova `NEXORA_PULL_POLICY` no `.env`**; aponte API e worker para a **mesma** imagem `ghcr.io/abacaximoon/nexora:v0.2.6` (ou `:latest`). **Se o seu Compose já era de imagem pronta `latest`** (caminho prático da Beta 3), basta conferir que `latest` aponta para a 0.2.6 após a publicação e fazer **Update** no Dockge com o Compose revisado.
+4. Confira `GET /api/health` (`version: 0.2.6`, `status: ok`), o worker, o catálogo e a reprodução. A migração 0.2.5→0.2.6 (`Person.externalId`) foi **testada em banco sintético isolado, preservando os registros** (registro 29/12/2026; ver `TASKS.md`) — no seu servidor, siga o backup do passo 1 mesmo assim.
+5. **TMDB (opcional)**: configure em Administração → TMDB **por HTTPS/VPN** (a credencial viaja no corpo da requisição), marque o consentimento, **teste com uma biblioteca pequena** e só depois dispare o reprocessamento do acervo (jobs `METADATA` na tela Processamento; progresso em lote). Sem credencial/consentimento, o produto continua 100% local. **Não há teste publicado com credencial TMDB real.**
+6. **Rollback**: **não conte com reversão simples depois de rodar jobs `METADATA`** — a 0.2.5 não os entende. Reverter exige **restaurar o backup consistente prévio em ambiente isolado** (banco + volumes + dados juntos, **sem misturar filas/Redis** entre versões) e validar antes de voltar ao serviço.
 
 ## O botão Update do Dockge instala a Beta 3?
 
@@ -90,7 +115,7 @@ Com autorização explícita, a imagem da Beta 3 foi publicada inicialmente **so
 
 1. **Backup antes**: dump do banco, volumes `config`/`postgres-data`/`redis-data` e pastas de `NEXORA_DATA_PATH` ([rotina manual](#backup-ainda-sem-rotina-no-produto)). Não exclua stack nem volumes.
 2. No host, autentique no GHCR: `docker login ghcr.io`, usando um token com escopo `read:packages` (as credenciais ficam no Docker do host; nunca no Compose nem no Git).
-3. Use um Compose em que a `image:` da API e do worker aponte para o pacote **privado** do GHCR do projeto (tag `latest`), **sem** bloco `build:` (o Compose oficial da tag continua o caminho de build local a partir do código).
+3. Use um Compose em que a `image:` da API e do worker aponte para o pacote **privado** do GHCR do projeto (tag `latest`), **sem** bloco `build:` e **sem** `pull_policy: build`/`never` (remova as linhas ou use `always` em ambos; ajuste `NEXORA_PULL_POLICY` no `.env` — o padrão do arquivo impede o pull). (o Compose oficial da tag continua o caminho de build local a partir do código).
 4. No Dockge, **Update** puxa a `latest` e recria a stack — sem download de código do Git.
 5. Preserve a identidade do projeto, os volumes e as montagens. Depois, confira em `http://127.0.0.1:8585/api/health` o `version` esperado e `status: ok`; valide worker, catálogo, reprodução e pendências.
 
@@ -140,9 +165,11 @@ pastas vazias no caminho. Sob as raízes de mídia, pastas de nome `.nexora-...`
 (biblioteca de sistema e pastas de organização): os scans das demais bibliotecas as ignoram e o
 produto não permite usá-las como pasta manual — não as edite à mão.
 
-**`/cache` guarda as artes geradas** (desde a 0.2.5): miniaturas/capas extraídas dos próprios vídeos
-pelo worker, em `/cache/thumbnails/<uuid>.jpg`. É dado **derivado e regenerável** — esvaziar a pasta
-não perde nada do acervo, mas as imagens só voltam quando o **Escanear** reprocessar as obras
+**`/cache` guarda as artes geradas e baixadas**: desde a 0.2.5, miniaturas/capas extraídas dos próprios
+vídeos pelo worker, em `/cache/thumbnails/<uuid>.jpg`; **desde a 0.2.6, também imagens do TMDB** — definitivas
+em `/cache/tmdb/<sha256-32>.jpg` (compartilhadas entre obras, servidas pela rota autenticada `/api/artwork/:id`)
+e prévias dos resultados de busca em `/cache/tmdb-preview/` (limpas automaticamente após 7 dias). É dado **derivado e regenerável** — esvaziar a pasta
+não perde nada do acervo: as artes locais voltam quando o **Escanear** reprocessar as obras, e as do TMDB são **re-baixadas** pelo vínculo/atualização
 (mudança de conteúdo também reenfileira). Bibliotecas indexadas **antes** da 0.2.5 só ganham
 miniaturas depois de um **Escanear**. A limpeza horária do worker apaga do cache apenas imagens
 órfãs geradas pelo próprio Nexora (mais de 1 h sem referência no banco).
@@ -179,7 +206,7 @@ indexa pastas, **gera as artes dos vídeos** (job `THUMBNAIL` com FFmpeg, gravan
 é persistente) e as artes novas deixam de ser geradas (a interface segue funcionando com o
 fallback).
 
-Execute **uma** instância da API: as travas de upload e da caixa de entrada ficam em memória.
+Execute **uma** instância da API: as travas de upload e da caixa de entrada ficam em memória. Desde a 0.2.6, os **jobs de TMDB (`METADATA`)** — por obra e em lote — são consumidos pela **fila da própria API** (que recupera pendentes na subida), não pelo worker; o worker segue com importação/scan/miniaturas/limpeza, e a limpeza das prévias do TMDB (> 7 dias) é da API.
 
 ## Uploads
 

@@ -1,15 +1,17 @@
 # Docker
 
-A instalação da árvore atual (**`0.2.5`**, release pública de código-fonte `v0.2.5` publicada em 29/12/2026) compila a imagem **localmente** (`nexora:0.2.5`) a partir do código, com o
-`compose.yaml` da raiz, via `docker compose` ou Dockge. Não há registro envolvido: **nenhuma imagem da 0.2.5 foi publicada**
-(a CI da árvore enviada apenas a constrói, sem publicar — run 52439880882). Histórico: a **Beta 3** (`0.2.0-beta.3`) teve imagem pronta no
-GHCR **privado** do projeto (pacote privado, tags `v0.2.0-beta.3` e `latest`) — ver
-[Atualização pelo GHCR privado](#atualização-pelo-ghcr-privado-imagem-pronta); esse caminho **não** instala a 0.2.5.
+A instalação da árvore atual (**`0.2.5`**, release pública de código-fonte `v0.2.5` publicada em 29/12/2026, tag = `ba0e9ac`) tem duas vias: **(a) build local** da imagem (`nexora:0.2.5`) a partir do código, com o
+`compose.yaml` da raiz, via `docker compose` ou Dockge — a via oficial da tag; ou **(b) imagem pública pronta**
+`ghcr.io/abacaximoon/nexora:v0.2.5` (e `:latest`, mesmo digest `sha256:5a4334335eb550f46962c32b2894e3830e93c880be9ebc0fb455de95eb6b34df`, linux/amd64, versão 0.2.5 na imagem) —
+publicada em 29/12/2026 com autorização do dono ([run 52443560893](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52443560893): build, inspeção de camadas, smoke e stack
+isolada API/worker/SPA no runner; leitura anônima confirmada) — ver [Atualização pela imagem pública](#atualização-pela-imagem-pública-do-ghcr-025-sem-login).
+Histórico: a **Beta 3** (`0.2.0-beta.3`) teve imagem no GHCR **privado** do projeto (tags `v0.2.0-beta.3` e `latest`; depois também em cópia pública) — ver
+[Atualização pelo GHCR privado](#atualização-pelo-ghcr-privado-imagem-pronta); esse caminho histórico **não** é a via da 0.2.5.
 São 4 serviços (`nexora`, `nexora-worker`, `postgres`, `redis`); só a porta 8585 é publicada — e,
 por padrão, **apenas no próprio servidor** (loopback).
 
 **Estado:** a stack **nunca foi subida em Docker neste host**, em nenhuma árvore 0.2. Histórico (28/12/2026, Beta 3):
-a imagem foi compilada e inspecionada na CI ([run 52357405215](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52357405215)) e publicada no pacote privado com subida de uma stack de teste no runner Linux ([run 52363117144](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52363117144)). Na 0.2.5 a CI do envio (run 52439880882) **builda a imagem sem publicá-la** e não executa a stack; a stack **no host do usuário** e o **upgrade real com dados da 0.1** continuam sem teste — esses testes não simulam uma atualização com os dados do servidor.
+a imagem foi compilada e inspecionada na CI ([run 52357405215](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52357405215)) e publicada no pacote privado com subida de uma stack de teste no runner Linux ([run 52363117144](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52363117144)). Na `0.2.5`, a CI do envio (run 52439880882) compila a imagem sem publicar; a **publicação** veio do workflow manual (run 52443560893, 29/12/2026), que inspecionou camadas, rodou smoke e subiu uma **stack isolada (API/worker/SPA) no runner** — mas a stack **no host do usuário** e o **upgrade real com dados da 0.1** continuam sem teste; esses testes de runner não simulam uma atualização com os dados do seu servidor.
 
 ## Requisitos
 
@@ -33,6 +35,27 @@ a imagem foi compilada e inspecionada na CI ([run 52357405215](https://github.co
 
 Para parar sem perder dados: **Stop** na stack (ou `docker compose down`). `docker compose down -v`
 apaga os volumes nomeados, inclusive o banco (não apaga `NEXORA_DATA_PATH`).
+
+## Atualização pela imagem pública do GHCR (0.2.5, sem login)
+
+Desde 29/12/2026 há imagem pública da 0.2.5 no GHCR do projeto (`ghcr.io/abacaximoon/nexora:v0.2.5`
+e `:latest`, mesmo digest, linux/amd64; publicação autorizada pelo dono — run 52443560893, com build,
+inspeção de camadas, smoke e stack isolada API/worker/SPA validada **no runner**; leitura anônima
+confirmada; a imagem reporta versão `0.2.5`). Não exige `docker login`. Para usar/actualizar:
+
+1. **Backup antes**: dump do banco, volumes `config`/`postgres-data`/`redis-data`, pastas de
+   `NEXORA_DATA_PATH` (sobretudo `uploads`) e o `.env` atual ([rotina manual](#backup-ainda-sem-rotina-no-produto)). **Não apague volumes** nem o projeto.
+2. No Compose da stack, aponte **API e worker para a mesma imagem** `ghcr.io/abacaximoon/nexora:latest`
+   (ou a tag fixa `v0.2.5`, preferível para reprodutibilidade), **sem** bloco `build:`.
+3. **Mantenha `/cache` compartilhado entre API e worker** (as artes geradas vivem em `/cache/thumbnails`;
+   a limpeza horária é do worker). Preserve também as montagens de `NEXORA_DATA_PATH`.
+4. No Dockge, **Update** puxa a imagem e recria a stack — sem código do Git no servidor.
+5. Confirme em `http://127.0.0.1:8585/api/health` o `version: 0.2.5` e `status: ok`; valide worker,
+   catálogo, reprodução e pendências. **Sem migração nova em relação à Beta 3** (as aditivas da 0.2 já
+   estão no schema).
+
+A verificação da publicação rodou em ambiente isolado no runner; **a subida no seu servidor e o
+upgrade com dados reais (0.1→0.2) não foram testados** — a validação final no seu ambiente é sua.
 
 ## O botão Update do Dockge instala a Beta 3?
 

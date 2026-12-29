@@ -1,14 +1,15 @@
 # Docker
 
-A instalação compila a imagem **localmente** (`nexora:0.2.0-beta.3`) a partir do código, com o
-`compose.yaml` da raiz, via `docker compose` ou Dockge. O Compose oficial da tag não depende de
-registro. Há também a **imagem pronta no GHCR privado** (`ghcr.io/abacaximoon/nexora-private`,
-pacote **privado**, tags `v0.2.0-beta.3` e `latest`) — ver
-[Atualização pelo GHCR privado](#atualização-pelo-ghcr-privado-imagem-pronta).
+A instalação da árvore atual (**`0.2.5`**, release pública de código-fonte `v0.2.5` publicada em 29/12/2026) compila a imagem **localmente** (`nexora:0.2.5`) a partir do código, com o
+`compose.yaml` da raiz, via `docker compose` ou Dockge. Não há registro envolvido: **nenhuma imagem da 0.2.5 foi publicada**
+(a CI da árvore enviada apenas a constrói, sem publicar — run 52439880882). Histórico: a **Beta 3** (`0.2.0-beta.3`) teve imagem pronta no
+GHCR **privado** do projeto (pacote privado, tags `v0.2.0-beta.3` e `latest`) — ver
+[Atualização pelo GHCR privado](#atualização-pelo-ghcr-privado-imagem-pronta); esse caminho **não** instala a 0.2.5.
 São 4 serviços (`nexora`, `nexora-worker`, `postgres`, `redis`); só a porta 8585 é publicada — e,
 por padrão, **apenas no próprio servidor** (loopback).
 
-**Estado:** a imagem foi compilada e inspecionada na CI da Beta 3 ([run 52357405215](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52357405215)) e publicada no pacote privado com subida de uma stack de teste no runner Linux ([run 52363117144](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52363117144)). A stack **no host do usuário** e o **upgrade real com dados da 0.1** nunca foram testados; esses testes não simulam uma atualização com os dados do servidor.
+**Estado:** a stack **nunca foi subida em Docker neste host**, em nenhuma árvore 0.2. Histórico (28/12/2026, Beta 3):
+a imagem foi compilada e inspecionada na CI ([run 52357405215](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52357405215)) e publicada no pacote privado com subida de uma stack de teste no runner Linux ([run 52363117144](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52363117144)). Na 0.2.5 a CI do envio (run 52439880882) **builda a imagem sem publicá-la** e não executa a stack; a stack **no host do usuário** e o **upgrade real com dados da 0.1** continuam sem teste — esses testes não simulam uma atualização com os dados do servidor.
 
 ## Requisitos
 
@@ -24,7 +25,11 @@ por padrão, **apenas no próprio servidor** (loopback).
 3. Opcionais: `NEXORA_DATA_PATH` (padrão `./data`), `NEXORA_PORT` (8585), `PUID`/`PGID` (1000), `TZ`.
 4. Suba: `docker compose up -d --build`.
 5. Acesse `http://127.0.0.1:8585` no próprio servidor. A primeira pessoa a concluir o assistente
-   vira administradora. Mantenha `NEXORA_BIND_ADDRESS` no padrão local na avaliação privada.
+   vira administradora. Mantenha `NEXORA_BIND_ADDRESS` no padrão local pelo menos durante a configuração e a avaliação inicial.
+   O botão **"Pular configuração (modo de teste)"** do assistente vem **desligado** no Docker: o
+   Compose repassa `NEXORA_SETUP_SKIP: ${NEXORA_SETUP_SKIP:-false}` e o contêiner roda com
+   `NODE_ENV=production`. Só habilite (`NEXORA_SETUP_SKIP=true`) em **teste isolado e local** —
+   num servidor exposto, **qualquer visitante poderia criar um administrador** antes do setup.
 
 Para parar sem perder dados: **Stop** na stack (ou `docker compose down`). `docker compose down -v`
 apaga os volumes nomeados, inclusive o banco (não apaga `NEXORA_DATA_PATH`).
@@ -37,7 +42,7 @@ versão da pré-release. Com o Compose oficial da tag (build local a partir do c
 sozinho não instala a Beta 3 — siga os passos abaixo. Com o Compose apontando para a **imagem
 pronta do GHCR privado** (sem `build:`), o Update puxa a tag `latest` e recria a stack: veja a
 seção [Atualização pelo GHCR privado](#atualização-pelo-ghcr-privado-imagem-pronta). A release
-`v0.2.0-beta.3` é privada, sem assets binários, editada para referir a imagem e o run da CI.
+`v0.2.0-beta.3` (pré-release criada quando o repositório era privado) não tem assets binários e foi editada para referir a imagem e o run da CI.
 
 1. Antes de alterar a stack, confira no editor as entradas `image:`, `build:`, `ports:` e
    `volumes:`. Guarde o Compose e o `.env` atuais em local privado. Faça e verifique o
@@ -58,11 +63,11 @@ seção [Atualização pelo GHCR privado](#atualização-pelo-ghcr-privado-image
 
 ## Atualização pelo GHCR privado (imagem pronta)
 
-Com autorização explícita, a imagem da Beta 3 foi publicada **somente** no pacote **privado** `ghcr.io/abacaximoon/nexora-private` (tags `v0.2.0-beta.3` e `latest`) pelo workflow manual `publish-ghcr-current.yml` — que exige `main`, confirmação, tag SemVer ≥ 0.2 e CI verde, e que constrói, inspeciona e sobe uma stack de teste antes de publicar ([run 52363117144](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52363117144)). O pacote público `ghcr.io/abacaximoon/nexora` e o histórico `ghcr.io/abacaximoon/nexora-0.1` não foram alterados; leitura anônima do pacote novo é negada.
+Com autorização explícita, a imagem da Beta 3 foi publicada inicialmente **somente** no pacote **privado** do GHCR do projeto (tags `v0.2.0-beta.3` e `latest`) pelo workflow manual `publish-ghcr-current.yml` — que exige `main`, confirmação, tag SemVer ≥ 0.2 e CI verde, e que constrói, inspeciona e sobe uma stack de teste antes de publicar ([run 52363117144](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52363117144)). Ainda em 28/12/2026, outra execução manual do mesmo workflow (run [52367134349](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52367134349)) publicou as duas tags no **pacote público** do projeto, com leitura anônima confirmada — há, portanto, uma via pública de imagem da Beta 3 sem login (registro conferido na release em 29/12/2026). Os demais pacotes do GHCR do projeto (histórico da 0.1) não foram alterados; a leitura anônima do pacote privado continua negada.
 
 1. **Backup antes**: dump do banco, volumes `config`/`postgres-data`/`redis-data` e pastas de `NEXORA_DATA_PATH` ([rotina manual](#backup-ainda-sem-rotina-no-produto)). Não exclua stack nem volumes.
 2. No host, autentique no GHCR: `docker login ghcr.io`, usando um token com escopo `read:packages` (as credenciais ficam no Docker do host; nunca no Compose nem no Git).
-3. Use um Compose em que API e worker apontem para `image: ghcr.io/abacaximoon/nexora-private:latest` **sem** bloco `build:` (o Compose oficial da tag continua o caminho de build local a partir do código).
+3. Use um Compose em que a `image:` da API e do worker aponte para o pacote **privado** do GHCR do projeto (tag `latest`), **sem** bloco `build:` (o Compose oficial da tag continua o caminho de build local a partir do código).
 4. No Dockge, **Update** puxa a `latest` e recria a stack — sem download de código do Git.
 5. Preserve a identidade do projeto, os volumes e as montagens. Depois, confira em `http://127.0.0.1:8585/api/health` o `version` esperado e `status: ok`; valide worker, catálogo, reprodução e pendências.
 
@@ -112,10 +117,20 @@ pastas vazias no caminho. Sob as raízes de mídia, pastas de nome `.nexora-...`
 (biblioteca de sistema e pastas de organização): os scans das demais bibliotecas as ignoram e o
 produto não permite usá-las como pasta manual — não as edite à mão.
 
+**`/cache` guarda as artes geradas** (desde a 0.2.5): miniaturas/capas extraídas dos próprios vídeos
+pelo worker, em `/cache/thumbnails/<uuid>.jpg`. É dado **derivado e regenerável** — esvaziar a pasta
+não perde nada do acervo, mas as imagens só voltam quando o **Escanear** reprocessar as obras
+(mudança de conteúdo também reenfileira). Bibliotecas indexadas **antes** da 0.2.5 só ganham
+miniaturas depois de um **Escanear**. A limpeza horária do worker apaga do cache apenas imagens
+órfãs geradas pelo próprio Nexora (mais de 1 h sem referência no banco).
+
 ## Permissões
 
 O processo roda como `PUID:PGID` (padrão 1000:1000). O entrypoint ajusta a posse de `/config`,
-`/cache`, `/transcode`, `/uploads` e `/backups`. Em `/media`, só muda o dono quando a pasta está
+`/transcode`, `/uploads` e `/backups`; `/cache` recebe **`chown -R`** na subida porque só contém
+dados derivados e regeneráveis (as miniaturas geradas) — assim os arquivos existentes acompanham uma
+troca de `PUID`/`PGID` (a falha nesse `chown` não impede o início: o worker pode estar trocando um
+temporário naquele instante). Em `/media`, só muda o dono quando a pasta está
 vazia e pertence a root (recém-criada pelo Docker); bibliotecas existentes não são tocadas e
 precisam dar permissão a `PUID:PGID`. Para somente leitura, acrescente `:ro` ao volume; o local
 aparecerá como `READ_ONLY`.
@@ -133,9 +148,13 @@ zera no login bem-sucedido ou quando um administrador redefine a senha. `ARGON2_
 ## Worker
 
 `nexora-worker` usa a mesma imagem e sobe por padrão. Ele analisa uploads (FFprobe), organiza,
-indexa pastas e faz a limpeza (uploads expirados, temporários `.tmp` com mais de 24 h e jobs
-encerrados há mais de `NEXORA_JOB_RETENTION_DAYS` dias). Compartilha `/uploads` e `/media` com a API.
-Sem o worker, os uploads ficam em "processando" até ele voltar (a fila é persistente).
+indexa pastas, **gera as artes dos vídeos** (job `THUMBNAIL` com FFmpeg, gravando em
+`/cache/thumbnails`; prioridade baixa na fila para não atrasar envios e scans) e faz a limpeza
+(uploads expirados, temporários `.tmp` com mais de 24 h, jobs encerrados há mais de
+`NEXORA_JOB_RETENTION_DAYS` dias e miniaturas órfãs do cache com mais de 1 h). Compartilha `/uploads`,
+`/media` e `/cache` com a API. Sem o worker, os uploads ficam em "processando" até ele voltar (a fila
+é persistente) e as artes novas deixam de ser geradas (a interface segue funcionando com o
+fallback).
 
 Execute **uma** instância da API: as travas de upload e da caixa de entrada ficam em memória.
 

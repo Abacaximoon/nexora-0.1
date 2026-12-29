@@ -2,13 +2,13 @@
 
 **Resumo informativo, não parecer jurídico.**
 
-- O **Nexora ainda não tem licença própria definida** (repositório privado, sem arquivo `LICENSE` na raiz — a escolha cabe ao mantenedor e não deve ser improvisada). Enquanto isso, não há base formal para redistribuir o código do projeto a terceiros.
+- O **Nexora ainda não tem licença própria definida** — o repositório tornou-se público em 29/12/2026, mas **não há arquivo `LICENSE` na raiz** e a publicação **não alterou a licença** (a escolha cabe ao mantenedor e não deve ser improvisada). Enquanto isso, não há base formal para redistribuir o código do projeto a terceiros.
 - As licenças abaixo foram conferidas em 28/12/2026 **lendo o campo `license` dos `package.json` instalados** em `node_modules/` deste repositório (nem todas as versões do lockfile podem valer em outra data — reaudite antes de distribuir).
 - Antes de qualquer distribuição (pública ou privada a terceiros), **leia os textos completos** de cada licença envolvida e cumpra as obrigações; na dúvida, consulte um profissional legal.
 
 ## Como este projeto distribui código
 
-- A imagem Docker (`infrastructure/docker/Dockerfile`) instala dependências de **produção** (`npm ci --omit=dev`) e empacota `ffmpeg` binário do Debian; o frontend compilado embute bibliotecas JS. Histórico (28/12/2026, linha 0.1): uma imagem foi buildada na CI e **publicada como pacote privado** no GHCR. A imagem atual (`nexora:0.2.0-beta.1`, build **local** a partir do `compose.yaml`) **nunca foi construída nem executada** neste ambiente (sem Docker no host) — antes de qualquer distribuição, inspecione o container que você construir (ou a imagem privada histórica) e confira as obrigações abaixo.
+- A imagem Docker (`infrastructure/docker/Dockerfile`) instala dependências de **produção** (`npm ci --omit=dev`) e empacota `ffmpeg` binário do Debian; o frontend compilado embute bibliotecas JS (inclui as fontes OFL). Histórico (28/12/2026, linha 0.1): uma imagem foi buildada na CI e **publicada como pacote privado** no GHCR; registro histórico posterior (beta.3): imagem privada no pacote **privado** do GHCR do projeto. A imagem atual (`nexora:0.2.5`, build **local** a partir do `compose.yaml`; **nenhuma imagem da 0.2.5 foi publicada em registro** — a CI da 0.2.5 enviada a constrói sem publicar) **nunca foi executada** neste ambiente (sem Docker no host) — antes de qualquer distribuição, inspecione o container que você construir (ou a imagem privada histórica) e confira as obrigações abaixo.
 - Sem a imagem, a aplicação roda a partir do `node_modules` do próprio host.
 
 ## Dependências de runtime (diretas, por workspace)
@@ -24,7 +24,7 @@
 | web | `react`, `react-dom`, `react-router-dom`, `@tanstack/react-query`, `framer-motion`, `tus-js-client`, `@radix-ui/*` (9 pacotes), `@vitejs/plugin-react` | MIT (todos verificados) | Preservar avisos; os bundles JS já carregam cabeçalhos. |
 | web | `hls.js` | **Apache-2.0** (verificado) | Incluir aviso/NOTICE se redistribuir o bundle; hoje é carregado sob demanda no frontend. |
 | web | `lucide-react` | ISC (verificado) | Preservar aviso de copyright. |
-| web (fontes) | `@fontsource-variable/inter`, `@fontsource-variable/manrope` | **OFL-1.1** (verificado no `package.json` de ambos) | A **SIL Open Font License 1.1** rege as fontes: podem ser embutidas/distribuídas com o software **desde que o arquivo de licença acompanhe a fonte**, a fonte não seja vendida isolada e marcas registradas não sejam usadas para nomes derivados; modificações da fonte mantêm OFL. |
+| web (fontes) | `@fontsource-variable/inter`, `@fontsource-variable/manrope` | **OFL-1.1** (verificado no `package.json` de ambos; cada pacote traz o arquivo `LICENSE`) | A **SIL Open Font License 1.1** rege as fontes: podem ser embutidas/distribuídas com o software **desde que o arquivo de licença acompanhe a fonte**, a fonte não seja vendida isolada e marcas registradas não sejam usadas para nomes derivados; modificações da fonte mantêm OFL. Notas de história (fontes de estágios **descartados** do ciclo 0.2.5, **fora do runtime atual**): `@fontsource-variable/newsreader` (redesign "sala de projeção"); `@fontsource/italiana` + `@fontsource-variable/cormorant-garamond` (Minimalista "sala de cinema editorial", rodada 05); **`@fontsource-variable/bricolage-grotesque`** (títulos do catálogo editorial da Beta — removido na rodada 07, quando Beta e Minimalista passaram a ser idênticas). |
 | (sem dependências externas) | `@nexora/shared`, `@nexora/config`, `@nexora/media`, `@nexora/catalog` | Internos, privados | — |
 
 ## Dependências de desenvolvimento (não vão para a imagem de produção)

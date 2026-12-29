@@ -2,7 +2,36 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), aderente a [SemVer](https://semver.org/lang/pt-BR/) quando o projeto começar a publicar versões.
 
-O Nexora permanece em desenvolvimento, sem versão estável. A imagem privada da linha `v0.1.0` no GHCR não foi substituída.
+O Nexora permanece em desenvolvimento, sem versão estável. A **`v0.2.5` (2026-12-29) é a primeira release pública do projeto — apenas código-fonte**: nenhuma imagem 0.2.5 foi publicada em registro, e os pacotes históricos do GHCR do projeto (linhas 0.1 e Beta 3) não foram tocados por este lançamento.
+
+## [0.2.5] - 2026-12-29 — Miniaturas reais, interfaces unificadas (Beta = Minimalista) e "Pular configuração" para testes
+
+**Release pública de código-fonte** publicada em 29/12/2026 com autorização explícita do dono: [v0.2.5 no GitHub](https://github.com/Abacaximoon/nexora-0.1/releases/tag/v0.2.5). **Sem imagem em registro** (a instalação compila `nexora:0.2.5` localmente via `compose.yaml`; a CI a constrói sem publicar) e **CI verde na árvore enviada** ([run 52439880882](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52439880882), commit `536486f`): lint/tipos/testes, integração **221/0 na CI**, E2E **19 na CI** (os 2 opt-in seguem locais), build da imagem Docker **sem publicação** e auditoria. A validação local de 28/12/2026 abaixo é preservada (detalhe em `TASKS.md`). `versionName` **Nexora 0.2.5** sincronizado (raiz, workspaces, lockfile, `compose.yaml`). **Sem migração nova**: reusa a tabela `Artwork` e o enum `JobType.THUMBNAIL` (`prisma migrate diff` sem divergência). As seções `0.2.0-beta.1/2/3` abaixo permanecem como histórico datado.
+
+### Adicionado
+
+- **Miniaturas, capas e fundos gerados do próprio vídeo (FFmpeg):** quadro pseudoaleatório **determinístico** entre 15% e 80% da duração (seed por item; fallback de 5 s; uma nova tentativa se a extração falhar), sempre via `execFile` **sem shell** com `-protocol_whitelist file`. Presets: still do episódio **640×360**; fundo **1280×720** e pôster **480×720** (recorte central 2:3) da obra — capa e fundo saem do **mesmo quadro**; arte externa (`remoteUrl`) **nunca é substituída**.
+- **Job `THUMBNAIL` com prioridade baixa no BullMQ:** enfileira em upload importado, commit da Caixa de Entrada e **Escanear** (arquivo novo/alterado + backfill do acervo já indexado, recriando imagens apagadas do cache); falha real de extração suspende o backfill automático por 24 h; **limpeza horária** remove só órfãs próprias com mais de 1 h do cache `NEXORA_CACHE_DIR/thumbnails`.
+- **Rota autenticada `GET /api/artwork/:id`** (`library.view`, visibilidade por biblioteca): serve apenas JPEG local do cache, com `Cache-Control: private, max-age=604800, immutable`, `HEAD` sem corpo e 404 **sem vazar caminhos** do servidor. Polling limitado enquanto faltam artes (2,5 s; até 8/12 tentativas) e **resumo dos jobs** na administração ("N imagens geradas", "N sem imagem").
+- **"Pular configuração (modo de teste)"** no assistente — função **exclusiva para desenvolvimento/testes**: gate `NEXORA_SETUP_SKIP` (`true` fora de produção; **`false` em produção/Docker** — o Compose repassa `${NEXORA_SETUP_SKIP:-false}`; `.env.example` só comentada, com aviso "Nunca habilite em servidor exposto"). `GET /api/setup/status` devolve `skipAvailable`; `POST /api/setup/skip` (público só durante o setup, mesmo rate limit 20/10 min e checagem de `Origin`) cria, sob a **mesma advisory lock do setup**, o admin de testes `admin@nexora.local` (senha forte exibida **uma única vez**; só o hash argon2 vai ao banco) e a biblioteca **Não classificados**; erros 403/409/429. **Risco conhecido:** habilitar o skip em servidor exposto permite que qualquer visitante crie um administrador.
+- **Interface unificada (Beta = Minimalista):** as duas opções (`uiVariant` por conta + padrão do servidor, ambos continuam persistidos) renderizam **o mesmo desenho da Beta 3** — menu lateral **fixável**, "Buscar no acervo", "Olá, {nome}", **destaques rotativos** (pausáveis) e **primeiro acesso**; `data-ui` sempre `minimal`; o seletor mostra descrição/prévia idênticas (só nome/marcação mudam). **Removidos:** `features/beta/*` (catálogo editorial), `styles/beta.css`, tokens `[data-ui='beta']` e a fonte **Bricolage Grotesque** (`docs/LICENSES.md` passa a listar só Inter e Manrope). Estágios anteriores do ciclo — "sala de projeção" (`Newsreader`), unificação clássica e "sala de cinema editorial" (`Italiana`/`Cormorant`, rodada 05; desinstaladas) — ficaram **só como histórico**; a avaliação 06 confirmou por comparação independente (41/41 arquivos compilados) que as rodadas 04/06 eram idênticas.
+
+### Alterado
+
+- `posterUrl`, `backdropUrl` e `stillUrl` passaram a apontar para `/api/artwork/<id>` quando há arte local gerada (ou a URL externa quando houver `remoteUrl`); continuam `null` enquanto a imagem não existe.
+- Imagem local e Compose: `nexora:0.2.5`; apresentação "Nexora 0.2.5" (selos e avisos de desenvolvimento seguem em login/wizard/Configurações/Sobre/admin).
+
+### Corrigido
+
+- Extração perto do fim do vídeo não publica mais imagem inexistente (só publica arquivo válido; escrita em temporário + renomeação).
+- `THUMBNAIL_FAILED` ganhou mapeamento próprio no envelope de erros da API (500, mensagem genérica, sem caminhos do servidor).
+- Gravação concorrente de capa/fundo da série serializada por advisory lock `nexora.artwork:<obra ou episódio>`; órfãos do próprio job são descartados sem apagar arte externa.
+
+### Validação (local, 28/12/2026) e limites
+
+- `npm run lint` **0 erros/0 avisos**; `typecheck`/`build` com saída 0; `version.mjs --check` OK; **473 unitários passando**; E2E Chromium **19+2** (spec principal 19/19 + 2 opt-in), com o cenário 9 conferindo **o mesmo desenho** e a **persistência das preferências** nas larguras 360/768/1200/1440 (**32/36 capturas idênticas** entre as opções, 4 só pela marcação; catálogos vazios simulados) e o cenário 1 exigindo a **ausência** do botão de skip em produção; skip conferido em teste à parte. A **integração (registro local anterior: 221/0) não foi reexecutada** nesta rodada local — a **CI do envio** (run 52439880882) rodou integração **221/0** e E2E **19/19**, com build da imagem **sem publicação**; **subida da stack em Docker real não foi executada** em nenhum host; o build da avaliação serve `index-DcOnlUmb.js` (aviso do Vite > 500 kB mantido).
+- Ambiente de avaliação limpo novo (`avaliacao-v025-07`; estado verificado na entrega em `TASKS.md`); avaliações anteriores permanecem preservadas nos registros internos.
+- **Não testados:** Docker/Dockge reais com dados, Linux, HDR, Firefox/Safari, aparelho físico, leitor de tela, zoom 200% e acervos grandes; a conferência visual usou catálogos vazios simulados e vídeos sintéticos. **Sem licença definida** (a publicação de 29/12/2026 não alterou a licença). Software pré-1.0: a interface pode voltar a mudar.
 
 ## [0.2.0-beta.3] - pré-release privada com código-fonte e imagem Docker privada
 
@@ -10,7 +39,7 @@ Para atualizar, use o código completo da tag `v0.2.0-beta.3` e siga o [guia de 
 
 ### Publicado
 
-- Após autorização explícita do dono, a imagem da versão foi publicada **somente como pacote privado** `ghcr.io/abacaximoon/nexora-private` (tags `v0.2.0-beta.3` e `latest`) pelo novo workflow manual `publish-ghcr-current.yml` (exige `main`, confirmação, tag SemVer ≥ 0.2 e CI verde; constrói, inspeciona, sobe stack de teste e publica) — [run 52363117144](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52363117144), sucesso. O pacote público `ghcr.io/abacaximoon/nexora` e o histórico `ghcr.io/abacaximoon/nexora-0.1` não foram alterados; os workflows travados na `v0.1.0` seguem preservados. A release `v0.2.0-beta.3` continua sem assets e foi editada para incluir a referência à imagem e o link do run. Sem deploy, sem release pública.
+- Após autorização explícita do dono, a imagem da versão foi publicada inicialmente **como pacote privado** no GHCR do projeto (tags `v0.2.0-beta.3` e `latest`) pelo novo workflow manual `publish-ghcr-current.yml` (exige `main`, confirmação, tag SemVer ≥ 0.2 e CI verde; constrói, inspeciona, sobe stack de teste e publica) — [run 52363117144](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52363117144), sucesso. Ainda em 28/12/2026, outra execução manual do mesmo workflow (run [52367134349](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52367134349), commit `5fbf9b5`) publicou as duas tags no **pacote público** do projeto no GHCR, com leitura anônima confirmada — há via pública de imagem da Beta 3 sem login (registro conferido na release em 29/12/2026). O pacote histórico da 0.1 e os workflows travados na `v0.1.0` seguem preservados. A release `v0.2.0-beta.3` continua sem assets binários e foi editada para incluir a referência às imagens e aos runs. Sem deploy. (À época o repositório era privado; com a publicação de 29/12/2026, a pré-release permanece como registro histórico.)
 
 ### Corrigido
 
@@ -19,7 +48,7 @@ Para atualizar, use o código completo da tag `v0.2.0-beta.3` e siga o [guia de 
 
 ## [0.2.0-beta.2] - tag histórica, sem pré-release
 
-A tag foi preservada. Os [testes locais](TASKS.md) passaram, mas a [CI no Linux](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52348418190) encontrou falhas de compilação no Docker e no cenário 18 de movimentação de obras. Para instalar, prefira a Beta 3.
+A tag foi preservada. Os [testes locais](TASKS.md) passaram, mas a [CI no Linux](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52348418190) encontrou falhas de compilação no Docker e no cenário 18 de movimentação de obras. Para instalar, prefira a **0.2.5** (release pública de código-fonte; alternativa histórica: Beta 3).
 
 ### Adicionado
 
@@ -88,7 +117,7 @@ Tudo abaixo estava na árvore de desenvolvimento até o primeiro push, em 28/12/
 - **Frontend**: design system (tokens Tailwind 4, tema escuro, acento configurável), AppShell responsivo com navegação mobile, estados de carregamento/erro/vazio padronizados, PWA inicial (manifest; sem service worker).
 - **Testes e ferramentas**: unitários por workspace (vitest — 166 casos passando em 28/12/2026: shared 17, media 51, api 62, worker 1, web 35), script de integração fim-a-fim com PostgreSQL/Redis/FFmpeg reais (137 verificações, 0 falhas) e suíte E2E Playwright com **10/10 aprovados em execução real** (34,4 s; desktop + mobile 390×844), com `playwright.config.ts`, ESLint 9 (`eslint.config.mjs`; `npm run lint` com 0 erros e 2 avisos) e scripts raiz `lint`/`lint:fix`/`test:e2e`; workflows `.github/workflows/ci.yml` (quality, e2e, docker sem push, audit) e `publish-ghcr.yml` (publicação só com confirmação explícita) — **validados estaticamente com actionlint 1.7.12 e executados com sucesso em 28/12/2026** (CI: run 52238077854; publicação privada: run 52238662305, workflow então simplificado para apenas dispatch manual na tag `v0.1.0` com `confirm=true`).
 - **Resiliência verificada**: API e worker reiniciados com banco e arquivos mantidos — saúde `ok`, login, contagens do acervo, fileiras do Início e histórico preservados (28/12/2026).
-- **Publicação inicial (28/12/2026, privada)**: push do `main` (`5dac6e1`) com tag `v0.1.0` em `Abacaximoon/nexora-0.1`; CI run 52238077854 verde (`quality` incl. integração, `e2e`, `docker` — compose base+dev, build, inspeção FFprobe, arquivos e `sh -n` —, `audit` com relatório completo não bloqueante); `publish-ghcr.yml` restrito a dispatch manual na tag `v0.1.0` com `confirm=true`, executado no run 52238662305 com verificação pós-push (repo e pacote PRIVATE, leitura anônima negada) da imagem `ghcr.io/abacaximoon/nexora-0.1:v0.1.0` (digest `sha256:fbce3692dff2b3fa598dc3ba79ec62ebc14b24cad143c4be4efbde56a26644a0`). Subida da stack, pull no host e instalação Dockge/Proxmox **não testados** — a cargo do usuário.
+- **Publicação inicial (28/12/2026, privada)**: push do `main` (`5dac6e1`) com tag `v0.1.0` em `Abacaximoon/nexora-0.1`; CI run 52238077854 verde (`quality` incl. integração, `e2e`, `docker` — compose base+dev, build, inspeção FFprobe, arquivos e `sh -n` —, `audit` com relatório completo não bloqueante); `publish-ghcr.yml` restrito a dispatch manual na tag `v0.1.0` com `confirm=true`, executado no run 52238662305 com verificação pós-push (repo e pacote PRIVATE, leitura anônima negada) da imagem `v0.1.0` no GHCR do projeto (digest `sha256:fbce3692dff2b3fa598dc3ba79ec62ebc14b24cad143c4be4efbde56a26644a0`). Subida da stack, pull no host e instalação Dockge/Proxmox **não testados** — a cargo do usuário.
 
 ### Corrigido
 
@@ -128,7 +157,7 @@ Tudo abaixo estava na árvore de desenvolvimento até o primeiro push, em 28/12/
 - API em instância única (locks em memória); Swagger público; setup exposto na rede até ser concluído; `TRUST_PROXY=0` atrás de proxy unifica limites por IP.
 - Sem limite de velocidade de upload; retomada após reload exige reselecionar o arquivo.
 - `.trash` de uploads ignorados nunca é limpa automaticamente.
-- Não há licença definida (repositório privado); a CI rodou verde em 28/12/2026 e a `v0.1.0` foi publicada como **pacote privado** no GHCR — não há release pública nem artefato sob licença aberta.
+- À época não havia licença definida (repositório privado); a CI rodou verde em 28/12/2026 e a `v0.1.0` foi publicada como **pacote privado** no GHCR — não havia release pública nem artefato sob licença aberta. (Situação de licença inalterada na publicação de 29/12/2026: o repositório ficou público, mas **ainda não há `LICENSE`**.)
 - `npm audit` de produção passa sem críticas; o relatório completo (dev/ferramentas) ainda acusa alertas conhecidos (2 críticas, 6 altas, 4 moderadas na cadeia Prisma CLI/BullMQ/Vitest).
 - `npm run lint` mantém 2 avisos `react-hooks/exhaustive-deps` (`Player.tsx`, `ExplorePage.tsx`); o build web gera chunks grandes (~798 kB principal; `hls.js` ~597 kB sob demanda).
 - E2E cobriu apenas Chromium e o fluxo principal: reprodução MKV, seleção de pasta pelo SO, pausar/retomar na UI, papéis Guest/Kids/Content Manager e acessibilidade completa seguem sem cobertura automatizada.

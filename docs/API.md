@@ -1,6 +1,6 @@
 # API do Nexora
 
-Referência resumida dos endpoints **reais** implementados em `apps/api/src/**`. A especificação viva é o Swagger: `GET /api/docs` (UI) e `GET /api/openapi.json` (JSON), gerados do próprio código (NestJS 11 + `@nestjs/swagger`, versão `0.2.0-beta.1`). Este documento foi conferido contra os controllers; em divergência, o código/Swagger vencem.
+Referência resumida dos endpoints **reais** implementados em `apps/api/src/**`. A especificação viva é o Swagger: `GET /api/docs` (UI) e `GET /api/openapi.json` (JSON), gerados do próprio código (NestJS 11 + `@nestjs/swagger`, versão `0.2.5`). Este documento foi conferido contra os controllers; em divergência, o código/Swagger vencem.
 
 ## Convenções
 
@@ -23,8 +23,9 @@ Referência resumida dos endpoints **reais** implementados em `apps/api/src/**`.
 | Método | Rota | Auth | Descrição |
 |---|---|---|---|
 | GET | `/api/health` | pública | `{status: ok\|degraded\|error, version, versionName, uptimeSeconds, checks:{database,redis}}`; 503 só sem banco; sem Redis = `degraded` |
-| GET | `/api/setup/status` | pública | `{needsSetup, serverName, language, version, versionName, defaultUiVariant, hardware}` + `availableRoots` **apenas antes** de concluir o setup |
+| GET | `/api/setup/status` | pública | `{needsSetup, serverName, language, version, versionName, defaultUiVariant, hardware, skipAvailable}` + `availableRoots` **apenas antes** de concluir o setup; `skipAvailable: true` somente quando `needsSetup` **e** o modo de teste (`NEXORA_SETUP_SKIP`) está ativo |
 | POST | `/api/setup` | pública (rate limit 20/10 min por IP) | Cria admin + locais + bibliotecas atomicamente. Obrigatórios só `language`, `serverName` e `admin{name,email,password}` (modo rápido); opcionais `storageLocations`, `libraries`, `transcode`, `appearance`, `uiVariant` (`MINIMAL\|BETA`, vira o padrão do servidor); 201 com `{user}` + cookie de sessão; 409 `SETUP_ALREADY_COMPLETED`; 400 `WEAK_PASSWORD`/`DUPLICATE_STORAGE`/`STORAGE_NOT_FOUND`/`LIBRARY_FOLDER_OVERLAP` |
+| POST | `/api/setup/skip` | pública durante o setup (**sem corpo**; **modo de teste 0.2.5**, gate `NEXORA_SETUP_SKIP`; mesmo rate limit 20/10 min por IP e checagem de `Origin` do guard) | **"Pular configuração"**: cria o admin de testes `Administrador de testes` / `admin@nexora.local` com senha forte aleatória, as settings padrão (`setup.completed` com `skipped: true`), a biblioteca de sistema **Não classificados** (+ `.nexora-unclassified` no primeiro local gravável; cadastra um local se não houver), sessão e auditoria `setup.skipped`, tudo sob a mesma advisory lock do setup. **201** `{ user, credentials: { email, password } }` (`SetupSkipResponse`) + cookie de sessão — a senha é devolvida **uma única vez**, só o hash argon2 fica no banco e nada dela vai para log/auditoria/armazenamento do navegador. Erros: **403 `SETUP_SKIP_DISABLED`** (modo desligado), **409 `SETUP_ALREADY_COMPLETED`** (já configurado, inclusive após `POST /api/setup`; dois cliques simultâneos → um 201 e um 409), **429** (rate limit). Desligado por padrão em produção/Docker — nunca habilitar em servidor exposto |
 | POST | `/api/auth/login` | pública | `{email, password, deviceName?}` → 200 `{user}` + cookie; erros 401 genéricos; 429 por IP; lockout progressivo por conta |
 | POST | `/api/auth/logout` | sessão | 204; revoga a sessão atual |
 | GET | `/api/auth/me` | sessão | `{user}` (id, nome, e-mail, papel, permissões, preferências) |
@@ -34,6 +35,11 @@ Referência resumida dos endpoints **reais** implementados em `apps/api/src/**`.
 
 `user.preferences.uiVariant` é a interface a exibir (escolha do usuário ou, sem ela, o padrão do servidor);
 `user.preferences.uiVariantOverride` é a escolha explícita (`null` = herda). Sem padrão definido, vale `MINIMAL`.
+**Desde a rodada final da 0.2.5 as duas opções são idênticas** (o contrato da API é o mesmo; a escolha segue persistida
+por conta e no padrão do servidor, aplicada como `data-ui` no `<html>` — hoje **sempre `minimal`**): **Minimalista e Beta**
+renderizam o **mesmo desenho** (Beta 3: menu lateral fixável, "Buscar no acervo", "Olá", destaques rotativos, primeiro acesso).
+O **catálogo editorial da Beta e a fonte Bricolage Grotesque foram removidos** na rodada 07; estágios anteriores do ciclo
+("sala de projeção"/`Newsreader`, unificação clássica, "sala de cinema editorial"/`Italiana`+`Cormorant`) também não existem mais.
 
 ### Demais preferências
 
@@ -116,7 +122,7 @@ Visibilidade: Administrator vê tudo; donos veem seus uploads; editores (`media.
 
 | Método | Rota | Auth extra | Descrição |
 |---|---|---|---|
-| GET | `/api/media/:id` | — | Detalhe completo (obra, temporadas/episódios, versões com arquivos/faixas/`convertible`, progresso, `lockedFields`, artes nulas hoje) |
+| GET | `/api/media/:id` | — | Detalhe completo (obra, temporadas/episódios, versões com arquivos/faixas/`convertible`, progresso, `lockedFields`, `posterUrl`/`backdropUrl`/`stillUrl` — ver "Artes") |
 | PATCH | `/api/media/:id` | `media.edit_metadata` | Edita título/ano/sinopse/classificação/duração/gêneros/`lockedFields` (campos travados resistem a re-scan) |
 | GET | `/api/media/:id/playback` | `playback.watch` | `{method: "DIRECT_PLAY", fileId, streamUrl, mimeType, durationSeconds, audioTracks, subtitleTracks:[{url VTT ou null}], chapters, resume}`; 409 `MEDIA_UNAVAILABLE`; séries → 400 `SERIES_NOT_PLAYABLE` (assista por episódio) |
 | PUT/DELETE | `/api/media/:id/favorite` | — | 204; idempotente |
@@ -135,6 +141,14 @@ especiais), ou `null` se não houver. Tipo `NextEpisodeSummary`:
 
 `{id, title: string|null, seasonNumber, number, durationSeconds: number|null, runtimeMinutes: number|null,
 progress: {positionSeconds, durationSeconds, percentage, completed}|null}`
+
+## Artes (`library.view`)
+
+| Método | Rota | Descrição |
+|---|---|---|
+| GET/HEAD | `/api/artwork/:id` | JPEG **gerado a partir do próprio vídeo**. Exige sessão (`401` sem cookie válido) e a permissão `library.view` **mais** a visibilidade por biblioteca da obra dona (a série, no caso de episódio): sem acesso, arte inexistente ou arquivo ausente do cache respondem **404** `NOT_FOUND` — deliberadamente sem 403, para não revelar existência (GET é método seguro; o 403 de `Origin` não se aplica). Resposta `Content-Type: image/jpeg` com `Content-Length` e `Cache-Control: private, max-age=604800, immutable` (o id muda quando a imagem é refeita, então a URL nunca fica desatualizada); `HEAD` sem corpo. Serve **somente** arte local produzida pelo worker cujo `localPath` casa com o padrão estrito `thumbnails/<uuid>.jpg` — sem subpastas, sem `..`, sem caminho absoluto — e nunca expõe caminhos do servidor em erros |
+
+`posterUrl`, `backdropUrl` e `stillUrl` trazem `/api/artwork/<id>` quando há arte local gerada, ou a URL externa (`remoteUrl`) quando houver arte fornecida por metadados — os dois continuam `null` enquanto a imagem não existe. O worker extrai um quadro em momento determinístico entre 15% e 80% da duração, fixo por item (jobs `THUMBNAIL`, com prioridade menor que os demais), nos presets: still do episódio **640×360**, fundo da obra **1280×720** e pôster **480×720** (recorte central 2:3; capa e fundo saem do mesmo quadro). O enfileiramento acontece ao importar um envio, ao **comitar** na Caixa de Entrada e no **Escanear** (arquivo novo/alterado, backfill do acervo já indexado, recriação de imagens apagadas do cache e de capa/fundo de série que faltarem). **Escanear** a biblioteca gera o que falta no acervo antigo. As imagens ficam em `NEXORA_CACHE_DIR/thumbnails` (`/cache` no Docker); a limpeza periódica apaga as que nenhum registro referencia há mais de 1 h (só nomes gerados pelo Nexora). Se o job mais recente de um arquivo **falhou de verdade** na extração, o backfill automático fica suspenso 24 h; mudança de conteúdo sempre reenfileira, e a fila de jobs (admin) resume o resultado ("N imagens geradas, N sem imagem").
 
 ## Stream (`playback.watch`)
 
@@ -173,8 +187,8 @@ progress: {positionSeconds, durationSeconds, percentage, completed}|null}`
 
 ## Fora de escopo hoje
 
-Não existem (planejados no ROADMAP): WebSocket/eventos em tempo real, HLS/transcodificação (`/api/transcode/*`), provedores de metadados, artes geradas, download/offline, backups, salas de exibição, notificações, API pública versionada para plugins, 2FA/controle parental.
+Não existem (planejados no ROADMAP): WebSocket/eventos em tempo real, HLS/transcodificação (`/api/transcode/*`), provedores de metadados (as artes hoje são **geradas localmente** pelo worker — ver "Artes"; não há ingestão remota de TMDB/AniList), download/offline, backups, salas de exibição, notificações, API pública versionada para plugins, 2FA/controle parental.
 
 ## Notas de teste (integração)
 
-O roteiro acima é exercitado por `scripts/integration.mjs`, incluindo: OPTIONS/POST/PATCH/HEAD/DELETE tus (offsets, chunked 411, excedente 413, 423, queda e retomada), retomada via tus-js-client real, duplicata por checksum → Inbox, item corrompido mantido, worker parado → fila persistente, scans idempotentes, legendas sidecar, commit in-place × organizado, Range 200/206/416 + traversal, progresso/histórico, `nextEpisode`, RBAC cruzado (User/Guest/Content Manager/Administrator), lockout de login, limpeza de jobs/temporários, montagem ausente e upgrade desde a migração inicial. Última execução registrada (28/12/2026, árvore 0.2.0-beta.2, PostgreSQL/Redis descartáveis): **183 verificações, 0 falhas** (inclui Não classificados, instalação sem local, recriação após upgrade, mover/lote/transferir e duplicados).
+O roteiro acima é exercitado por `scripts/integration.mjs`, incluindo: OPTIONS/POST/PATCH/HEAD/DELETE tus (offsets, chunked 411, excedente 413, 423, queda e retomada), retomada via tus-js-client real, duplicata por checksum → Inbox, item corrompido mantido, worker parado → fila persistente, scans idempotentes, legendas sidecar, commit in-place × organizado, Range 200/206/416 + traversal, progresso/histórico, `nextEpisode`, RBAC cruzado (User/Guest/Content Manager/Administrator), lockout de login, limpeza de jobs/temporários, montagem ausente e upgrade desde a migração inicial. Desde a 0.2.5 o roteiro também cobre **artes** (`/api/artwork/:id` servindo JPEG válido, 401 sem sessão e 404 sem acesso, `HEAD`, cabeçalhos de cache, miniatura batendo com o quadro sorteado, miniaturas diferentes entre episódios, recriação após apagar o cache pelo Escanear e limpeza de órfãs) e o **"Pular configuração"** (com o gate ligado no script): 403 `SETUP_SKIP_DISABLED` sem criar nada, 201 + cookie com `{user, credentials}`, `Origin` de outro site recusado, dois cliques simultâneos (um 201, um 409, sob a mesma advisory lock), login com as credenciais devolvidas, biblioteca de sistema criada, 409 após setup normal e limpeza do banco separado ao final. Última execução **registrada** (28/12/2026, árvore **0.2.5**, PostgreSQL/Redis/FFmpeg reais em instâncias isoladas): **221 verificações, 0 falhas** — **não reexecutada na rodada de documentação que restaurou as duas interfaces (Minimalista/Beta); o backend de artes e o skip não mudaram desde então**. Registros anteriores por árvore em `TASKS.md` (histórico: beta.2/beta.3 — 186; beta.1 — 154; linha 0.1 — 137; primeira medição da 0.2.5, antes do skip — 204).

@@ -1,9 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { SkeletonList } from '@/components/ui/display';
 import { PageHeader } from '@/components/ui/headers';
 import { ErrorState } from '@/components/ui/states';
+import { useCan } from '@/features/auth/session';
 import { invalidateCatalog } from '@/features/media/queries';
+import { bulkOutcome, type BulkOutcome } from '@/features/tmdb/bulkOutcome';
 import { tmdbKey, useTmdbSettings } from '@/features/tmdb/queries';
 import { TmdbSettingsForm, type TmdbPending } from '@/features/tmdb/TmdbSettingsForm';
 import { apiFetch, type ApiOptions } from '@/lib/api';
@@ -11,7 +13,7 @@ import { useDocumentTitle } from '@/lib/hooks';
 import type { TmdbJobRef, TmdbSettings, TmdbTestResult } from '@/lib/types';
 import { getErrorMessage } from '@/lib/utils';
 
-type Message = { tone: 'info' | 'danger'; text: string };
+type Message = BulkOutcome;
 
 export default function TmdbPage() {
   useDocumentTitle('TMDB');
@@ -19,17 +21,24 @@ export default function TmdbPage() {
   const settings = useTmdbSettings();
   const [pending, setPending] = useState<TmdbPending>(null);
   const [message, setMessage] = useState<Message | null>(null);
-  const running = Boolean(settings.data?.activeJob);
-  const wasRunning = useRef(false);
+  const canSeeJobs = useCan()('admin.access');
+  const activeJobId = settings.data?.activeJob?.jobId;
+  const watched = useRef<string | undefined>(undefined);
 
-  // Terminado o lote, capas e textos novos precisam aparecer no restante do app.
-  useEffect(() => {
-    if (wasRunning.current && !running) {
-      setMessage({ tone: 'info', text: 'Busca concluída.' });
+  // Fora de andamento, capas e textos novos precisam aparecer no app; o desfecho vem do job.
+  const finish = useCallback(
+    (jobId: string) => {
       void invalidateCatalog(client);
-    }
-    wasRunning.current = running;
-  }, [client, running]);
+      return bulkOutcome(jobId, canSeeJobs);
+    },
+    [client, canSeeJobs],
+  );
+
+  useEffect(() => {
+    const ended = watched.current;
+    watched.current = activeJobId;
+    if (ended && !activeJobId) void finish(ended).then(setMessage);
+  }, [activeJobId, finish]);
 
   // Sem useMutation de propósito: o cache de mutações guardaria a credencial enviada.
   async function run(action: TmdbPending, task: () => Promise<Message | null>) {
@@ -83,8 +92,10 @@ export default function TmdbPage() {
           }
           onReprocess={(refresh) =>
             void run('refresh', async () => {
-              await apiFetch<TmdbJobRef>('/api/admin/tmdb/reprocess', { method: 'POST', body: { refresh } });
-              await settings.refetch();
+              const { jobId } = await apiFetch<TmdbJobRef>('/api/admin/tmdb/reprocess', { method: 'POST', body: { refresh } });
+              const { data } = await settings.refetch();
+              // Um lote curto pode terminar antes de aparecer em `activeJob`.
+              if (data && !data.activeJob) return finish(jobId);
               return { tone: 'info', text: 'Busca iniciada. Você pode sair desta página.' };
             })
           }

@@ -1,10 +1,12 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import TmdbPage from '@/pages/admin/TmdbPage';
 import { MediaPage } from '@/pages/MediaPage';
 import { renderApp } from '@/testing/app';
+import { CastList } from './CastList';
 import { mediaDetail, tmdbSettings } from './fixtures';
+import { tmdbKey } from './queries';
 
 beforeEach(() => {
   vi.stubGlobal(
@@ -173,5 +175,92 @@ describe('detalhe com dados do TMDB', () => {
       ['library.view', 'media.edit_metadata'],
     );
     expect(await screen.findByRole('alert')).toHaveTextContent('O TMDB está indisponível.');
+  });
+});
+
+describe('fim do lote do TMDB', () => {
+  const ready = tmdbSettings({ configured: true, source: 'panel', consent: true, ready: true });
+  const running = { ...ready, activeJob: { jobId: 'lote', status: 'RUNNING' as const, progress: 40 } };
+  const counters = { total: 3, matched: 3, ambiguous: 0, notFound: 0, skipped: 0, failed: 0 };
+  const job = (extra: object) => ({ id: 'lote', type: 'METADATA', targetId: 'bulk', status: 'COMPLETED', error: null, result: counters, ...extra });
+  const ADMIN = ['settings.manage', 'admin.access'];
+
+  async function finish(jobs: () => Response, permissions = ADMIN) {
+    let current = running;
+    const fetch = server({ 'GET /api/admin/tmdb': () => json(current), 'GET /api/admin/jobs': jobs });
+    const { client } = renderApp(<TmdbPage />, { fetch, permissions });
+    await screen.findByRole('progressbar', { name: 'Busca no TMDB' });
+    current = ready as typeof running;
+    await client.invalidateQueries({ queryKey: tmdbKey });
+    return fetch;
+  }
+  const found = (extra: object) => () => json({ items: [job(extra)] });
+
+  it('só afirma sucesso com o job concluído sem falhas', async () => {
+    const fetch = await finish(found({}));
+    expect(await screen.findByText(/^Busca concluída\. 3 obras · 3 vinculadas/)).toBeInTheDocument();
+    expect(fetch.mock.calls.map(([url]) => url)).toContain('/api/admin/jobs?type=METADATA&limit=100');
+  });
+
+  it('relata o lote que falhou', async () => {
+    await finish(found({ status: 'FAILED', result: null, error: 'O TMDB recusou a credencial.' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('A busca falhou. O TMDB recusou a credencial.');
+    expect(screen.queryByText(/concluída/)).not.toBeInTheDocument();
+  });
+
+  it('relata a conclusão parcial', async () => {
+    await finish(found({ result: { ...counters, matched: 2, failed: 1 } }));
+    expect(await screen.findByText(/^Busca concluída parcialmente: 3 obras · 2 vinculadas · 1 com falha/)).toBeInTheDocument();
+  });
+
+  it('é falha quando nenhuma obra pôde ser consultada', async () => {
+    await finish(found({ result: { ...counters, matched: 0, failed: 3 } }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('A busca falhou em todas as obras');
+  });
+
+  it('avisa o cancelamento', async () => {
+    await finish(found({ status: 'CANCELLED', result: null }));
+    expect(await screen.findByText(/A busca foi cancelada/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['o job não está na lista', () => json({ items: [] })],
+    ['a consulta falha', () => json({ error: { code: 'X', message: 'erro' } }, 500)],
+    ['o job ainda não terminou', found({ status: 'QUEUED', result: null })],
+    ['não há resultado', found({ result: null })],
+  ])('usa texto neutro quando %s', async (_name, jobs) => {
+    await finish(jobs);
+    expect(await screen.findByText(/Confira o resultado em Processamento/)).toBeInTheDocument();
+    expect(screen.queryByText(/concluída/)).not.toBeInTheDocument();
+  });
+
+  it('sem admin.access, não consulta os jobs e orienta sem afirmar sucesso', async () => {
+    const fetch = await finish(found({}), ['settings.manage']);
+    expect(await screen.findByText(/quem administra o servidor.*Processamento/)).toBeInTheDocument();
+    expect(fetch.mock.calls.some(([url]) => url.startsWith('/api/admin/jobs'))).toBe(false);
+  });
+
+  it('confirma também o lote que termina antes do primeiro acompanhamento', async () => {
+    const fetch = server({
+      'GET /api/admin/tmdb': () => json(ready),
+      'POST /api/admin/tmdb/reprocess': () => json({ jobId: 'lote', status: 'QUEUED' }, 202),
+      'GET /api/admin/jobs': found({ status: 'FAILED', result: null, error: 'Falhou cedo.' }),
+    });
+    renderApp(<TmdbPage />, { fetch, permissions: ADMIN });
+    fireEvent.click(await screen.findByRole('button', { name: 'Buscar dados do acervo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar e buscar' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Falhou cedo.');
+  });
+});
+
+describe('foto do elenco', () => {
+  it('mostra as iniciais quando a imagem falha e tenta de novo se o endereço mudar', () => {
+    const person = { id: 'a', name: 'Pessoa Atriz', character: null, role: 'ACTOR' as const, profileUrl: '/api/artwork/a' };
+    const { container, rerender } = render(<CastList cast={[person]} />);
+    fireEvent.error(container.querySelector('img')!);
+    expect(container.querySelector('img')).toBeNull();
+    expect(screen.getByText('PA')).toBeInTheDocument();
+    rerender(<CastList cast={[{ ...person, profileUrl: '/api/artwork/b' }]} />);
+    expect(container.querySelector('img')).toHaveAttribute('src', '/api/artwork/b');
   });
 });

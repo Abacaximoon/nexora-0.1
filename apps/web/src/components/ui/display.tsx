@@ -1,5 +1,5 @@
 import * as RadixProgress from '@radix-ui/react-progress';
-import type { ComponentProps, ReactNode } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 import { cn, initials } from '@/lib/utils';
 
 export type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'danger';
@@ -63,9 +63,15 @@ export function Progress({ value, label, tone = 'info' }: { value: number; label
 }
 
 export function Avatar({ name, src, className }: { name: string; src?: string | null; className?: string }) {
+  // Guarda o endereço que falhou: um endereço novo é tentado outra vez.
+  const [broken, setBroken] = useState<string | null>(null);
   return (
     <span aria-hidden className={cn('brand-gradient flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full text-sm font-bold text-bg', className)}>
-      {src ? <img src={src} alt="" className="size-full object-cover" /> : initials(name)}
+      {src && src !== broken ? (
+        <img src={src} alt="" className="size-full object-cover" onError={() => setBroken(src)} />
+      ) : (
+        initials(name)
+      )}
     </span>
   );
 }

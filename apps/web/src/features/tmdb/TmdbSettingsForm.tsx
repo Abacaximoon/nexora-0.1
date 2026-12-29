@@ -14,7 +14,7 @@ export type TmdbPending = 'credential' | 'remove' | 'test' | 'consent' | 'auto' 
 export interface TmdbSettingsFormProps {
   settings: TmdbSettings;
   pending: TmdbPending;
-  message?: { tone: 'info' | 'danger'; text: string } | null;
+  message?: { tone: 'info' | 'warning' | 'danger'; text: string } | null;
   /** Resolve `true` quando o servidor aceitou; só então o campo é limpo. */
   onSaveCredential: (credential: string) => Promise<boolean>;
   onRemove: () => void;

@@ -1,12 +1,12 @@
 # Changelog
 
-Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), aderente a [SemVer](https://semver.org/lang/pt-BR/) quando o projeto começar a publicar versões.
+Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), aderente a [SemVer](https://semver.org/lang/pt-BR/) nas publicações de versão (linha 0.2 pré-1.0).
 
-O Nexora permanece em desenvolvimento, sem versão estável. A **`v0.2.5` (29/12/2026) foi a primeira release pública** (código = tag `ba0e9ac`; imagem `ghcr.io/abacaximoon/nexora:v0.2.5`/`:latest`). A **`v0.2.6` (29/12/2026)** — metadados do TMDB com credencial pessoal — está **em lançamento pelo dono**: release no GitHub e tags `v0.2.6`/`:latest` no GHCR ainda **não publicadas** neste registro.
+O Nexora permanece em desenvolvimento, sem versão estável. Releases públicas: **`v0.2.5`** (29/12/2026; código `ba0e9ac` + imagem `ghcr.io/abacaximoon/nexora:v0.2.5`) e **`v0.2.6`** (29/12/2026; metadados do TMDB; código = tag `e322131` + imagens `ghcr.io/abacaximoon/nexora:v0.2.6`/`:latest`).
 
 ## [0.2.6] - 2026-12-29 — Metadados do TMDB com credencial pessoal (consentimento, lote e correção manual)
 
-**Lançamento em execução (29/12/2026)**: release no GitHub ([v0.2.6](https://github.com/Abacaximoon/nexora-0.1/releases/tag/v0.2.6)) e imagens `ghcr.io/abacaximoon/nexora:v0.2.6`/`:latest` **serão publicados pelo dono**; **neste registro nada da 0.2.6 foi publicado ainda** — a única imagem GHCR publicada é a `v0.2.5`/`:latest` da release anterior. Até o lançamento, a via é o código desta árvore com build local (`compose.yaml`, imagem `nexora:0.2.6`; `versionName` **Nexora 0.2.6** sincronizado). A seção `0.2.5` abaixo permanece como histórico publicado (código + imagem, 29/12/2026).
+**Publicado em 29/12/2026**: release no GitHub ([v0.2.6](https://github.com/Abacaximoon/nexora-0.1/releases/tag/v0.2.6), marcada **Latest**, tag = `e322131`) **e imagens no GHCR público** `ghcr.io/abacaximoon/nexora:v0.2.6`/`:latest` (linux/amd64; verificação anônima confirmou as duas tags com o mesmo digest `sha256:6e7abb299d471d68c4158d92196bc415361a41ec34db85a8daec9bcdb1732d4b`; publicação pelo workflow manual — [run 52453243396](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52453243396), Success, com inspeção da imagem, smoke e stack isolada no runner). **CI da árvore publicada: verde** ([run 52452394806](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52452394806): **296 verificações de integração com TMDB simulado**, **19 cenários E2E**, auditoria de produção sem críticas — 4 altos/3 moderados; relatório completo não bloqueante). A instalação pelo `compose.yaml` da tag (build local; `versionName` **Nexora 0.2.6** sincronizado) segue a via oficial. As seções `0.2.5` e anteriores permanecem como histórico publicado/datado.
 
 ### Adicionado
 
@@ -23,12 +23,20 @@ O Nexora permanece em desenvolvimento, sem versão estável. A **`v0.2.5` (29/12
 
 - Imagem local e Compose: `nexora:0.2.6`; apresentação "Nexora 0.2.6"; `.env.example` documenta `NEXORA_TMDB_CREDENTIAL` (opcional) e o papel do `NEXORA_CONFIG_DIR`. Navegação administrativa ganha a página "TMDB" (visível só com `settings.manage`).
 
+### Corrigido
+
+- **Repetição manual (retry)** das operações do TMDB que falharem, sem precisar recriar o vínculo.
+- **Fallback local quando o JPEG em cache não existe**: a UI usa a arte local do vídeo/inicial do título em vez de imagem quebrada.
+- **Resultado do job de lote** agora completo e legível na tela de Processamento.
+- **Trava na gravação da chave** local do cofre da credencial (`tmdb.key`), evitando corrida entre instâncias de escrita.
+
 ### Teste e validação (29/12/2026) e limites
 
-- `npm run lint` **0 erros/0 avisos**; `typecheck`/`build` com saída 0; `version.mjs --check` OK; **542 testes passando, sem pulos** (22+66+198+65+145+46 por área; o Vite mantém o aviso de chunk > 500 kB — principal **869,55 kB**).
-- **Integração real: 281 verificações, 0 falhas**, com PostgreSQL, Redis e FFmpeg reais e **TMDB simulado (loopback)** — inclui série de 2005 em Não classificados e remake com troca manual de vínculo (cobre consentimento/autoEnrich, credencial env×painel, cifragem/ilegível, vínculo por obra, lote com/sem `refresh`, erros mapeados e preview). **Não testado com credencial TMDB real** — limites/indisponibilidade contra o serviço verdadeiro não foram exercitados. **E2E: 19 principais + 2 de configuração rápida + 1 do TMDB** (API/worker reais; só o TMDB simulado).
-- **Avaliação limpa nova `avaliacao-v026-01`** (`http://127.0.0.12:8596/setup`; saúde `ok`, `needsSetup: true`, `skipAvailable: true`, padrão `MINIMAL`, tabelas zeradas; Chromium confirmou boas-vindas e o botão do skip, **não clicados**; sem seed); avaliações anteriores preservadas (detalhes em `TASKS.md`).
-- Docker/Dockge reais no host do usuário e a publicação GHCR da 0.2.6 **não** estavam executados neste registro (a publicação é etapa do dono). Sem promessa de resultado de CI para esta tag neste documento. A migração **0.2.5→0.2.6 foi testada em banco sintético isolado, preservando os registros** (29/12/2026). **Rollback após jobs `METADATA` não é simples** (a 0.2.5 não os entende): requer restaurar backup consistente prévio em ambiente isolado, **sem misturar filas/Redis** entre versões.
+- **Local (final)**: `npm run lint` **0 erros/0 avisos**; `typecheck`/`build` saída 0; `version.mjs --check` OK; **579 testes passando + 1 ignorado** (caso de symlink no Windows; por área 22+66+220+65+157+49). Vite mantém o aviso de chunk > 500 kB — principal **869,73 kB**. **E2E: 19 principais + 2 de configuração rápida + 1 do TMDB** (API/worker reais; só o TMDB simulado em loopback; detalhe em `TASKS.md`).
+- **CI da árvore publicada: verde** ([run 52452394806](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52452394806)): **integração 296 verificações, 0 falhas** com PostgreSQL/Redis/FFmpeg reais e **TMDB simulado** (inclui série de 2005 em Não classificados e remake com troca manual de vínculo), **19 E2E na CI**, auditoria de produção **sem críticas** (4 altos, 3 moderados) e relatório completo **não bloqueante** (2 críticos, 6 altos, 4 moderados nas ferramentas de desenvolvimento).
+- **Publicação da imagem**: [run 52453243396](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52453243396) Success — inspeção da imagem, smoke e **stack isolada no runner**; digest anônimo verificado igual nas duas tags (`sha256:6e7abb…32d4b`). **Não testado com credencial/serviço TMDB real**; **a subida no servidor do usuário não foi testada** (validação final é do administrador).
+- **Avaliação limpa FINAL `avaliacao-v026-02`** (`http://127.0.0.13:8597/setup`: `/api/health` `ok`/`0.2.6`, `needsSetup: true`, `skipAvailable: true`, padrão `MINIMAL`, `User`/`Session`/`Library`/`MediaItem` zerados; **Chromium conferiu o botão do modo de teste sem clicar**; sem seed). A avaliação anterior `avaliacao-v026-01` permanece preservada (detalhes em `TASKS.md`).
+- A migração **0.2.5→0.2.6 foi testada em banco sintético isolado, preservando os registros**. **Rollback após jobs `METADATA` não é simples** (a 0.2.5 não os entende): requer restaurar backup consistente prévio em ambiente isolado, **sem misturar filas/Redis** entre versões.
 
 ## [0.2.5] - 2026-12-29 — Miniaturas reais, interfaces unificadas (Beta = Minimalista) e "Pular configuração" para testes
 

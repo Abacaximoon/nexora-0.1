@@ -81,7 +81,8 @@ export class TmdbItemService {
   private async request(id: string, requested: string | null): Promise<TmdbJobRef> {
     await markPending(this.prisma, id, requested);
     try {
-      const { job } = await this.queue.enqueue({ type: 'METADATA', targetId: id, payload: { itemId: id } });
+      const payload = { itemId: id, requested, requestedAt: new Date().toISOString() };
+      const { job } = await this.queue.enqueue({ type: 'METADATA', targetId: id, payload });
       return { jobId: job.id, status: job.status };
     } catch (error) {
       await restorePending(this.prisma, id, null);

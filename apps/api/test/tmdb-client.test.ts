@@ -117,8 +117,10 @@ describe('cofre da credencial', () => {
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  const prisma = () =>
-    ({
+  const prisma = () => {
+    const client = {
+      $transaction: async (run: (tx: unknown) => unknown) => run(client),
+      $executeRaw: async () => 0,
       serverSetting: {
         findUnique: async ({ where }: { where: { key: string } }) =>
           rows.has(where.key) ? { key: where.key, value: rows.get(where.key) } : null,
@@ -126,7 +128,9 @@ describe('cofre da credencial', () => {
           void rows.set(where.key, JSON.parse(JSON.stringify(create.value))),
         deleteMany: async ({ where }: { where: { key: string } }) => void rows.delete(where.key),
       },
-    }) as never;
+    };
+    return client as never;
+  };
   const store = (env: string | null = null) => new CredentialStore(prisma(), path.join(dir, 'config'), env);
   const stored = () => JSON.stringify([...rows]);
 

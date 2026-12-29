@@ -24,7 +24,7 @@ import { QueueService } from '../core/queue.service';
 import { TmdbError } from './client';
 import { detach, eligible, Enricher } from './enrich';
 import { removeStalePreviews } from './images';
-import { linkOf, readPayload, restorePending } from './state';
+import { linkOf, readPayload, restorePending, superseded } from './state';
 import { TmdbService } from './tmdb.service';
 
 const HOUR = 3_600_000;
@@ -112,7 +112,10 @@ export class TmdbProcessor implements OnModuleInit, OnModuleDestroy {
           : { status: 'QUEUED', error: message },
       });
       if (error instanceof TmdbError && error.kind !== 'not_found') await this.tmdb.recordError(message);
-      if (final && payload.itemId) await restorePending(this.prisma, payload.itemId, message);
+      // Com um pedido mais novo na fila, o estado pendente é dele: não pode ser apagado por este.
+      if (final && payload.itemId && !(await superseded(this.prisma, job))) {
+        await restorePending(this.prisma, payload.itemId, message);
+      }
       throw permanent ? new UnrecoverableError(message) : error;
     }
   }

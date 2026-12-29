@@ -4,6 +4,7 @@ import {
   createQueue,
   enqueueJob,
   enqueueMetadataJob,
+  metadataRequest,
   redisConnection,
   type JobRequest,
   type QueueData,
@@ -41,7 +42,7 @@ export class QueueService implements OnModuleDestroy {
     if (request.type !== 'METADATA') return enqueueJob(this.prisma, this.bull, request);
     return request.targetId === 'bulk'
       ? enqueueJob(this.prisma, this.metadata, request)
-      : enqueueMetadataJob(this.prisma, this.metadata, request.targetId);
+      : enqueueMetadataJob(this.prisma, this.metadata, request.targetId, metadataRequest(request.payload));
   }
 
   async remove(jobId: string): Promise<void> {

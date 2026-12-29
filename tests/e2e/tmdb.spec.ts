@@ -163,6 +163,8 @@ test.describe('TMDB com API real e TMDB simulado', () => {
       const counts = page.getByRole('group', { name: 'Situação do acervo' });
       await expect(counts).toContainText('2 vinculadas', { timeout: 60_000 });
       await expect(counts).toContainText('1 com mais de um resultado');
+      // Só o job concluído sem falhas autoriza anunciar sucesso.
+      await expect(page.getByText(/^Busca concluída\. 3 obras · 2 vinculadas · 1 ambígua\.$/)).toBeVisible();
       await waitJobs(page);
       await shot(page, '41-tmdb-acervo');
 

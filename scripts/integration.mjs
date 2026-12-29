@@ -1036,6 +1036,7 @@ try {
   // ---------- TMDB (simulado) ----------
   await tmdbScenario({
     call,
+    databaseUrl,
     check,
     until,
     db,

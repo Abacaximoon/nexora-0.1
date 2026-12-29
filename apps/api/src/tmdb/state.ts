@@ -70,10 +70,17 @@ export async function lockTmdb(tx: Prisma.TransactionClient, itemId: string): Pr
 
 const key = (mediaItemId: string) => ({ mediaItemId_provider: { mediaItemId, provider: TMDB } });
 
-export async function markPending(prisma: PrismaClient, itemId: string, requested: string | null): Promise<void> {
-  await prisma.$transaction(async (tx) => {
+/** `allow` decide, já sob a trava da obra, se o pedido ainda vale. Devolve false sem gravar nada. */
+export async function markPending(
+  prisma: PrismaClient,
+  itemId: string,
+  requested: string | null,
+  allow?: (tx: Prisma.TransactionClient, row: MetadataRow | null) => Promise<boolean>,
+): Promise<boolean> {
+  return prisma.$transaction(async (tx) => {
     await lockTmdb(tx, itemId);
     const row = await tx.externalMetadata.findUnique({ where: key(itemId) });
+    if (allow && !(await allow(tx, row))) return false;
     const current = readPayload(row);
     const payload = asJson({
       ...current,
@@ -88,7 +95,19 @@ export async function markPending(prisma: PrismaClient, itemId: string, requeste
       create: { mediaItemId: itemId, provider: TMDB, externalId: '', payload },
       update: { payload },
     });
+    return true;
   });
+}
+
+/** Há um job de informações mais novo que este para a mesma obra? Então o pedido atual é dele. */
+export async function superseded(
+  db: Pick<Prisma.TransactionClient, 'processingJob'>,
+  job: { id: string; targetId: string | null; createdAt: Date },
+): Promise<boolean> {
+  const newer = await db.processingJob.count({
+    where: { type: 'METADATA', targetId: job.targetId, id: { not: job.id }, createdAt: { gt: job.createdAt } },
+  });
+  return newer > 0;
 }
 
 /** O pedido pendente não vai acontecer: volta ao estado anterior, guardando o motivo. */

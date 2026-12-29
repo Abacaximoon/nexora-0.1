@@ -1,7 +1,9 @@
 // Cenário TMDB do teste de integração, contra um simulador em loopback. Nenhuma chamada ao TMDB real
 // e nenhuma credencial real: os valores abaixo são sintéticos.
-import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 
 const part = (letter, length) => letter.repeat(length);
@@ -26,7 +28,7 @@ const MOVIES = {
   ],
 };
 
-function movieDetails(id, language) {
+function movieDetails(id, language, revision) {
   const english = language === 'en-US';
   return {
     id,
@@ -36,7 +38,7 @@ function movieDetails(id, language) {
     // Sem sinopse em português: precisa da reserva em inglês.
     overview: english ? 'Synthetic overview' : '',
     tagline: 'Frase sintética',
-    poster_path: `/poster${id}.jpg`,
+    poster_path: `/poster${id}${revision}.jpg`,
     backdrop_path: `/back${id}.jpg`,
     genres: [{ name: 'Drama' }, { name: 'Ficção científica' }],
     vote_average: 7.43,
@@ -64,7 +66,10 @@ const TV = {
   vote_average: 8,
   vote_count: 10,
   created_by: [{ id: 9, name: 'Criadora Sintética' }],
-  aggregate_credits: { cast: [{ id: 1, name: 'Pessoa Um', roles: [{ character: 'Herói' }], order: 0 }] },
+  // A mesma pessoa (e foto) do filme.
+  aggregate_credits: {
+    cast: [{ id: 1, name: 'Pessoa Um', roles: [{ character: 'Herói' }], order: 0, profile_path: '/person1.jpg' }],
+  },
   content_ratings: { results: [{ iso_3166_1: 'BR', rating: '12' }] },
   seasons: [{ season_number: 1, poster_path: '/season1.jpg' }],
 };
@@ -90,6 +95,8 @@ const HOMONYMS = [
 
 export async function startFakeTmdb(jpeg) {
   const requests = [];
+  // O cenário muda estes dois para simular uma indisponibilidade passageira e uma capa nova.
+  const control = { broken: true, revision: '' };
   const server = http.createServer((request, response) => {
     const url = new URL(request.url, 'http://127.0.0.1');
     requests.push({ path: url.pathname, query: Object.fromEntries(url.searchParams), headers: request.headers });
@@ -118,9 +125,9 @@ export async function startFakeTmdb(jpeg) {
       const result = { id: TV.id, name: TV.name, original_name: TV.original_name, first_air_date: TV.first_air_date };
       return send(200, { results: found ? [result] : [], total_pages: 1 });
     }
-    if (url.pathname === '/3/movie/500') return send(500, {});
+    if (url.pathname === '/3/movie/500' && control.broken) return send(500, {});
     const match = /^\/3\/movie\/(\d+)$/.exec(url.pathname);
-    if (match) return send(200, movieDetails(Number(match[1]), language));
+    if (match) return send(200, movieDetails(Number(match[1]), language, control.revision));
     if (url.pathname === '/3/tv/1396') return send(200, TV);
     if (url.pathname === '/3/tv/1396/season/1') return send(200, season(language));
     const homonym = HOMONYMS.find((s) => url.pathname.startsWith(`/3/tv/${s.id}`));
@@ -134,11 +141,71 @@ export async function startFakeTmdb(jpeg) {
   return {
     url: `http://127.0.0.1:${server.address().port}`,
     requests,
+    control,
     close: () => {
       server.closeAllConnections();
       server.close();
     },
   };
+}
+
+const WRITER = `
+const { CredentialStore } = require('./apps/api/dist/tmdb/credentials.js');
+const [dir, credential, databaseUrl] = process.argv.slice(1);
+(async () => {
+  let sealed;
+  const serverSetting = { upsert: async ({ create }) => { sealed = create.value; } };
+  let real;
+  if (databaseUrl) {
+    const { PrismaClient } = require('@prisma/client');
+    real = new PrismaClient({ datasourceUrl: databaseUrl });
+    await real.$connect();
+  }
+  // Com banco, a trava é a real (nada é gravado nele); sem banco, só o sistema de arquivos protege.
+  const transaction = real
+    ? (run) => real.$transaction((tx) => run({ $executeRaw: tx.$executeRaw.bind(tx), serverSetting }), { maxWait: 30000, timeout: 30000 })
+    : (run) => run({ $executeRaw: async () => 0, serverSetting });
+  const store = new CredentialStore({ $transaction: transaction, serverSetting }, dir, null);
+  process.stdout.write('pronto\\n');
+  process.stdin.once('data', async () => {
+    await store.save(credential);
+    process.stdout.write(JSON.stringify(sealed));
+    await real?.$disconnect();
+    process.exit(0);
+  });
+})();
+`;
+
+/** Grava ao mesmo tempo a partir de vários processos e devolve quantos conseguem ler o que gravaram. */
+async function keyRace(dir, databaseUrl) {
+  const { CredentialStore } = createRequire(import.meta.url)('../apps/api/dist/tmdb/credentials.js');
+  const writers = Array.from({ length: 6 }, (_, index) => {
+    const credential = String(index + 1).repeat(32);
+    const child = spawn(process.execPath, ['-e', WRITER, dir, credential, databaseUrl ?? ''], {
+      cwd: join(import.meta.dirname, '..'),
+      stdio: ['pipe', 'pipe', 'inherit'],
+    });
+    let output = '';
+    const ready = new Promise((done, fail) => {
+      child.stdout.on('data', (chunk) => {
+        output += chunk;
+        if (output.startsWith('pronto\n')) done();
+      });
+      child.once('exit', (code) => fail(new Error(`processo do cofre encerrou (${code})`)));
+    });
+    const finished = new Promise((done) => child.once('close', (code) => done({ code, credential, output })));
+    return { child, ready, finished };
+  });
+  await Promise.all(writers.map((w) => w.ready));
+  for (const w of writers) w.child.stdin.end('vai\n');
+  let readable = 0;
+  for (const { code, credential, output } of await Promise.all(writers.map((w) => w.finished))) {
+    if (code !== 0) continue;
+    const value = JSON.parse(output.slice('pronto\n'.length));
+    const store = new CredentialStore({ serverSetting: { findUnique: async () => ({ value }) } }, dir, null);
+    if ((await store.read()).value === credential) readable += 1;
+  }
+  return { readable, total: writers.length, files: readdirSync(dir) };
 }
 
 export async function tmdbScenario(t) {
@@ -268,14 +335,47 @@ export async function tmdbScenario(t) {
   village = await detail(villageId);
   check('falha do TMDB mantém o vínculo anterior e explica', broken.status === 'FAILED' && village.tmdb.status === 'MATCHED' && village.tmdb.tmdbId === 771 && /TMDB/.test(village.tmdb.error) && village.title === 'Festa da Vila', [broken, village.tmdb]);
 
+  // ---------- repetir um pedido que falhou ----------
+  const retry = (id) => call('POST', `/api/admin/jobs/${id}/retry`, { cookie: admin });
+  const link = async (tmdbId) => {
+    const res = await call('PUT', `/api/media/${villageId}/tmdb`, { cookie: admin, body: { tmdbId, mediaType: 'movie' } });
+    return jobDone(res.body.jobId);
+  };
+  fake.control.broken = false;
+  r = await retry(broken.id);
+  check('repetir o job que falhou: 202', r.status === 202, r.body);
+  await jobDone(r.body.id);
+  village = await detail(villageId);
+  check('repetir aplica o vínculo pedido, não o anterior', village.tmdb.status === 'MATCHED' && village.tmdb.tmdbId === 500 && village.tmdb.manual && village.tmdb.error === null, village.tmdb);
+
+  fake.control.broken = true;
+  const outdated = await link(500);
+  await link(771);
+  fake.control.broken = false;
+  r = await retry(outdated.id);
+  check('repetir recusa quando houve outro vínculo depois', outdated.status === 'FAILED' && r.status === 409 && r.body.error.code === 'JOB_NOT_RETRYABLE' && (await detail(villageId)).tmdb.tmdbId === 771, [outdated.status, r.body]);
+
   // ---------- edições pessoais ----------
   await call('PATCH', `/api/media/${movieId}`, { cookie: admin, body: { overview: 'Minha sinopse' } });
   await call('PATCH', `/api/episodes/${first.id}`, { cookie: admin, body: { title: 'Meu título' } });
+  const personOne = (entry) => entry.cast.find((c) => c.name === 'Pessoa Um').profileUrl;
+  const urls = (entry) =>
+    JSON.stringify([entry.posterUrl, entry.backdropUrl, personOne(entry), ...(entry.series?.seasons ?? []).flatMap((s) => [s.posterUrl, ...s.episodes.map((e) => e.stillUrl)])]);
+  const movieBefore = await detail(movieId);
+  const seriesBefore = await detail(seriesId);
   r = await call('POST', `/api/media/${movieId}/tmdb/refresh`, { cookie: admin });
   await jobDone(r.body.jobId);
   r = await call('POST', `/api/media/${seriesId}/tmdb/refresh`, { cookie: admin });
   await jobDone(r.body.jobId);
   series = await detail(seriesId);
+  const movieAfter = await detail(movieId);
+  check('mesmas imagens mantêm as URLs, inclusive a foto compartilhada', urls(movieAfter) === urls(movieBefore) && urls(series) === urls(seriesBefore) && personOne(series) === personOne(movieAfter), [urls(movieBefore), urls(movieAfter), urls(seriesBefore), urls(series)]);
+  fake.control.revision = '-v2';
+  r = await call('POST', `/api/media/${movieId}/tmdb/refresh`, { cookie: admin });
+  await jobDone(r.body.jobId);
+  fake.control.revision = '';
+  const replaced = await detail(movieId);
+  check('capa nova ganha URL nova; o resto não muda', replaced.posterUrl !== movieBefore.posterUrl && (await image(replaced.posterUrl))?.includes('poster550-v2.jpg') && replaced.backdropUrl === movieBefore.backdropUrl && personOne(replaced) === personOne(movieBefore), [movieBefore.posterUrl, replaced.posterUrl]);
   check('atualizar não sobrescreve edições', (await detail(movieId)).overview === 'Minha sinopse' && series.series.seasons[0].episodes[0].title === 'Meu título' && series.series.seasons[0].episodes[1].title === 'Second', series.series.seasons[0].episodes);
 
   // ---------- mídia nova em obra renomeada (worker enfileira, API busca) ----------
@@ -317,6 +417,14 @@ export async function tmdbScenario(t) {
   }
   await tmdb('PATCH', '', { autoEnrich: true });
 
+  // ---------- repetir depois de desvincular ----------
+  fake.control.broken = true;
+  const abandoned = await link(500);
+  await call('DELETE', `/api/media/${villageId}/tmdb`, { cookie: admin });
+  fake.control.broken = false;
+  r = await retry(abandoned.id);
+  check('repetir não refaz o que foi desvinculado depois', abandoned.status === 'FAILED' && r.status === 409 && (await detail(villageId)).tmdb.status === 'UNLINKED', [abandoned.status, r.body]);
+
   // ---------- desvincular ----------
   r = await call('DELETE', `/api/media/${movieId}/tmdb`, { cookie: admin });
   await idle();
@@ -326,6 +434,45 @@ export async function tmdbScenario(t) {
   r = await tmdb('POST', '/reprocess', { refresh: true });
   await jobDone(r.body.jobId);
   check('lote não refaz o que foi desvinculado', (await detail(movieId)).tmdb.status === 'UNLINKED' && (await detail(movieId)).title === 'Filme Teste');
+
+  // ---------- imagem do TMDB fora do cache, sem consentimento ----------
+  await idle();
+  await tmdb('PATCH', '', { consent: false });
+  r = await retry(outdated.id);
+  check('repetir exige consentimento', r.status === 409 && r.body.error.code === 'TMDB_NOT_READY', r.body);
+  series = await detail(seriesId);
+  const poster = series.posterUrl;
+  const still = series.series.seasons[0].episodes[0].stillUrl;
+  await db.artwork.deleteMany({ where: { mediaItemId: seriesId, localPath: { startsWith: 'thumbnails/' } } });
+  for (const name of readdirSync(join(t.cacheDir, 'tmdb'))) rmSync(join(t.cacheDir, 'tmdb', name));
+  check('sem arquivo e sem quadro local: 404', (await call('GET', poster, { cookie: admin })).status === 404);
+  await call('POST', `/api/libraries/${libs['Séries'].id}/scan`, { cookie: admin });
+  await idle();
+  const frame = (res) => res.status === 200 && res.buffer[0] === 0xff && res.buffer[1] === 0xd8 && !res.buffer.includes('/t/p/') && res.headers.get('cache-control') === 'private, no-cache';
+  const fallback = await call('GET', poster, { cookie: admin });
+  check('escanear: a mesma URL serve o quadro local, sem cache imutável', frame(fallback), [fallback.status, fallback.headers.get('cache-control')]);
+  check('miniatura de episódio também tem reserva', frame(await call('GET', still, { cookie: admin })));
+  check('reserva exige sessão e acesso', (await call('GET', poster)).status === 401 && (await call('GET', poster, { cookie: guest })).status === 404);
+  await tmdb('PATCH', '', { consent: true, autoEnrich: true });
+  await restartApi();
+  await until('imagem reposta', async () => (await image(poster))?.includes('postertv.jpg'));
+  await idle();
+  check('manutenção repõe a imagem na mesma URL', (await call('GET', poster, { cookie: admin })).headers.get('cache-control').includes('immutable'));
+
+  // ---------- chave do cofre disputada por processos diferentes ----------
+  const race = join(t.configDir, '..', 'cofre');
+  for (const [label, databaseUrl, content] of [
+    ['primeira gravação, só pelo sistema de arquivos', undefined, null],
+    ['primeira gravação, com a trava do banco', t.databaseUrl, null],
+    ['chave corrompida, com a trava do banco', t.databaseUrl, 'curta'],
+  ]) {
+    rmSync(race, { recursive: true, force: true });
+    mkdirSync(race, { recursive: true });
+    if (content) writeFileSync(join(race, 'tmdb.key'), content);
+    const result = await keyRace(race, databaseUrl);
+    check(`processos simultâneos (${label}) usam a mesma chave`, result.readable === result.total && result.files.join() === 'tmdb.key', result);
+  }
+  rmSync(race, { recursive: true, force: true });
 
   // ---------- validade do cache (6 meses) ----------
   const age = (mediaItemId, days) =>

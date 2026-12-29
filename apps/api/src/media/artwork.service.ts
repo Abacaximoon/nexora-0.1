@@ -1,7 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { TMDB_IMAGES } from '@nexora/catalog';
+import type { ArtworkType } from '@nexora/database';
 import type { SessionUser } from '@nexora/shared';
 import type { Request, Response } from 'express';
-import { open } from 'node:fs/promises';
+import { open, type FileHandle } from 'node:fs/promises';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { visibleItems } from '../core/access';
@@ -35,19 +37,26 @@ export class ArtworkService {
           { person: { credits: { some: { mediaItem: access } } } },
         ],
       },
-      select: { localPath: true },
+      select: { localPath: true, type: true, mediaItemId: true, seasonId: true, episodeId: true },
     });
     if (!artwork?.localPath || !LOCAL_PATH.test(artwork.localPath)) throw missing();
 
-    const handle = await open(path.join(this.env.cacheDir, artwork.localPath), 'r').catch(() => null);
+    let handle = await this.open(artwork.localPath);
+    let stale = false;
+    if (!handle && artwork.localPath.startsWith(`${TMDB_IMAGES}/`)) {
+      // Sumiu do cache e pode não voltar (sem conexão ou consentimento): o quadro do vídeo cobre.
+      handle = await this.openFrame(artwork);
+      stale = handle !== null;
+    }
     if (!handle) throw missing();
     try {
       const info = await handle.stat();
       if (!info.isFile()) throw missing();
       response.setHeader('Content-Type', 'image/jpeg');
       response.setHeader('Content-Length', info.size);
-      // O id muda quando a imagem é refeita, então a URL nunca fica desatualizada.
-      response.setHeader('Cache-Control', 'private, max-age=604800, immutable');
+      // O id muda quando a imagem é refeita, então a URL nunca fica desatualizada. A reserva não é
+      // guardada: a mesma URL volta a mostrar a imagem do TMDB quando ela for reposta.
+      response.setHeader('Cache-Control', stale ? 'private, no-cache' : 'private, max-age=604800, immutable');
       if (request.method === 'HEAD') {
         response.end();
         return;
@@ -61,5 +70,32 @@ export class ArtworkService {
     } finally {
       await handle.close();
     }
+  }
+
+  private open(localPath: string): Promise<FileHandle | null> {
+    return open(path.join(this.env.cacheDir, localPath), 'r').catch(() => null);
+  }
+
+  /** Arte tirada do vídeo para o mesmo dono e tipo. O acesso ao dono já foi conferido. */
+  private async openFrame(artwork: {
+    type: ArtworkType;
+    mediaItemId: string | null;
+    seasonId: string | null;
+    episodeId: string | null;
+  }): Promise<FileHandle | null> {
+    const { type, mediaItemId, seasonId, episodeId } = artwork;
+    // Fotos de pessoas não têm equivalente no vídeo.
+    const owner = mediaItemId ? { mediaItemId } : seasonId ? { seasonId } : episodeId ? { episodeId } : null;
+    if (!owner) return null;
+    const rows = await this.prisma.artwork.findMany({
+      where: { ...owner, type, localPath: { startsWith: 'thumbnails/' } },
+      select: { localPath: true },
+      orderBy: { createdAt: 'desc' },
+    });
+    for (const { localPath } of rows) {
+      const handle = localPath && LOCAL_PATH.test(localPath) ? await this.open(localPath) : null;
+      if (handle) return handle;
+    }
+    return null;
   }
 }

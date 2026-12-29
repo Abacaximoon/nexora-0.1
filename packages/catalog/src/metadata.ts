@@ -51,6 +51,20 @@ export const titled = (sortTitle: string): Prisma.MediaItemWhereInput => ({
   ],
 });
 
+/** O que o usuário pediu, guardado no job para uma repetição aplicar a mesma coisa. */
+export interface MetadataRequest {
+  /** Vínculo pedido (ex.: "movie:550"); null quando é só "atualizar". */
+  requested: string | null;
+  requestedAt: string;
+}
+
+/** O pedido do usuário neste job; undefined em jobs automáticos. */
+export function metadataRequest(payload: unknown): MetadataRequest | undefined {
+  const { requested, requestedAt } = (payload ?? {}) as Partial<MetadataRequest>;
+  if (typeof requestedAt !== 'string') return undefined;
+  return { requested: typeof requested === 'string' ? requested : null, requestedAt };
+}
+
 /**
  * Pede o enriquecimento de uma obra. Um job já em execução pode ter lido o estado antigo: ele libera
  * a chave e ganha um sucessor.
@@ -59,15 +73,23 @@ export async function enqueueMetadataJob(
   prisma: PrismaClient,
   queue: Queue<QueueData>,
   itemId: string,
+  request?: MetadataRequest,
 ): Promise<{ job: ProcessingJob; created: boolean }> {
-  const request = { type: 'METADATA' as const, targetId: itemId, payload: { itemId } };
-  let result = await enqueueJob(prisma, queue, request);
+  let payload = { itemId, ...request };
+  const enqueue = () => enqueueJob(prisma, queue, { type: 'METADATA', targetId: itemId, payload });
+  let result = await enqueue();
   for (let attempt = 0; !result.created && result.job.status === 'RUNNING' && attempt < 3; attempt += 1) {
+    // Sem pedido novo, o sucessor herda o do job que ainda está rodando.
+    if (!request) payload = { itemId, ...metadataRequest(result.job.payload) };
     await prisma.processingJob.updateMany({
       where: { id: result.job.id, status: 'RUNNING', dedupeKey: result.job.dedupeKey },
       data: { dedupeKey: null },
     });
-    result = await enqueueJob(prisma, queue, request);
+    result = await enqueue();
+  }
+  // Job reaproveitado: passa a guardar o pedido mais novo, que é o que ele vai aplicar.
+  if (!result.created && request) {
+    await prisma.processingJob.updateMany({ where: { id: result.job.id }, data: { payload } });
   }
   return result;
 }

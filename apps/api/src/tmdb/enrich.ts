@@ -118,10 +118,21 @@ async function ensureGenres(tx: Tx, names: string[]): Promise<string[]> {
   return rows.map((row) => row.name);
 }
 
-/** Troca só a imagem vinda do TMDB; a tirada do vídeo fica como reserva. */
+/**
+ * Troca só a imagem vinda do TMDB; a tirada do vídeo fica como reserva. A mesma imagem mantém o ID:
+ * a URL é cacheada como imutável e fotos de elenco são compartilhadas entre obras. Imagem diferente
+ * tem outro nome de arquivo e ganha um ID (e uma URL) novo.
+ */
 async function setImage(tx: Tx, owner: Owner, type: ArtworkType, localPath: string | null): Promise<void> {
-  await tx.artwork.deleteMany({ where: { ...owner, type, localPath: { startsWith: `${TMDB_IMAGES}/` } } });
-  if (localPath) await tx.artwork.create({ data: { ...owner, type, localPath, isPrimary: true } });
+  const rows = await tx.artwork.findMany({
+    where: { ...owner, type, localPath: { startsWith: `${TMDB_IMAGES}/` } },
+    select: { id: true, localPath: true },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+  });
+  const kept = rows.find((row) => row.localPath === localPath);
+  const stale = rows.filter((row) => row !== kept).map((row) => row.id);
+  if (stale.length) await tx.artwork.deleteMany({ where: { id: { in: stale } } });
+  if (localPath && !kept) await tx.artwork.create({ data: { ...owner, type, localPath, isPrimary: true } });
 }
 
 async function removeCredits(tx: Tx, mediaItemId: string): Promise<void> {

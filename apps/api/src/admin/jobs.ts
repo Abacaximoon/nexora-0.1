@@ -1,5 +1,6 @@
 import { Controller, Get, HttpCode, Injectable, Param, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
 import { ApiCookieAuth, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
+import { metadataRequest } from '@nexora/catalog';
 import type { ProcessingJob } from '@nexora/database';
 import type { SessionUser } from '@nexora/shared';
 import { IsIn } from 'class-validator';
@@ -12,7 +13,8 @@ import { Optional, PageQueryDto } from '../core/pagination';
 import { PrismaService } from '../core/prisma.service';
 import { QueueService } from '../core/queue.service';
 import type { AuthContext } from '../core/request';
-import { restorePending } from '../tmdb/state';
+import { markPending, restorePending, superseded } from '../tmdb/state';
+import { TmdbService } from '../tmdb/tmdb.service';
 
 const STATUSES = ['QUEUED', 'RUNNING', 'COMPLETED', 'FAILED', 'CANCELLED'] as const;
 const TYPES = ['SCAN', 'PROBE', 'METADATA', 'THUMBNAIL', 'SUBTITLE', 'TRANSCODE', 'BACKUP', 'IMPORT', 'CLEANUP'] as const;
@@ -45,6 +47,7 @@ export class JobsService {
     private readonly prisma: PrismaService,
     private readonly queue: QueueService,
     private readonly audit: AuditService,
+    private readonly tmdb: TmdbService,
   ) {}
 
   async scan(libraryId: string, user: SessionUser) {
@@ -98,13 +101,43 @@ export class JobsService {
       });
       if (!updated.count) throw conflict('JOB_NOT_RETRYABLE', 'O upload deste job não pode ser reprocessado.');
     }
-    const next = await this.queue.enqueue({
-      type: job.type,
-      targetId: job.targetId!,
-      payload: job.payload as object,
-    });
+    const next = job.type === 'METADATA' ? await this.retryMetadata(job) : await this.requeue(job);
     await this.audit.record({ action: 'job.retried', userId: user.id, targetType: 'ProcessingJob', targetId: id });
     return toDto(next.job);
+  }
+
+  private requeue(job: ProcessingJob) {
+    return this.queue.enqueue({ type: job.type, targetId: job.targetId!, payload: job.payload as object });
+  }
+
+  /**
+   * Um pedido do usuário (vincular ou atualizar uma obra) é refeito por inteiro: o estado volta a
+   * pendente com o mesmo vínculo. Só se nada mudou na obra desde então.
+   */
+  private async retryMetadata(job: ProcessingJob) {
+    // Sem consentimento ou credencial o job só falharia de novo.
+    await this.tmdb.client();
+    const request = job.targetId === 'bulk' ? undefined : metadataRequest(job.payload);
+    if (!request) return this.requeue(job);
+
+    const itemId = job.targetId!;
+    const since = Date.parse(request.requestedAt);
+    const marked = await markPending(this.prisma, itemId, request.requested, async (tx, row) => {
+      // Pendente: outro pedido em andamento. Data mais nova: vinculada ou desvinculada depois.
+      const status = (row?.payload as { status?: string } | null | undefined)?.status;
+      if (status === 'PENDING' || (row && row.fetchedAt.getTime() > since)) return false;
+      return !(await superseded(tx, job)) && (await tx.mediaItem.count({ where: { id: itemId } })) > 0;
+    });
+    if (!marked) {
+      throw conflict('JOB_NOT_RETRYABLE', 'A obra mudou depois deste pedido. Refaça o pedido na página da obra.');
+    }
+    try {
+      const payload = { itemId, requested: request.requested, requestedAt: new Date().toISOString() };
+      return await this.queue.enqueue({ type: 'METADATA', targetId: itemId, payload });
+    } catch (error) {
+      await restorePending(this.prisma, itemId, job.error);
+      throw error;
+    }
   }
 
   async cancel(id: string, user: SessionUser) {
@@ -115,8 +148,9 @@ export class JobsService {
     });
     if (!cancelled.count) throw conflict('JOB_NOT_CANCELLABLE', 'Somente jobs na fila podem ser cancelados.');
     await this.queue.remove(id);
-    if (job.type === 'METADATA' && job.targetId && job.targetId !== 'bulk') {
-      await restorePending(this.prisma, job.targetId, null);
+    const single = job.type === 'METADATA' && job.targetId && job.targetId !== 'bulk';
+    if (single && !(await superseded(this.prisma, job))) {
+      await restorePending(this.prisma, job.targetId!, null);
     }
     if (job.type === 'IMPORT' && job.targetId) {
       await this.prisma.uploadSession.updateMany({

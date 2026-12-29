@@ -61,7 +61,8 @@ const SHOWS = [
 
 export async function startFakeTvmaze(jpeg, png) {
   const requests = [];
-  const control = { limited: 0 };
+  // Próximas respostas (API ou imagens) com erro.
+  const control = { failures: [] };
   const server = http.createServer((request, response) => {
     const url = new URL(request.url, 'http://127.0.0.1');
     requests.push({ path: url.pathname, query: [...url.searchParams], headers: request.headers });
@@ -69,16 +70,14 @@ export async function startFakeTvmaze(jpeg, png) {
       response.writeHead(status, { 'content-type': 'application/json', ...headers });
       response.end(JSON.stringify(body));
     };
+    const failure = control.failures.shift();
+    if (failure) return send(failure, {}, { 'retry-after': '1' });
     if (url.pathname.startsWith('/uploads/images/')) {
       if (/\/888\d*\.(jpg|png)$/.test(url.pathname)) return send(404, {});
       const bytes = url.pathname.endsWith('.png') ? png : jpeg;
       response.writeHead(200, { 'content-type': url.pathname.endsWith('.png') ? 'image/png' : 'image/jpeg' });
       // Cada caminho devolve bytes diferentes.
       return response.end(Buffer.concat([bytes, Buffer.from(url.pathname)]));
-    }
-    if (control.limited > 0) {
-      control.limited -= 1;
-      return send(429, {}, { 'retry-after': '1' });
     }
     if (url.pathname === '/search/shows') {
       const plain = (value) => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -173,7 +172,7 @@ export async function tvmazeScenario(t) {
   await tmdb('PATCH', '', { consent: false });
   r = await settings('PATCH', '', { consent: true, autoEnrich: true });
   check('ativação sem cadastro nem chave', r.status === 200 && r.body.ready && r.body.autoEnrich && r.body.consentedAt, r.body);
-  fake.control.limited = 1;
+  fake.control.failures = [429];
   r = await settings('POST', '/test');
   check('429 é repetido e o teste conclui', r.body.ok === true && fake.requests.length === 2, [r.body, fake.requests.length]);
 
@@ -211,6 +210,28 @@ export async function tvmazeScenario(t) {
   check('busca e vínculo exigem edit_metadata', (await search(benId, '', user)).status === 403 && (await as(user)('PUT', `/api/media/${benId}/tvmaze`, { tvmazeId: 951 })).status === 403);
   r = await search(movieId);
   check('filme é recusado', r.status === 400 && r.body.error.code === 'TVMAZE_SERIES_ONLY', r.body);
+
+  // ---------- falhas do TVmaze na busca e na prévia ----------
+  const failing = async (statuses, path) => {
+    fake.control.failures = statuses;
+    const response = await request('GET', path);
+    fake.control.failures = [];
+    return response;
+  };
+  const searchPath = `/api/media/${benId}/tvmaze/search?query=Ben+10`;
+  const previewPath = (name) => `/api/metadata/tvmaze-preview/medium_portrait/9/${name}.jpg`;
+  for (const [label, statuses, status, code] of [
+    ['limite', [429, 429, 429, 429], 429, 'TVMAZE_RATE_LIMITED'],
+    ['indisponibilidade', [500, 500], 502, 'TVMAZE_UNAVAILABLE'],
+    ['registro ausente', [404], 404, 'NOT_FOUND'],
+  ]) {
+    for (const [route, path] of [['busca', searchPath], ['prévia', previewPath(status)]]) {
+      // A imagem ausente do simulador (888) cobre o 404 da prévia.
+      const missing = route === 'prévia' && status === 404;
+      r = await failing(missing ? [] : [...statuses], missing ? '/api/metadata/tvmaze-preview/medium_portrait/1/888.jpg' : path);
+      check(`${route} com ${label}: ${status} sem expor título ou URL`, r.status === status && r.body.error.code === code && !/https?:|Ben|shows|\.jpg/.test(JSON.stringify(r.body)), [r.status, r.body]);
+    }
+  }
 
   for (const [tvmazeId, year] of [[951, 2005], [22084, 2016], [951, 2005]]) {
     await linkTo(benId, tvmazeId);
@@ -267,9 +288,40 @@ export async function tvmazeScenario(t) {
   // Simula o nome que a versão anterior não reconhecia na importação.
   await db.mediaFile.updateMany({ where: { version: { mediaItemId: looseId } }, data: { originalFilename: 'Ben 10 1x03.mkv' } });
   const looseFile = await db.mediaFile.findFirstOrThrow({ where: { version: { mediaItemId: looseId } } });
+  // Segunda versão no mesmo item, como numa correção manual antiga.
+  const extraId = await upload('Ben 10 Outro.mkv');
+  const extraFile = await db.mediaFile.findFirstOrThrow({ where: { version: { mediaItemId: extraId } } });
+  await db.mediaVersion.update({ where: { id: extraFile.versionId }, data: { mediaItemId: looseId, isPreferred: false } });
+  await db.mediaItem.delete({ where: { id: extraId } });
+  const renameExtra = (originalFilename) => db.mediaFile.update({ where: { id: extraFile.id }, data: { originalFilename } });
   await request('PUT', '/api/progress', { playableType: 'MEDIA_ITEM', playableId: looseId, positionSeconds: 5, durationSeconds: 20 });
   await request('PUT', `/api/media/${looseId}/favorite`);
   check('episódios soltos exigem edit_metadata', (await as(user)('GET', `/api/media/${benId}/loose-episodes`)).status === 403);
+  const versionsOfLoose = () => db.mediaVersion.count({ where: { mediaItemId: looseId } });
+  const grouping = (items, target = benId) => request('POST', `/api/media/${target}/loose-episodes`, { items });
+  const one = { itemId: looseId, season: 1, episode: 3 };
+  for (const [label, name] of [['outro episódio', 'Ben 10 1x04.mkv'], ['outra série', 'Outra Serie 1x03.mkv'], ['outro ano', 'Ben 10 (2016) 1x03.mkv'], ['nome não reconhecido', 'Ben 10 Outro.mkv']]) {
+    await renameExtra(name);
+    const listed = (await request('GET', `/api/media/${benId}/loose-episodes`)).body.candidates;
+    const attempt = await grouping([one]);
+    check(`segunda versão com ${label}: item não é candidato e nada muda`, listed.length === 0 && attempt.status === 409 && (await versionsOfLoose()) === 2, [listed, attempt.body]);
+  }
+  await renameExtra('Ben 10 S01E03.mkv');
+  r = await grouping([{ itemId: benId, season: 1, episode: 3 }]);
+  check('a própria série é recusada', r.status === 400 && r.body.error.code === 'LOOSE_EPISODE_TARGET' && (await db.mediaItem.count({ where: { id: benId } })) === 1, r.body);
+  r = await grouping([{ itemId: benId.toUpperCase(), season: 1, episode: 3 }], benId);
+  check('inclusive com outra grafia do identificador', r.status === 400 && r.body.error.code === 'LOOSE_EPISODE_TARGET', r.body);
+
+  const otherId = await upload('Ben 10 Mais.mkv');
+  await db.mediaFile.updateMany({ where: { version: { mediaItemId: otherId } }, data: { originalFilename: 'Ben 10 1x02.mkv' } });
+  r = await grouping([one, { itemId: otherId, season: 1, episode: 3 }]);
+  check('episódios diferentes no mesmo destino: nada é juntado', r.status === 400 && r.body.error.code === 'LOOSE_EPISODE_MIXED' && (await versionsOfLoose()) === 2 && (await db.mediaItem.count({ where: { id: { in: [looseId, otherId] } } })) === 2, r.body);
+  await db.mediaItem.update({ where: { id: otherId }, data: { overview: 'Sinopse digitada' } });
+  r = await grouping([one, { itemId: otherId, season: 1, episode: 2 }]);
+  check('sinopse que seria perdida desfaz o lote inteiro', r.status === 409 && (await versionsOfLoose()) === 2 && (await db.mediaItem.count({ where: { id: { in: [looseId, otherId] } } })) === 2, r.body);
+  await db.mediaItem.update({ where: { id: otherId }, data: { overview: null } });
+  await db.mediaFile.updateMany({ where: { version: { mediaItemId: otherId } }, data: { originalFilename: 'Outra coisa.mkv' } });
+
   r = await request('GET', `/api/media/${benId}/loose-episodes`);
   const candidates = r.body.candidates;
   check('o solto é sugerido com temporada e episódio', r.status === 200 && candidates.length === 1 && candidates[0].itemId === looseId && candidates[0].season === 1 && candidates[0].episode === 3 && !candidates[0].exists, r.body);
@@ -282,7 +334,9 @@ export async function tvmazeScenario(t) {
   ben = await detail(benId);
   const third = ben.series.seasons[0].episodes.find((e) => e.number === 3);
   const moved = await db.mediaFile.findUniqueOrThrow({ where: { id: looseFile.id }, include: { version: true } });
+  const movedExtra = await db.mediaFile.findUniqueOrThrow({ where: { id: extraFile.id }, include: { version: true } });
   check('arquivo não muda de lugar e vira o episódio', (await db.mediaItem.count({ where: { id: looseId } })) === 0 && moved.relativePath === looseFile.relativePath && moved.version.episodeId === third?.id, moved.relativePath);
+  check('as duas versões seguem juntas, sem perder arquivo', movedExtra.version.episodeId === third?.id && movedExtra.relativePath === extraFile.relativePath && (await db.mediaVersion.count({ where: { episodeId: third?.id } })) === 2);
   check('progresso e favorito são preservados', third?.progress?.positionSeconds === 5 && ben.isFavorite && (await db.playbackHistory.count({ where: { playableId: third.id } })) === 1, [third?.progress, ben.isFavorite]);
   check('o episódio juntado recebe os dados', third?.overview === 'Sinopse 1x3 de 951' && !!third.stillUrl, third);
   r = await request('POST', `/api/media/${benId}/loose-episodes`, group);

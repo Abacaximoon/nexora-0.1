@@ -5,6 +5,7 @@ import { MediaError } from '@nexora/media';
 import type { ApiErrorBody } from '@nexora/shared';
 import type { Response } from 'express';
 import { TmdbError } from '../tmdb/client';
+import { TvmazeError } from '../tvmaze/client';
 import { AppError } from './errors';
 
 const STATUS_CODES: Record<number, string> = {
@@ -33,6 +34,17 @@ export function toErrorResponse(exception: unknown): { status: number; body: Api
         rate: [429, 'TMDB_RATE_LIMITED'],
         not_found: [404, 'NOT_FOUND'],
         unavailable: [502, 'TMDB_UNAVAILABLE'],
+      } as const
+    )[exception.kind];
+    return make(status, code, exception.message);
+  }
+  if (exception instanceof TvmazeError) {
+    // A mensagem é fixa por tipo: título procurado e URL nunca chegam à resposta nem ao log.
+    const [status, code] = (
+      {
+        rate: [429, 'TVMAZE_RATE_LIMITED'],
+        not_found: [404, 'NOT_FOUND'],
+        unavailable: [502, 'TVMAZE_UNAVAILABLE'],
       } as const
     )[exception.kind];
     return make(status, code, exception.message);
@@ -88,10 +100,13 @@ export function toErrorResponse(exception: unknown): { status: number; body: Api
 @Catch()
 export class ApiExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger('Exceptions');
+  private readonly providers = new Logger('Providers');
 
   catch(exception: unknown, host: ArgumentsHost): void {
     const { status, body } = toErrorResponse(exception);
-    if (status >= 500) {
+    // Fornecedor fora do ar não é erro interno: basta um aviso.
+    if (exception instanceof TvmazeError) this.providers.warn(exception.message);
+    else if (status >= 500) {
       this.logger.error(exception instanceof Error ? (exception.stack ?? exception.message) : String(exception));
     }
     const response = host.switchToHttp().getResponse<Response>();

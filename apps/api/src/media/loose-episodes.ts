@@ -42,31 +42,61 @@ export interface SeriesNames {
 export interface LooseSource {
   id: string;
   title: string;
-  files: { relativePath: string; originalFilename: string | null }[];
+  versions: {
+    files: { relativePath: string; originalFilename: string | null; availability: string }[];
+  }[];
 }
 
-/** O item é um episódio desta série? Exige o mesmo nome (e ano, quando os dois o informam). */
+/** "S01E05-E06" ou "1x05-1x06": vários episódios no mesmo arquivo não têm um destino único. */
+const SEVERAL = /E\d{1,4}\s*[-–+&]?\s*E\d{1,4}|\d{1,2}x\d{2,3}\s*[-–+&]\s*\d{1,2}x\d{2,3}/i;
+
+/**
+ * O item inteiro é, sem ambiguidade, um episódio desta série? Juntar move todas as versões, então
+ * cada arquivo de cada versão precisa dizer o mesmo episódio, e nenhum nome ou caminho pode
+ * contradizer série, ano, temporada ou número.
+ */
 export function looseEpisode(series: SeriesNames, item: LooseSource): LooseEpisode | null {
-  const file = item.files[0];
-  if (!file) return null;
+  if (!item.versions.length) return null;
+  if (item.versions.some((version) => !version.files.some((file) => file.availability === 'AVAILABLE'))) return null;
+
   const names = new Set(series.titles.map(matchKey));
-  // O nome original primeiro; o caminho ajuda quando as pastas dizem a série e a temporada.
-  for (const source of [file.originalFilename, file.relativePath]) {
-    if (!source) continue;
-    const { identity } = identify(source, 'SERIES');
-    if (identity?.kind !== 'episode' || !names.has(matchKey(identity.title))) continue;
-    if (identity.year !== null && series.year !== null && identity.year !== series.year) continue;
-    return {
-      itemId: item.id,
-      title: item.title,
-      fileName: file.originalFilename ?? path.posix.basename(file.relativePath),
-      season: identity.season,
-      episode: identity.episode,
-      absolute: identity.absoluteNumber !== null,
-      exists: series.episodes.has(`${identity.season}:${identity.episode}`),
-    };
+  const files = item.versions.flatMap((version) => version.files);
+  // O nome original e o caminho atual: os dois são conferidos.
+  const readings = files.map((file) =>
+    [file.originalFilename, file.relativePath].flatMap((source) =>
+      source ? [{ source, ...identify(source, 'SERIES') }] : [],
+    ),
+  );
+  const episodes = readings.map((reading) =>
+    reading.flatMap(({ identity }) => (identity?.kind === 'episode' ? [identity] : [])),
+  );
+  // Um arquivo não reconhecido basta para o item ficar como está.
+  if (episodes.some((found) => !found.length)) return null;
+
+  const target = episodes[0]![0]!;
+  const years = new Set(series.year === null ? [] : [series.year]);
+  for (const { source, parsed } of readings.flat()) {
+    if (SEVERAL.test(path.posix.basename(source))) return null;
+    if (parsed.year !== null) years.add(parsed.year);
+    if (parsed.kind !== 'episode') continue;
+    if (parsed.title && !names.has(matchKey(parsed.title))) return null;
+    if ((parsed.episode ?? parsed.absoluteEpisode) !== target.episode) return null;
+    if (parsed.season !== null && parsed.season !== target.season) return null;
   }
-  return null;
+  // Anos diferentes separam obras (original e remake).
+  if (years.size > 1) return null;
+
+  const first = files[0]!;
+  return {
+    itemId: item.id,
+    title: item.title,
+    fileName: first.originalFilename ?? path.posix.basename(first.relativePath),
+    season: target.season,
+    episode: target.episode,
+    // Algum arquivo sem temporada: a numeração pede conferência.
+    absolute: episodes.flat().some((identity) => identity.absoluteNumber !== null),
+    exists: series.episodes.has(`${target.season}:${target.episode}`),
+  };
 }
 
 /** Tipos que a importação cria para um vídeo avulso; gravações pessoais e cursos ficam de fora. */
@@ -131,6 +161,9 @@ export class LooseEpisodesService {
     const items = await db.mediaItem.findMany({
       where: {
         ...visibleItems(user),
+        // A própria série nunca é um item a juntar.
+        id: { not: series.id },
+        series: { is: null },
         libraryId: series.libraryId,
         type: { in: [...LOOSE_TYPES] },
         // Vínculo ou edição manual: o usuário já disse o que é.
@@ -140,18 +173,19 @@ export class LooseEpisodesService {
       select: {
         id: true,
         title: true,
+        overview: true,
         runtimeMinutes: true,
         externalMetadata: { select: { payload: true } },
         versions: {
           orderBy: { createdAt: 'asc' },
-          select: { files: { select: { relativePath: true, originalFilename: true } } },
+          select: { files: { select: { relativePath: true, originalFilename: true, availability: true } } },
         },
       },
     });
     return items.flatMap((item) => {
       if (item.externalMetadata.some(holds)) return [];
-      const found = looseEpisode(names, { ...item, files: item.versions.flatMap((version) => version.files) });
-      return found ? [{ ...found, runtimeMinutes: item.runtimeMinutes }] : [];
+      const found = looseEpisode(names, item);
+      return found ? [{ ...found, runtimeMinutes: item.runtimeMinutes, overview: item.overview }] : [];
     });
   }
 
@@ -160,30 +194,51 @@ export class LooseEpisodesService {
     const found = await this.find(this.prisma, series, user);
     return {
       candidates: found
-        .map(({ runtimeMinutes: _runtime, ...entry }) => entry)
+        .map(({ runtimeMinutes: _runtime, overview: _overview, ...entry }) => entry)
         .sort((a, b) => a.season - b.season || a.episode - b.episode || a.fileName.localeCompare(b.fileName)),
     };
   }
 
   async group(id: string, input: GroupEpisodesDto, user: SessionUser, ip?: string): Promise<{ grouped: number }> {
-    if (new Set(input.items.map((entry) => entry.itemId)).size !== input.items.length) {
+    // Mesma grafia do banco: comparações e travas não dependem de como o cliente escreveu o UUID.
+    const seriesId = id.toLowerCase();
+    const items = input.items.map((entry) => ({ ...entry, itemId: entry.itemId.toLowerCase() }));
+    const itemIds = items.map((entry) => entry.itemId);
+    if (new Set(itemIds).size !== itemIds.length) {
       throw badRequest('LOOSE_EPISODE_REPEATED', 'Há itens repetidos na lista.');
     }
-    const { libraryId } = await this.series(this.prisma, id, user);
+    if (itemIds.includes(seriesId)) {
+      throw badRequest('LOOSE_EPISODE_TARGET', 'A própria série não pode ser juntada a ela mesma.');
+    }
+    const { libraryId } = await this.series(this.prisma, seriesId, user);
     await this.prisma.$transaction(
       async (tx) => {
+        const ids = [seriesId, ...itemIds].sort();
         // Mesma ordem de travas do processamento de informações: obra, depois catálogo.
-        for (const itemId of [id, ...input.items.map((entry) => entry.itemId)].sort()) await lockTmdb(tx, itemId);
+        for (const itemId of ids) await lockTmdb(tx, itemId);
         await lockCatalog(tx, libraryId);
-        const series = await this.series(tx, id, user);
+        // Até o fim da transação nada é acrescentado às obras nem às versões que serão conferidas.
+        await tx.$queryRaw`SELECT "id" FROM "MediaItem" WHERE "id" = ANY(${ids}::uuid[]) ORDER BY "id" FOR UPDATE`;
+        await tx.$queryRaw`SELECT "id" FROM "MediaVersion" WHERE "mediaItemId" = ANY(${itemIds}::uuid[]) ORDER BY "id" FOR UPDATE`;
+        const series = await this.series(tx, seriesId, user);
         if (series.libraryId !== libraryId) throw unavailable();
         const found = new Map((await this.find(tx, series, user)).map((entry) => [entry.itemId, entry]));
-        for (const wanted of input.items) {
+        const destinations = new Map<string, string>();
+        for (const wanted of items) {
           const candidate = found.get(wanted.itemId);
           if (!candidate) throw unavailable();
-          await this.merge(tx, id, wanted, candidate);
+          const destination = `${wanted.season}:${wanted.episode}`;
+          const detected = `${candidate.season}:${candidate.episode}`;
+          if ((destinations.get(destination) ?? detected) !== detected) {
+            throw badRequest(
+              'LOOSE_EPISODE_MIXED',
+              'Arquivos de episódios diferentes não podem ser juntados no mesmo episódio.',
+            );
+          }
+          destinations.set(destination, detected);
+          await this.merge(tx, seriesId, wanted, candidate);
         }
-        await recalculateAvailability(tx, [id]);
+        await recalculateAvailability(tx, [seriesId]);
       },
       { maxWait: 15_000, timeout: 120_000 },
     );
@@ -192,11 +247,11 @@ export class LooseEpisodesService {
       userId: user.id,
       ip,
       targetType: 'MediaItem',
-      targetId: id,
-      details: { grouped: input.items.length },
+      targetId: seriesId,
+      details: { grouped: items.length },
     });
-    await this.complete(id);
-    return { grouped: input.items.length };
+    await this.complete(seriesId);
+    return { grouped: items.length };
   }
 
   /** Passa versões, progresso, histórico, favoritos e listas do item solto para o episódio e a série. */
@@ -204,7 +259,13 @@ export class LooseEpisodesService {
     tx: Db,
     seriesId: string,
     wanted: LooseEpisodeDto,
-    candidate: { fileName: string; absolute: boolean; episode: number; runtimeMinutes: number | null },
+    candidate: {
+      fileName: string;
+      absolute: boolean;
+      episode: number;
+      runtimeMinutes: number | null;
+      overview: string | null;
+    },
   ): Promise<void> {
     const season = await tx.season.upsert({
       where: { seriesId_number: { seriesId, number: wanted.season } },
@@ -222,6 +283,17 @@ export class LooseEpisodesService {
       },
       update: {},
     });
+
+    // A sinopse do item (digitada na importação) passa para o episódio; se não couber, nada é feito.
+    if (candidate.overview && candidate.overview !== episode.overview) {
+      if (episode.overview) {
+        throw conflict(
+          'LOOSE_EPISODE_UNAVAILABLE',
+          'O episódio já tem outra sinopse: a de um dos itens seria perdida.',
+        );
+      }
+      await tx.episode.update({ where: { id: episode.id }, data: { overview: candidate.overview } });
+    }
 
     const item = { mediaItemId: wanted.itemId };
     await tx.mediaVersion.updateMany({ where: item, data: { mediaItemId: null, episodeId: episode.id } });

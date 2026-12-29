@@ -1,15 +1,14 @@
 # Docker
 
-A árvore atual é a **`0.2.6`**, **publicada em 29/12/2026** (release [v0.2.6](https://github.com/Abacaximoon/nexora-0.1/releases/tag/v0.2.6) **Latest**, tag `e322131`; imagens `ghcr.io/abacaximoon/nexora:v0.2.6`/`:latest` no GHCR público — run [52453243396](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52453243396): inspeção, smoke e stack isolada no runner; digest anônimo verificado `sha256:6e7abb…32d4b`, linux/amd64; CI verde — run [52452394806](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52452394806)). A instalação padrão é **(a) build local** da imagem (`nexora:0.2.6`) a partir do código, com o
-`compose.yaml` da raiz, via `docker compose` ou Dockge — a via oficial da tag. **(b) Imagem pública pronta no GHCR**: a `v0.2.5` (digest `sha256:5a4334335eb550f46962c32b2894e3830e93c880be9ebc0fb455de95eb6b34df`, linux/amd64) já está publicada ([run 52443560893](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52443560893): camadas, smoke e stack
-isolada API/worker/SPA no runner; leitura anônima confirmada); a `v0.2.6`/`:latest` **também está publicada** desde 29/12/2026 (run [52453243396](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52453243396): inspeção, smoke e stack isolada no runner; digest anônimo verificado `sha256:6e7abb…32d4b`, linux/amd64) — ver [Atualização pela imagem pública](#atualização-pela-imagem-pública-do-ghcr-025-sem-login).
+A árvore atual é a **`0.2.7`** (TVmaze para séries sem chave, episódios soltos, painel unificado **Metadados**; sem migração nova). Release de referência: [v0.2.7](https://github.com/Abacaximoon/nexora-0.1/releases/tag/v0.2.7); imagem de referência `ghcr.io/abacaximoon/nexora:v0.2.7` (há `:latest`), linux/amd64. A instalação pode ser **(a) build local** da imagem (`nexora:0.2.7`) a partir do código, com o
+`compose.yaml` da raiz, via `docker compose` ou Dockge — a via oficial da tag; ou **(b) imagem pública no GHCR** (sem login). Histórico de imagens públicas já publicadas: `v0.2.6`/`:latest` (run [52453243396](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52453243396): inspeção, smoke e stack isolada no runner; digest `sha256:6e7abb…32d4b`) e `v0.2.5` (run [52443560893](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52443560893); digest `sha256:5a4334…6b34df`) — ver [Atualização pela imagem pública](#atualização-pela-imagem-pública-do-ghcr-025-sem-login).
 Histórico: a **Beta 3** (`0.2.0-beta.3`) teve imagem no GHCR **privado** do projeto (tags `v0.2.0-beta.3` e `latest`; depois também em cópia pública) — ver
 [Atualização pelo GHCR privado](#atualização-pelo-ghcr-privado-imagem-pronta); esse caminho histórico **não** é a via da 0.2.6.
 São 4 serviços (`nexora`, `nexora-worker`, `postgres`, `redis`); só a porta 8585 é publicada — e,
 por padrão, **apenas no próprio servidor** (loopback).
 
 **Estado:** a stack **nunca foi subida em Docker neste host**, em nenhuma árvore 0.2. Histórico (28/12/2026, Beta 3):
-a imagem foi compilada e inspecionada na CI ([run 52357405215](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52357405215)) e publicada no pacote privado com subida de uma stack de teste no runner Linux ([run 52363117144](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52363117144)). Na `0.2.5`, a CI do envio (run 52439880882) compila a imagem sem publicar; a **publicação** veio do workflow manual (run 52443560893, 29/12/2026), que inspecionou camadas, rodou smoke e subiu uma **stack isolada (API/worker/SPA) no runner** — mas a stack **no host do usuário** e o **upgrade real com dados da 0.1** continuam sem teste; essas validações de runner não simulam uma atualização com os dados do seu servidor. Na **`0.2.6`** (29/12/2026): **publicada** (release `v0.2.6` **Latest**, tag `e322131`; imagens `nexora:v0.2.6`/`:latest` no GHCR público — run [52453243396](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52453243396): inspeção da imagem, smoke e stack isolada API/worker/SPA **no runner**); **CI do envio verde** (run [52452394806](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52452394806): **integração 296/0 com TMDB simulado**, 19 E2E, auditoria de produção sem críticas); cobertura local final: **579 testes + 1 ignorado** e **E2E 19+2+1** (ver `TASKS.md`/CHANGELOG). A subida da stack **no host do usuário** e o upgrade com dados reais **não foram testados** — validação de implantador; nada foi exercitado com credencial TMDB real.
+a imagem foi compilada e inspecionada na CI ([run 52357405215](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52357405215)) e publicada no pacote privado com subida de uma stack de teste no runner Linux ([run 52363117144](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52363117144)). Na `0.2.5`, a CI do envio (run 52439880882) compila a imagem sem publicar; a **publicação** veio do workflow manual (run 52443560893, 29/12/2026), que inspecionou camadas, rodou smoke e subiu uma **stack isolada (API/worker/SPA) no runner** — mas a stack **no host do usuário** e o **upgrade real com dados da 0.1** continuam sem teste; essas validações de runner não simulam uma atualização com os dados do seu servidor. Na **`0.2.6`** (29/12/2026, histórico): publicada (release `v0.2.6`, tag `e322131`; imagens `nexora:v0.2.6`/`:latest` no GHCR público — run [52453243396](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52453243396): inspeção da imagem, smoke e stack isolada API/worker/SPA **no runner**); **CI do envio verde** (run [52452394806](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52452394806): **integração 296/0 com TMDB simulado**, 19 E2E, auditoria de produção sem críticas); cobertura local registrada em `TASKS.md`. Nada foi exercitado com credencial TMDB real. Na **`0.2.7`**: validação inicial (suítes, integração com provedores simulados, E2E com API local real) registrada em `TASKS.md`; **provedores contra os serviços reais (fora os pontos registrados) e a subida no servidor do usuário não foram validados**.
 
 ## Requisitos
 
@@ -22,7 +21,7 @@ a imagem foi compilada e inspecionada na CI ([run 52357405215](https://github.co
    precisa do código, não apenas do `compose.yaml`.
 2. Crie o `.env` ao lado do `compose.yaml` (`node scripts/generate-env.mjs`, ou à mão).
    Obrigatórios: `POSTGRES_PASSWORD` e `REDIS_PASSWORD`, distintos, aleatórios e em hexadecimal.
-3. Opcionais: `NEXORA_DATA_PATH` (padrão `./data`), `NEXORA_PORT` (8585), `PUID`/`PGID` (1000), `TZ` e, para metadados externos, `NEXORA_TMDB_CREDENTIAL` (token de leitura v4 ou chave v3 da **sua** conta TMDB; vazio = informe pelo painel Administração → TMDB). **Nunca versione o `.env`**; nada sai ao TMDB sem o consentimento dado no painel.
+3. Opcionais: `NEXORA_DATA_PATH` (padrão `./data`), `NEXORA_PORT` (8585), `PUID`/`PGID` (1000), `TZ` e, para metadados externos, `NEXORA_TMDB_CREDENTIAL` (token de leitura v4 ou chave v3 da **sua** conta TMDB; vazio = informe pelo painel **Administração → Metadados**; o **TVmaze não usa credencial** — só consentimento no mesmo painel). **Nunca versione o `.env`**; nada sai ao TMDB/TVmaze sem o consentimento dado no painel.
 4. Suba: `docker compose up -d --build`.
 5. Acesse `http://127.0.0.1:8585` no próprio servidor. A primeira pessoa a concluir o assistente
    vira administradora. Mantenha `NEXORA_BIND_ADDRESS` no padrão local pelo menos durante a configuração e a avaliação inicial.
@@ -59,7 +58,17 @@ Se precisar reverter, restaure o **backup consistente prévio** em ambiente **is
 volumes + dados juntos, **sem misturar filas** (não aponte a versão antiga para o Redis que processou
 jobs da nova) — e valide a restauração antes de voltar ao serviço.
 
-## Upgrade para a 0.2.6 (Dockge; backup e preservação primeiro)
+## Upgrade para a 0.2.7 (Dockge; sem migração nova — mas leia o aviso de volta)
+
+A 0.2.7 **não traz migração de banco** (a última é `20270102000000_person_external_id`, da 0.2.6). Ainda assim:
+
+1. **Backup consistente antes**: banco (`pg_dump`), volumes `config`/`postgres-data`/`redis-data`, conteúdo de `NEXORA_DATA_PATH` e o `.env` (mesmo checklist do upgrade da 0.2.6). **Não apague volumes.**
+2. **Volta só a imagem NÃO é segura depois de usar o TVmaze** (mesmo sem migração): a 0.2.6 **não conhece o provedor TVmaze** — os jobs `METADATA` do TVmaze seriam **processados como TMDB** pela versão antiga e as artes em `/cache/tvmaze` **não são reconhecidas** por ela. Reverter exige **restaurar o estado pré-upgrade inteiro** (banco + volumes + cache + Redis) **em ambiente isolado, sem misturar filas** com a 0.2.7, e validar antes de voltar ao serviço.
+3. **Via (a) build local**: código da tag `v0.2.7` → `docker compose up -d --build`. **Via (b) imagem pública**: aponte para `ghcr.io/abacaximoon/nexora:v0.2.7` (ou `:latest`), linux/amd64 — sem login. Ao converter de build para imagem pronta, **remova `build:` e as linhas `pull_policy:` dos dois serviços** (a API traz `${NEXORA_PULL_POLICY:-build}`, o worker `never`; mantê-los impede o pull da tag nova — ou defina `always` em ambos) e **ajuste/remova `NEXORA_PULL_POLICY` no `.env`**. **Se o seu Compose já era de imagem pronta `latest`**, basta conferir a tag desejada e usar **Update** no Dockge com o Compose revisado.
+4. Confira `GET /api/health` (`version: 0.2.7`, `status: ok`), worker, catálogo e reprodução. **Consentimentos TVmaze/TMDB vêm desligados** após o upgrade; TVmaze não usa credencial nem chave (nada a migrar no `/config`); a `tmdb.key` da 0.2.6 continua válida para o TMDB. **TMDB (opcional)**: configura-se no mesmo **Administração → Metadados**, por HTTPS/VPN, com as mesmas regras da 0.2.6.
+5. **Episódios soltos** (novo no detalhe da série): a lista de candidatos exige **seleção manual** — nada vem pré-selecionado, **não há desfazer automático** (o agrupamento é ação explícita e, se precisa voltar atrás, restaure do backup) e **versões ambíguas são excluídas** da lista. Arquivos não são movidos; progresso/favoritos preservados.
+
+## Upgrade para a 0.2.6 (histórico; Dockge; backup e preservação primeiro)
 
 A 0.2.6 traz **uma migração aditiva** (`20270102000000_person_external_id`: `Person.externalId`,
 nullable + índice único) aplicada **automaticamente pela API na subida**; nada é apagado e bancos
@@ -78,7 +87,7 @@ nullable + índice único) aplicada **automaticamente pela API na subida**; nada
    `NEXORA_DATA_PATH`. API e worker devem usar a **mesma imagem**.
 3. **Build local**: atualize o código para a tag `v0.2.6` e faça o build. **Imagem pronta (já publicada: `v0.2.6`/`:latest`)**: além de remover o bloco `build:`, **remova `pull_policy:` dos dois serviços** (a API traz `${NEXORA_PULL_POLICY:-build}`, o worker `never`; com isso o Compose não puxa tag nova — ou defina `always` em ambos) e **ajuste/remova `NEXORA_PULL_POLICY` no `.env`**; aponte API e worker para a **mesma** imagem `ghcr.io/abacaximoon/nexora:v0.2.6` (ou `:latest`, digest verificado `sha256:6e7abb…32d4b`). **Se o seu Compose já era de imagem pronta `latest`** (caminho prático da Beta 3), basta conferir que `latest` aponta para a 0.2.6 e fazer **Update** no Dockge com o Compose revisado.
 4. Confira `GET /api/health` (`version: 0.2.6`, `status: ok`), o worker, o catálogo e a reprodução. A migração 0.2.5→0.2.6 (`Person.externalId`) foi **testada em banco sintético isolado, preservando os registros** (registro 29/12/2026; ver `TASKS.md`) — no seu servidor, siga o backup do passo 1 mesmo assim.
-5. **TMDB (opcional)**: configure em Administração → TMDB **por HTTPS/VPN** (a credencial viaja no corpo da requisição), marque o consentimento, **teste com uma biblioteca pequena** e só depois dispare o reprocessamento do acervo (jobs `METADATA` na tela Processamento; progresso em lote). Sem credencial/consentimento, o produto continua 100% local. **Não há teste publicado com credencial TMDB real.**
+5. **TMDB (opcional)**: configure em Administração → Metadados (nome do painel desde a 0.2.7) **por HTTPS/VPN** (a credencial viaja no corpo da requisição), marque o consentimento, **teste com uma biblioteca pequena** e só depois dispare o reprocessamento do acervo (jobs `METADATA` na tela Processamento; progresso em lote). Sem credencial/consentimento, o produto continua 100% local. **Não há teste publicado com credencial TMDB real.**
 6. **Rollback**: **não conte com reversão simples depois de rodar jobs `METADATA`** — a 0.2.5 não os entende. Reverter exige **restaurar o backup consistente prévio em ambiente isolado** (banco + volumes + dados juntos, **sem misturar filas/Redis** entre versões) e validar antes de voltar ao serviço.
 
 ## O botão Update do Dockge instala a Beta 3?
@@ -165,10 +174,12 @@ pastas vazias no caminho. Sob as raízes de mídia, pastas de nome `.nexora-...`
 produto não permite usá-las como pasta manual — não as edite à mão.
 
 **`/cache` guarda as artes geradas e baixadas**: desde a 0.2.5, miniaturas/capas extraídas dos próprios
-vídeos pelo worker, em `/cache/thumbnails/<uuid>.jpg`; **desde a 0.2.6, também imagens do TMDB** — definitivas
-em `/cache/tmdb/<sha256-32>.jpg` (compartilhadas entre obras, servidas pela rota autenticada `/api/artwork/:id`)
-e prévias dos resultados de busca em `/cache/tmdb-preview/` (limpas automaticamente após 7 dias). É dado **derivado e regenerável** — esvaziar a pasta
-não perde nada do acervo: as artes locais voltam quando o **Escanear** reprocessar as obras, e as do TMDB são **re-baixadas** pelo vínculo/atualização
+vídeos pelo worker, em `/cache/thumbnails/<uuid>.jpg`; **desde a 0.2.6, imagens do TMDB** e, **desde a
+0.2.7, imagens do TVmaze** — definitivas em `/cache/tmdb/<sha256-32>.jpg` e `/cache/tvmaze/<hash>.jpg`
+(compartilhadas entre obras, baixadas pelo servidor e servidas pela rota autenticada `/api/artwork/:id`);
+prévias dos resultados de busca em `/cache/tmdb-preview/` e `/cache/tvmaze-preview/` (expiram em 7 dias).
+É dado **derivado e regenerável** — esvaziar a pasta não perde nada do acervo: as artes locais voltam
+quando o **Escanear** reprocessar as obras, e as dos provedores são **re-baixadas** pelo vínculo/atualização
 (mudança de conteúdo também reenfileira). Bibliotecas indexadas **antes** da 0.2.5 só ganham
 miniaturas depois de um **Escanear**. A limpeza horária do worker apaga do cache apenas imagens
 órfãs geradas pelo próprio Nexora (mais de 1 h sem referência no banco).

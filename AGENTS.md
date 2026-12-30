@@ -11,7 +11,7 @@ Este arquivo orienta agentes de IA e robôs que trabalham neste repositório. A 
 
 ## Estado do projeto
 
-O Nexora está abaixo da 1.0. Versão atual: **`0.3.0`** no `package.json` raiz, workspaces, lockfile e `compose.yaml`. O que mudou em cada versão está em `CHANGELOG.md`; não repita esse histórico em outros documentos.
+O Nexora está abaixo da 1.0. Versão atual: **`0.3.0`** no `package.json` raiz, workspaces, lockfile e `compose.yaml`. Publicada em 30/12/2026 (tag, release e imagem pública no GHCR). O que mudou em cada versão está em `CHANGELOG.md`; não repita esse histórico em outros documentos.
 
 ## Estrutura
 

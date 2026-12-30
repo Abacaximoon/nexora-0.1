@@ -1,6 +1,6 @@
 # Docker
 
-Guia de instalação e operação da **0.3.0**. A imagem é compilada na sua máquina a partir do código, com o `compose.yaml` da raiz.
+Guia de instalação e operação da **0.3.0**. A imagem é compilada na sua máquina a partir do código, com o `compose.yaml` da raiz. Quem prefere a imagem pronta pode usar `ghcr.io/abacaximoon/nexora:v0.3.0` (Linux amd64).
 
 São 4 serviços: `nexora` (API e interface), `nexora-worker` (processamento), `postgres` e `redis`. Só a porta 8585 é publicada.
 

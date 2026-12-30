@@ -63,13 +63,13 @@ test.describe.serial('configuração rápida limpa', () => {
     if (!(await root.isChecked())) await root.click();
     await expect(root).toBeChecked();
     await next.click();
-    await expect(title).toHaveText('Interface e personalização');
+    await expect(title).toHaveText('Aparência');
     await next.click();
     await expect(title).toHaveText('Revisão e conclusão');
     await page.getByRole('button', { name: 'Concluir' }).click();
     await expect(title).toHaveText('Tudo pronto');
     await page.getByRole('button', { name: 'Entrar no Nexora' }).click();
-    await expect(title).toContainText(/Olá, /);
+    await expect(title).toHaveText('Início');
 
     expect(await libraries(page)).toHaveLength(1);
     const system = await systemLibrary(page);

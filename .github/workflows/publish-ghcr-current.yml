@@ -19,7 +19,7 @@ on:
         description: Tag do Git a publicar
         type: string
         required: true
-        default: v0.2.8
+        default: v0.3.0
 
 permissions:
   contents: read

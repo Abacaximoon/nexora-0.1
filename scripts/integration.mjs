@@ -122,7 +122,7 @@ migrate(['migrate', 'deploy', '--schema', join(prismaDir, 'schema.prisma')]);
 const oldPreference = await db.userPreference.findFirstOrThrow();
 check('upgrade mantém preferências antigas sem interface escolhida', oldPreference.language === 'en' && oldPreference.uiVariant === null, oldPreference);
 const [column] = await db.$queryRawUnsafe(`SELECT column_default FROM information_schema.columns WHERE table_name = 'UserPreference' AND column_name = 'accentColor'`);
-check('upgrade muda o default da cor sem reescrever o valor gravado', oldPreference.accentColor === '#7c5cff' && column.column_default.includes('#397BFF'), [oldPreference, column]);
+check('upgrade muda o default da cor sem reescrever o valor gravado', oldPreference.accentColor === '#7c5cff' && column.column_default.includes('#ECEAE4'), [oldPreference, column]);
 // O setup exige um banco sem usuários.
 await db.$executeRawUnsafe('DELETE FROM "User"');
 await db.$executeRawUnsafe('DELETE FROM "Role"');
@@ -836,12 +836,12 @@ try {
   check('escolha do usuário persiste', r.status === 200 && chosen.uiVariant === 'MINIMAL' && chosen.uiVariantOverride === 'MINIMAL', [r.body, chosen]);
   r = await call('PATCH', '/api/auth/preferences', { cookie: admin, body: { uiVariant: null } });
   check('voltar ao padrão', r.body.user.preferences.uiVariant === 'BETA', r.body);
-  r = await call('PATCH', '/api/auth/preferences', { cookie: admin, body: { accentColor: '#32d296', reduceMotion: true } });
+  r = await call('PATCH', '/api/auth/preferences', { cookie: admin, body: { accentColor: '#9ccb9a', reduceMotion: true } });
   let saved = (await call('GET', '/api/auth/me', { cookie: admin })).body.user.preferences;
-  check('cor e movimento persistem', r.status === 200 && saved.accentColor === '#32D296' && saved.reduceMotion === true && saved.uiVariant === 'BETA', [r.body, saved]);
+  check('cor e movimento persistem', r.status === 200 && saved.accentColor === '#9CCB9A' && saved.reduceMotion === true && saved.uiVariant === 'BETA', [r.body, saved]);
   r = await call('PATCH', '/api/auth/preferences', { cookie: admin, body: { accentColor: null, reduceMotion: null } });
   saved = r.body.user.preferences;
-  check('cor e movimento voltam ao padrão', saved.accentColor === '#397BFF' && saved.reduceMotion === false, r.body);
+  check('cor e movimento voltam ao padrão', saved.accentColor === '#ECEAE4' && saved.reduceMotion === false, r.body);
   check('cor fora da paleta: 400', (await call('PATCH', '/api/auth/preferences', { cookie: admin, body: { accentColor: '#000000' } })).status === 400);
   check('preferência exige sessão', (await call('PATCH', '/api/auth/preferences', { body: { uiVariant: 'BETA' } })).status === 401);
 

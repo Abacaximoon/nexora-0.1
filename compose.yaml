@@ -1,10 +1,12 @@
 # Instalação local (Dockge ou "docker compose up -d --build") a partir do código-fonte.
 # A imagem é compilada na própria máquina; nada é baixado de registro privado.
 # Obrigatório no .env: POSTGRES_PASSWORD e REDIS_PASSWORD (somente letras e números: entram em URLs).
+# Depois de subir, o código para a configuração inicial aparece em: docker compose logs nexora
+# HTTPS (opcional): docker compose -f compose.yaml -f compose.https.yaml up -d --build
 name: nexora
 
 # Atualizada por "npm run version:sync" a partir do package.json.
-x-version: &version 0.2.8
+x-version: &version 0.3.0
 
 x-logging: &logging
   driver: json-file
@@ -13,11 +15,18 @@ x-logging: &logging
     max-file: "3"
 
 x-app: &app
-  image: ${NEXORA_LOCAL_IMAGE:-nexora:0.2.8}
+  image: ${NEXORA_LOCAL_IMAGE:-nexora:0.3.0}
   restart: unless-stopped
   logging: *logging
   security_opt:
     - no-new-privileges:true
+  # O entrypoint começa como root só para ajustar donos de pastas e trocar de usuário; o processo
+  # final não fica com nenhuma destas permissões. KILL: o tini repassa o sinal de parada a outro UID.
+  cap_drop: [ALL]
+  cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, KILL, SETGID, SETUID]
+  # O FFmpeg abre arquivos enviados por outras pessoas: um arquivo malicioso não pode travar a máquina.
+  mem_limit: ${NEXORA_MEMORY_LIMIT:-2g}
+  pids_limit: 512
   environment:
     TZ: ${TZ:-Etc/UTC}
     PUID: ${PUID:-1000}
@@ -46,6 +55,12 @@ x-app: &app
     ARGON2_CONCURRENCY: ${ARGON2_CONCURRENCY:-2}
     # "Pular configuração" (só para testes): desligado, salvo pedido explícito no .env.
     NEXORA_SETUP_SKIP: ${NEXORA_SETUP_SKIP:-false}
+    # Vazio: gera um código e o mostra no log enquanto o servidor não for configurado.
+    NEXORA_SETUP_CODE: ${NEXORA_SETUP_CODE:-}
+    # Swagger em /api/docs, sem login.
+    NEXORA_API_DOCS: ${NEXORA_API_DOCS:-false}
+    # Limite de envio por pessoa em 24 h, em bytes (0 = sem limite; administradores não têm limite).
+    NEXORA_USER_DAILY_UPLOAD_BYTES: ${NEXORA_USER_DAILY_UPLOAD_BYTES:-536870912000}
     DATABASE_URL: postgresql://nexora:${POSTGRES_PASSWORD:?defina no .env}@postgres:5432/nexora?schema=public
     REDIS_URL: redis://:${REDIS_PASSWORD:?defina no .env}@redis:6379
   volumes:
@@ -69,8 +84,8 @@ services:
     pull_policy: ${NEXORA_PULL_POLICY:-build}
     command: ["api"]
     ports:
-      # Só esta máquina por padrão. Para a rede local, defina NEXORA_BIND_ADDRESS=0.0.0.0 no .env.
-      - "${NEXORA_BIND_ADDRESS:-127.0.0.1}:${NEXORA_PORT:-8585}:8585"
+      # Toda a rede local por padrão. Para usar só nesta máquina, defina NEXORA_BIND_ADDRESS=127.0.0.1.
+      - "${NEXORA_BIND_ADDRESS:-0.0.0.0}:${NEXORA_PORT:-8585}:8585"
     networks: [frontend, backend]
     depends_on:
       postgres:

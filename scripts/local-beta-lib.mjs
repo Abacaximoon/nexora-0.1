@@ -1,5 +1,5 @@
 // Regras do launcher local: perfis isolados, proteção de dono e ambiente da aplicação.
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { isIPv4 } from 'node:net';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -180,6 +180,10 @@ export function systemEnv(source = process.env) {
   return env;
 }
 
+/** Código fixo do perfil de rede local, mostrado pelo launcher: derivado, sem mudar perfis existentes. */
+export const setupCode = (profile) =>
+  createHash('sha256').update(`setup:${profile.secrets.redis}`).digest('hex').slice(0, 12).toUpperCase();
+
 export function appEnv(profile, { ffmpeg, ffprobe, system = process.env }) {
   const { ports, secrets, dir } = profile;
   return {
@@ -205,6 +209,7 @@ export function appEnv(profile, { ffmpeg, ffprobe, system = process.env }) {
     // Vazio de propósito: a credencial do TMDB de outra instalação nunca vaza para o perfil.
     NEXORA_TMDB_CREDENTIAL: '',
     NEXORA_MAX_UPLOAD_BYTES: String(200 * 1024 ** 3),
+    NEXORA_USER_DAILY_UPLOAD_BYTES: '0',
     NEXORA_UPLOAD_EXPIRY_DAYS: '7',
     FFMPEG_PATH: ffmpeg,
     FFPROBE_PATH: ffprobe,
@@ -215,5 +220,6 @@ export function appEnv(profile, { ffmpeg, ffprobe, system = process.env }) {
     ARGON2_CONCURRENCY: '2',
     // O launcher é para avaliação e testes: oferece "Pular configuração" (com --lan, também à rede local).
     NEXORA_SETUP_SKIP: 'true',
+    NEXORA_SETUP_CODE: profile.lan ? setupCode(profile) : 'off',
   };
 }

@@ -1,6 +1,6 @@
+import { plural } from '@/lib/format';
 import { Button } from '@/components/ui/button';
 import { libraryTypeLabel } from '@/features/libraries/meta';
-import { UI_VARIANT_INFO } from '@/features/ui/VariantPicker';
 import { ACCENTS, STEPS, type SetupData, type StepId } from '../model';
 import type { StepProps } from './types';
 
@@ -36,13 +36,10 @@ function summary(step: StepId, data: SetupData, ffmpeg: boolean): string[] {
       return [`Aceleração ${data.transcode.hardwareAcceleration === 'auto' ? 'automática' : 'desativada'}`];
     case 'transcode':
       return [
-        ffmpeg && data.transcode.enabled ? `Habilitada, até ${data.transcode.maxConcurrent} sessão(ões)` : 'Desabilitada',
+        ffmpeg && data.transcode.enabled ? `Habilitada, até ${plural(Number(data.transcode.maxConcurrent), 'sessão', 'sessões')}` : 'Desabilitada',
       ];
     case 'appearance':
-      return [
-        `Interface ${UI_VARIANT_INFO[data.uiVariant].label}`,
-        ACCENTS.find((accent) => accent.value === data.accentColor)?.label ?? data.accentColor,
-      ];
+      return [`Cor de destaque: ${ACCENTS.find((accent) => accent.value === data.accentColor)?.label ?? data.accentColor}`];
     case 'review':
       return [];
   }

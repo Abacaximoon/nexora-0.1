@@ -1,5 +1,5 @@
 import { LIBRARY_LAYOUTS, LIBRARY_TYPES, type SetupStatus } from '@/lib/types';
-import { FLOWS, recommendedData, STEPS, type DraftLibrary, type SetupData, type SetupMode, type StepId } from './model';
+import { ACCENTS, FLOWS, recommendedData, STEPS, type DraftLibrary, type SetupData, type SetupMode, type StepId } from './model';
 
 export const DRAFT_KEY = 'nexora.setup.draft';
 
@@ -104,7 +104,7 @@ export function loadDraft(status: SetupStatus): SetupDraft | null {
         hardwareAcceleration: oneOf(['auto', 'none'] as const, transcode.hardwareAcceleration, 'auto'),
         maxConcurrent: text(transcode.maxConcurrent, base.transcode.maxConcurrent),
       },
-      accentColor: /^#[0-9a-f]{6}$/i.test(text(data.accentColor, '')) ? (data.accentColor as string) : base.accentColor,
+      accentColor: oneOf(ACCENTS.map((accent) => accent.value), data.accentColor, base.accentColor),
       uiVariant: oneOf(['MINIMAL', 'BETA'] as const, data.uiVariant, base.uiVariant),
     },
   };

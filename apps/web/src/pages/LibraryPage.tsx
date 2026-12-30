@@ -10,7 +10,7 @@ import { useCan } from '@/features/auth/session';
 import { useUploads } from '@/features/uploads/context';
 import { EmptyState, ErrorState, Notice } from '@/components/ui/states';
 import { MediaGrid, MediaGridSkeleton } from '@/features/media/MediaGrid';
-import { aspectRatio, libraryIcon, libraryTypeLabel } from '@/features/libraries/meta';
+import { aspectRatio } from '@/features/libraries/meta';
 import { useLibrary, useLibraryItems, type ItemSort } from '@/features/libraries/queries';
 import { useDocumentTitle } from '@/lib/hooks';
 import { SEARCH_MAX_LENGTH, useUrlInput } from '@/lib/useUrlInput';
@@ -70,7 +70,6 @@ function LibraryView({ id }: { id: string }) {
   if (!library.data) return <Skeleton className="h-40" />;
 
   const data = library.data;
-  const Icon = libraryIcon(data);
   const wide = data.layout === 'BACKDROP';
   const aspect = aspectRatio(data.coverAspect, data.layout);
 
@@ -81,12 +80,6 @@ function LibraryView({ id }: { id: string }) {
   return (
     <div data-upload-library-id={data.id}>
       <PageHeader
-        eyebrow={
-          <span className="flex items-center gap-2">
-            <Icon aria-hidden className="size-4" />
-            {libraryTypeLabel(data.type)}
-          </span>
-        }
         title={data.name}
         description={data.description}
         actions={
@@ -108,7 +101,7 @@ function LibraryView({ id }: { id: string }) {
         }
       />
 
-      <div role="search" className="ui-filters mb-6 flex flex-col gap-3 sm:flex-row">
+      <div role="search" className="mb-6 flex flex-col gap-3 sm:flex-row">
         <div className="relative flex-1 sm:max-w-md">
           <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
           <input

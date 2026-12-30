@@ -121,7 +121,7 @@ export default function JobsPage() {
                       <span className="text-xs text-muted tabular-nums">{job.progress}%</span>
                     </div>
                   )}
-                  {job.error && <p className="text-sm break-words text-[#ff8a98]">{job.error}</p>}
+                  {job.error && <p className="text-sm break-words text-danger-text">{job.error}</p>}
                   {summary && <p className="text-sm">{summary}</p>}
                   <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
                     <span>Tentativas: {job.attempts}</span>

@@ -97,3 +97,21 @@ test('a API usa o host configurado', () => {
   const main = readFileSync(join(root, 'apps/api/src/main.ts'), 'utf8');
   assert.match(main, /app\.listen\(env\.port, env\.host\)/);
 });
+
+test('código de configuração: automático fora do loopback, dispensado em loopback, fixo se informado', () => {
+  const code = (extra, container = false) => loadEnv({ ...base, ...extra }, container).setupCode;
+  assert.equal(code({}), null);
+  assert.equal(code({ NEXORA_HOST: '127.0.0.13' }), null);
+  assert.equal(code({ NEXORA_HOST: '0.0.0.0' }), 'auto');
+  assert.equal(code({}, true), 'auto');
+  assert.equal(code({ NEXORA_SETUP_CODE: 'off' }, true), null);
+  assert.equal(code({ NEXORA_SETUP_CODE: 'MEU-CODIGO-1' }), 'MEU-CODIGO-1');
+  assert.throws(() => code({ NEXORA_SETUP_CODE: '1234' }), /ao menos 8/);
+});
+
+test('Swagger só fora de produção, salvo pedido explícito', () => {
+  const docs = (extra) => loadEnv({ ...base, ...extra }, false).apiDocs;
+  assert.equal(docs({}), true);
+  assert.equal(docs({ NODE_ENV: 'production' }), false);
+  assert.equal(docs({ NODE_ENV: 'production', NEXORA_API_DOCS: 'true' }), true);
+});

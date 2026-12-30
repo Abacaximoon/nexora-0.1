@@ -36,7 +36,7 @@ function NavItem({
       className={cn(
         'ui-nav-item relative flex min-h-11 items-center gap-3 rounded-md px-3 text-sm font-medium transition-colors md:min-h-10',
         isActive
-          ? 'ui-nav-active bg-surface text-fg before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-accent'
+          ? 'bg-surface-2 text-fg'
           : 'text-muted hover:bg-surface hover:text-fg',
       )}
     >
@@ -98,7 +98,7 @@ export function NavigationList({ onNavigate }: { onNavigate?: () => void }) {
           <SectionLabel id={`${id}-libraries`}>Bibliotecas</SectionLabel>
           {libraries.isPending && <Skeleton className="mx-2 h-9" />}
           {libraries.isError && (
-            <button type="button" onClick={() => void libraries.refetch()} className="min-h-10 w-full rounded-md px-3 text-left text-xs text-[#ff8a98] hover:bg-surface">
+            <button type="button" onClick={() => void libraries.refetch()} className="min-h-10 w-full rounded-md px-3 text-left text-xs text-danger-text hover:bg-surface">
               Falha ao listar. Tentar de novo
             </button>
           )}

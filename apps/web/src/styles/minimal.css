@@ -1,409 +1,101 @@
-/*
- * Acabamento da interface Minimalista (o desenho da Beta 3). Tudo parte de :root[data-ui='minimal']
- * para não alcançar a Beta nem as miniaturas do seletor de interfaces.
- */
+/* Composição das telas: navegação, cabeçalhos, listas, player. Os tokens ficam em index.css. */
 
 /* Navegação */
-:root[data-ui='minimal'] .ui-rail-slot {
+.ui-rail-slot {
   width: 4.75rem;
-  transition: width 0.25s ease;
+  transition: width 0.2s ease;
 }
-:root[data-ui='minimal'] .ui-rail-slot[data-pinned='true'] {
-  width: 16rem;
+.ui-rail-slot[data-pinned='true'] {
+  width: 15rem;
 }
-:root[data-ui='minimal'] .ui-rail {
-  width: 16rem;
-  transition:
-    width 0.25s ease,
-    box-shadow 0.25s ease;
+.ui-rail {
+  width: 15rem;
+  transition: width 0.2s ease;
 }
-:root[data-ui='minimal'] .ui-rail[data-rail='true'] {
+.ui-rail[data-rail='true'] {
   width: 4.75rem;
 }
-:root[data-ui='minimal'] .ui-rail[data-floating='true'] {
-  background-color: color-mix(in srgb, var(--color-bg-soft) 97%, transparent);
+.ui-rail[data-floating='true'] {
   box-shadow: var(--shadow-overlay);
 }
-:root[data-ui='minimal'] .ui-nav-item {
+.ui-nav-item {
   white-space: nowrap;
-  transition:
-    background-color 0.2s,
-    color 0.2s,
-    transform 0.2s;
-}
-:root[data-ui='minimal'] .ui-nav-item:hover {
-  transform: translateX(2px);
-}
-:root[data-ui='minimal'] .ui-nav-item.ui-nav-active svg {
-  color: #b9ccff;
-  filter: drop-shadow(0 0 6px rgb(137 92 255 / 0.8));
 }
 /* No trilho os nomes continuam acessíveis, apenas invisíveis. */
-:root[data-ui='minimal'] .ui-rail[data-rail='true'] .ui-nav-label {
+.ui-rail[data-rail='true'] .ui-nav-label {
   opacity: 0;
 }
 /* Títulos de seção viram divisores no trilho. */
-:root[data-ui='minimal'] .ui-rail[data-rail='true'] .ui-nav-section {
+.ui-rail[data-rail='true'] .ui-nav-section {
   overflow: hidden;
   white-space: nowrap;
   color: transparent;
-  background: linear-gradient(var(--color-line-strong), var(--color-line-strong)) 0.75rem 65% / 1.75rem 1px no-repeat;
+  border-top: 1px solid var(--color-line);
 }
-:root[data-ui='minimal'] .ui-rail[data-rail='true'] nav p:not(.ui-nav-section) {
+.ui-rail[data-rail='true'] nav p:not(.ui-nav-section) {
   visibility: hidden;
 }
-:root[data-ui='minimal'] .ui-nav-label {
-  transition: opacity 0.2s;
-}
-:root[data-ui='minimal'] .ui-search {
-  background: color-mix(in srgb, var(--color-surface) 70%, transparent);
+
+/* Cabeçalhos */
+.ui-page-header h1 {
+  font-size: clamp(1.75rem, 1.4rem + 1.6vw, 2.5rem);
+  font-weight: 700;
 }
 
-@media (max-width: 767px) {
-  :root[data-ui='minimal'] .ui-dock {
-    right: 0.75rem;
-    left: 0.75rem;
-    bottom: calc(0.5rem + env(safe-area-inset-bottom));
-    padding: 0.25rem;
-    border: 1px solid var(--color-line-strong);
-    border-radius: var(--radius-xl);
-    background: color-mix(in srgb, var(--color-bg-soft) 90%, transparent);
-    backdrop-filter: blur(14px);
-    box-shadow: var(--shadow-overlay);
-  }
-  :root[data-ui='minimal'] .ui-dock > * {
-    border-radius: var(--radius-lg);
-  }
-  :root[data-ui='minimal'] .ui-dock > [aria-current] {
-    background-image: linear-gradient(160deg, rgb(57 123 255 / 0.32), rgb(137 92 255 / 0.18));
-  }
-}
-
-/* Cabeçalhos e estados */
-:root[data-ui='minimal'] .ui-page-header h1 {
-  font-size: clamp(1.75rem, 1.2rem + 2.4vw, 2.75rem);
-  font-weight: 800;
-}
-:root[data-ui='minimal'] .ui-page-header > div:first-child::after {
-  content: '';
-  display: block;
-  width: 3.5rem;
-  height: 0.25rem;
-  margin-top: 0.75rem;
-  border-radius: 999px;
-  background: linear-gradient(90deg, var(--color-brand), var(--color-violet));
-}
-:root[data-ui='minimal'] .ui-empty {
-  border-style: solid;
-  border-color: var(--color-line);
-  border-radius: var(--radius-xl);
-  background: radial-gradient(30rem 14rem at 50% 0%, rgb(137 92 255 / 0.18), transparent 70%), var(--color-bg-soft);
-}
-:root[data-ui='minimal'] .ui-error {
-  border-radius: var(--radius-xl);
-  background: rgb(240 82 101 / 0.07);
-}
-:root[data-ui='minimal'] .ui-filters {
-  padding: 0.875rem;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-xl);
-  background: color-mix(in srgb, var(--color-bg-soft) 75%, transparent);
-}
-
-/* Cards e carrosséis */
-:root[data-ui='minimal'] .ui-card-art {
-  border-radius: var(--radius-lg);
-  transition:
-    transform 0.25s ease,
-    box-shadow 0.25s ease,
-    border-color 0.25s ease;
-}
-:root[data-ui='minimal'] .ui-card a:focus-visible .ui-card-art {
-  transform: translateY(-4px) scale(1.04);
-  border-color: #a9c4ff;
-  box-shadow: 0 14px 30px rgb(60 40 160 / 0.5);
-}
-/* Realce só onde há ponteiro: no toque o card não "gruda" ampliado. */
-@media (hover: hover) {
-  :root[data-ui='minimal'] .ui-card a:hover .ui-card-art {
-    transform: translateY(-4px) scale(1.04);
-    border-color: #8ea0ff;
-    box-shadow: 0 14px 30px rgb(60 40 160 / 0.5);
-  }
-}
-:root[data-ui='minimal'] .ui-row-list {
-  margin-inline: -0.5rem;
-  padding: 0.625rem 0.5rem 1rem;
-  scroll-padding-inline: 0.5rem;
-}
-:root[data-ui='minimal'] .ui-row h2 {
-  font-size: 1.25rem;
-}
-
-/* Destaque */
-:root[data-ui='minimal'] .ui-hero-shade {
-  background:
-    linear-gradient(to top, var(--color-bg) 0%, rgb(7 10 24 / 0.82) 40%, rgb(7 10 24 / 0.15) 85%),
-    linear-gradient(to right, rgb(7 10 24 / 0.75), transparent 70%);
-}
-
-/* Detalhe */
-:root[data-ui='minimal'] .ui-detail-hero {
-  border-bottom-left-radius: var(--radius-xl);
-  border-bottom-right-radius: var(--radius-xl);
-}
-:root[data-ui='minimal'] .ui-detail-hero > div:last-child {
-  min-height: 34rem;
-}
-:root[data-ui='minimal'] .ui-detail-poster {
-  border-radius: var(--radius-xl);
-  box-shadow: 0 20px 50px rgb(40 20 120 / 0.55);
-}
-
-/* Listas de episódios e histórico */
-:root[data-ui='minimal'] .ui-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.625rem;
-}
-:root[data-ui='minimal'] .ui-list > li {
-  padding: 0.875rem;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--color-surface) 55%, transparent);
-  transition:
-    background-color 0.2s,
-    border-color 0.2s;
-}
-:root[data-ui='minimal'] .ui-list > li:is(:hover, :focus-within) {
-  border-color: var(--color-line-strong);
-  background: var(--color-surface);
-}
-
-/* Envios, progresso, diálogos e notificações */
-:root[data-ui='minimal'] .ui-dialog {
-  background: radial-gradient(26rem 12rem at 100% 0%, rgb(137 92 255 / 0.16), transparent 70%), var(--color-bg-soft);
-}
-:root[data-ui='minimal'] .ui-transfer {
-  background: radial-gradient(26rem 16rem at 100% 0%, rgb(137 92 255 / 0.18), transparent 70%), var(--color-bg-soft);
-}
-:root[data-ui='minimal'] .ui-transfer-row {
-  animation: ui-rise 0.3s ease both;
-}
-:root[data-ui='minimal'] .ui-transfer-row[data-phase='completed'] > div:first-child > span {
-  animation: ui-pop 0.5s ease both;
-}
-:root[data-ui='minimal'] :is(.ui-transfer, .ui-transfer-row) .ui-progress[data-tone='info']:not([data-complete]) > * {
-  background-image: linear-gradient(90deg, var(--color-brand), var(--color-violet), #b9ccff, var(--color-brand));
-  background-size: 200% 100%;
-  animation: ui-flow 1.6s linear infinite;
-}
-:root[data-ui='minimal'] .ui-toast {
-  border-radius: var(--radius-lg);
-  animation: ui-rise 0.3s ease both;
-}
-
-/* Login */
-:root[data-ui='minimal'] .ui-login {
-  position: relative;
-  isolation: isolate;
-}
-:root[data-ui='minimal'] .ui-login::before,
-:root[data-ui='minimal'] .ui-login::after {
-  content: '';
-  position: fixed;
-  z-index: -1;
-  width: 60vmax;
-  height: 60vmax;
-  border-radius: 50%;
-  pointer-events: none;
-  animation: ui-drift 18s ease-in-out infinite alternate;
-}
-:root[data-ui='minimal'] .ui-login::before {
-  top: -30vmax;
-  left: -20vmax;
-  background: radial-gradient(closest-side, rgb(57 123 255 / 0.3), transparent);
-}
-:root[data-ui='minimal'] .ui-login::after {
-  right: -20vmax;
-  bottom: -30vmax;
-  background: radial-gradient(closest-side, rgb(137 92 255 / 0.32), transparent);
-  animation-delay: -9s;
-}
-:root[data-ui='minimal'] .ui-login form {
-  border-radius: var(--radius-xl);
-  background: color-mix(in srgb, var(--color-surface) 82%, transparent);
-  backdrop-filter: blur(18px);
-}
-
-/* Primeiro acesso */
-:root[data-ui='minimal'] .ui-welcome {
-  background:
-    radial-gradient(34rem 20rem at 100% 0%, rgb(137 92 255 / 0.28), transparent 70%),
-    radial-gradient(30rem 18rem at 0% 100%, rgb(57 123 255 / 0.22), transparent 70%), var(--color-bg-soft);
-}
-:root[data-ui='minimal'] .ui-drop {
-  border-color: var(--color-line-strong);
-  background: color-mix(in srgb, var(--color-surface) 60%, transparent);
-  transition:
-    border-color 0.2s,
-    background-color 0.2s,
-    transform 0.2s;
-}
-:root[data-ui='minimal'] .ui-drop:hover,
-:root[data-ui='minimal'] .ui-drop-over {
-  border-color: var(--color-violet);
-  background: var(--color-surface-2);
-}
-:root[data-ui='minimal'] .ui-drop-over {
-  transform: scale(1.01);
-}
-:root[data-ui='minimal'] .ui-float {
-  animation: ui-float 5s ease-in-out infinite;
-}
-
-/* Administração: abas em pílula e painéis amplos */
-:root[data-ui='minimal'] :is(.ui-admin-nav, .ui-tabs) {
-  gap: 0.375rem;
-  border-bottom: 0;
-  padding-block: 0.25rem 0.5rem;
-}
-:root[data-ui='minimal'] :is(.ui-admin-nav > a, .ui-tabs > button) {
+/* Em colunas com espaçamento próprio, o cabeçalho não soma o seu. */
+.flex-col > .ui-page-header {
   margin-bottom: 0;
-  border: 1px solid var(--color-line);
-  border-radius: 999px;
-  padding-inline: 1rem;
-  background: color-mix(in srgb, var(--color-surface) 55%, transparent);
-}
-:root[data-ui='minimal'] .ui-admin-nav > a[aria-current='page'],
-:root[data-ui='minimal'] .ui-tabs > button[data-state='active'] {
-  border-color: var(--accent);
-  color: var(--color-fg);
-  background: color-mix(in srgb, var(--accent) 22%, var(--color-surface));
-}
-:root[data-ui='minimal'] :is(.ui-admin, .ui-inbox-detail) .panel:not(.ui-rows),
-:root[data-ui='minimal'] .ui-inbox-detail {
-  border-radius: var(--radius-xl);
-}
-:root[data-ui='minimal'] .ui-metrics {
-  gap: 0.625rem;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-:root[data-ui='minimal'] .ui-metrics > div {
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--ui-panel-shadow);
 }
 
-/* Listas de registros viram cartões */
-:root[data-ui='minimal'] .ui-rows {
-  display: flex;
-  flex-direction: column;
-  gap: 0.625rem;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
+/* Capas: o realce é só o contorno, sem mover nem ampliar. */
+.ui-card-art {
+  border-radius: var(--radius-sm);
 }
-:root[data-ui='minimal'] .ui-rows > li {
-  overflow: hidden;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
-  box-shadow: var(--ui-panel-shadow);
-  transition: border-color 0.2s;
+.ui-card a:focus-visible .ui-card-art {
+  border-color: var(--color-fg);
 }
-:root[data-ui='minimal'] .ui-rows > li:is(:hover, :focus-within) {
-  border-color: var(--color-line-strong);
-}
-:root[data-ui='minimal'] .ui-rows > li:has([aria-current='true']) {
-  border-color: var(--accent);
-}
-:root[data-ui='minimal'] .ui-table thead {
-  background: var(--color-surface-2);
-}
-:root[data-ui='minimal'] .ui-table tbody tr:hover {
-  background: color-mix(in srgb, var(--color-surface-2) 60%, transparent);
-}
-:root[data-ui='minimal'] .skeleton {
-  border-radius: var(--radius-lg);
-  background: linear-gradient(100deg, var(--color-surface) 30%, var(--color-surface-2) 50%, var(--color-surface) 70%);
-  background-size: 200% 100%;
-  animation: ui-flow 1.6s linear infinite;
+@media (hover: hover) {
+  .ui-card a:hover .ui-card-art {
+    border-color: var(--color-fg);
+  }
 }
 
-/* Destaque escolhido pelo usuário na navegação */
-:root[data-ui='minimal'] .ui-nav-active {
-  background-image: linear-gradient(90deg, color-mix(in srgb, var(--accent) 30%, transparent), color-mix(in srgb, var(--accent) 10%, transparent));
+/* Início: a obra que a pessoa está vendo, com a imagem inteira e o texto ao lado. */
+.ui-resume {
+  display: grid;
+  gap: 1.25rem;
+}
+@media (min-width: 1024px) {
+  .ui-resume {
+    grid-template-columns: minmax(0, 1.75fr) minmax(18rem, 1fr);
+    align-items: end;
+    gap: 2.25rem;
+  }
+  .ui-resume[data-poster] {
+    grid-template-columns: 16rem minmax(0, 1fr);
+  }
+}
+.ui-resume[data-poster] .ui-resume-art {
+  max-width: 16rem;
 }
 
-/* Central de transferências */
-:root[data-ui='minimal'] .ui-transfer ul {
-  display: flex;
-  flex-direction: column;
-  gap: 0.625rem;
-  padding-top: 0.75rem;
+/* Detalhe da obra: escurece só o necessário para ler o título sobre a imagem. */
+.ui-detail-shade {
+  background: linear-gradient(to top, var(--color-bg) 4%, rgb(14 15 17 / 0.8) 45%, rgb(14 15 17 / 0.35));
 }
-:root[data-ui='minimal'] .ui-transfer-row {
-  padding: 0.75rem;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--color-surface) 75%, transparent);
+
+/* Avisos do servidor e transferências */
+.ui-transfer-row {
+  padding-block: 0.875rem;
+  border-top: 1px solid var(--color-line);
 }
 
 /* Player */
-:root[data-ui='minimal'] .ui-player-panel {
-  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
-  background: radial-gradient(20rem 10rem at 100% 0%, rgb(137 92 255 / 0.2), transparent 70%), var(--color-bg-soft);
-}
-:root[data-ui='minimal'] .ui-player-start .brand-gradient,
-:root[data-ui='minimal'] .ui-player-start button:first-child {
-  box-shadow: 0 12px 36px rgb(90 70 220 / 0.55);
-}
-:root[data-ui='minimal'] .ui-player button,
-:root[data-ui='minimal'] .ui-player-top a {
-  border-radius: 999px;
+.ui-player-panel {
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
 }
 @media (min-width: 640px) {
-  :root[data-ui='minimal'] .ui-player-panel {
-    border-radius: var(--radius-xl);
-  }
-  :root[data-ui='minimal'] .ui-player-bar {
-    right: 0.75rem;
-    bottom: 0.75rem;
-    left: 0.75rem;
-    padding-top: 0.5rem;
-    border: 1px solid var(--color-line-strong);
-    border-radius: var(--radius-xl);
-    background: color-mix(in srgb, var(--color-bg-soft) 82%, transparent);
-    backdrop-filter: blur(14px);
-  }
-}
-
-@keyframes ui-rise {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
-@keyframes ui-pop {
-  50% {
-    transform: scale(1.18);
-  }
-}
-@keyframes ui-flow {
-  to {
-    background-position: -200% 0;
-  }
-}
-@keyframes ui-drift {
-  to {
-    transform: translate(6vmax, 4vmax);
-  }
-}
-@keyframes ui-float {
-  50% {
-    transform: translateY(-8px);
+  .ui-player-panel {
+    border-radius: var(--radius-lg);
   }
 }

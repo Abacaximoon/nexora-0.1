@@ -32,9 +32,9 @@ const markup = (html: string) =>
   html.replace(/(radix-)?«r[0-9a-z]+»|(radix-)?:r[0-9a-z]+:/g, 'id').replace(/ style="opacity:[^"]*"/g, '');
 
 describe('as duas interfaces usam o mesmo entorno', () => {
-  it.each(['MINIMAL', 'BETA'] as const)('%s: menu lateral fixável, busca no topo e saudação', async (variant) => {
+  it.each(['MINIMAL', 'BETA'] as const)('%s: menu lateral fixável, busca no topo e título', async (variant) => {
     app({ variant });
-    expect(await screen.findByRole('heading', { level: 1, name: 'Olá, Pessoa' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Buscar no acervo' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^(Desafixar menu|Fixar menu aberto)$/ })).toBeInTheDocument();
   });
@@ -42,7 +42,7 @@ describe('as duas interfaces usam o mesmo entorno', () => {
   it('monta exatamente a mesma página na Beta e na Minimalista', async () => {
     const render = async (variant: 'MINIMAL' | 'BETA') => {
       const view = app({ variant });
-      await screen.findByRole('heading', { level: 1, name: 'Olá, Pessoa' });
+      await screen.findByRole('heading', { level: 1, name: 'Início' });
       await screen.findByRole('link', { name: /Biblioteca l/, current: false });
       const html = markup(view.container.innerHTML);
       view.unmount();

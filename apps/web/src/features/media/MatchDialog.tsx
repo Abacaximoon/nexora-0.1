@@ -127,7 +127,7 @@ export function MatchDialog<T>(props: MatchDialogProps<T>) {
                 <label
                   key={result.id}
                   className={cn(
-                    'panel flex cursor-pointer gap-3 p-3 hover:border-line-strong has-focus-visible:outline-2 has-focus-visible:outline-[#a9c4ff]',
+                    'panel flex cursor-pointer gap-3 p-3 hover:border-line-strong has-focus-visible:outline-2 has-focus-visible:outline-fg',
                     selected === result.id && 'border-accent! ring-1 ring-accent',
                   )}
                 >

@@ -1,7 +1,7 @@
 import { version } from '../../package.json';
 
 export const DEV_NOTICE =
-  'Esta é uma versão de desenvolvimento do Nexora. Algumas funcionalidades podem apresentar instabilidades ou sofrer alterações.';
+  'O Nexora ainda não chegou à versão 1.0. Faça uma cópia dos dados antes de atualizar.';
 
 /** Mesma regra de packages/config: "0.2.0-beta.1" -> "Nexora 0.2.0 Beta". */
 export function displayVersion(technical: string): string {

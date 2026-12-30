@@ -1,4 +1,4 @@
-import { Bookmark, Heart, Pencil, Play, ScanSearch } from 'lucide-react';
+import { Bookmark, Download, Heart, Pencil, Play, ScanSearch } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Button, buttonClass } from '@/components/ui/button';
@@ -11,7 +11,7 @@ import { Artwork } from '@/features/media/Artwork';
 import { EpisodeEditDialog, MediaEditDialog } from '@/features/media/EditDialogs';
 import { EpisodeList } from '@/features/media/EpisodeList';
 import { LooseEpisodes } from '@/features/media/LooseEpisodes';
-import { episodeCode, findContinueEpisode, getResumeDecision, orderSeasons, watchEpisodeLink } from '@/features/media/logic';
+import { downloadLink, episodeCode, findContinueEpisode, getResumeDecision, orderSeasons, watchEpisodeLink } from '@/features/media/logic';
 import { useMediaDetail, useSetFlag } from '@/features/media/queries';
 import { StaleNotice } from '@/features/media/StaleNotice';
 import { TechnicalSheet, versionLabel } from '@/features/media/TechnicalSheet';
@@ -25,7 +25,7 @@ import { TmdbItemPanel } from '@/features/tmdb/TmdbItemPanel';
 import { SeriesCoverGuide } from '@/features/tvmaze/SeriesCoverGuide';
 import { TvmazeAttribution } from '@/features/tvmaze/TvmazeAttribution';
 import { TvmazeItemPanel } from '@/features/tvmaze/TvmazeItemPanel';
-import { formatClock, formatDuration } from '@/lib/format';
+import { formatClock, formatDuration, plural } from '@/lib/format';
 import { useDocumentTitle } from '@/lib/hooks';
 import type { Episode, MediaDetail } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -96,7 +96,7 @@ function Detail({ media }: { media: MediaDetail }) {
   const chips = [
     media.year,
     !isSeries && media.runtimeMinutes ? formatDuration(media.runtimeMinutes * 60) : null,
-    isSeries && seasons.length ? `${seasons.filter((entry) => entry.number > 0).length || seasons.length} temporada(s)` : null,
+    isSeries && seasons.length ? plural(seasons.filter((entry) => entry.number > 0).length || seasons.length, 'temporada', 'temporadas') : null,
     media.contentRating,
     media.rating ? ratingLabel(media.rating) : null,
   ].filter(Boolean);
@@ -105,32 +105,30 @@ function Detail({ media }: { media: MediaDetail }) {
 
   return (
     <article>
-      <div className="ui-detail-hero relative -mx-4 -mt-6 mb-8 overflow-hidden bg-linear-to-br from-[#1a2442] via-bg-soft to-[#1f1836] sm:-mx-6 lg:-mx-10">
+      <div className="relative -mx-4 -mt-6 mb-8 overflow-hidden sm:-mx-6 lg:-mx-10">
         {media.backdropUrl && (
           <div aria-hidden className="absolute inset-0">
-            <Artwork src={media.backdropUrl} title={media.title} showTitle={false} className="opacity-45" />
+            <Artwork src={media.backdropUrl} title={media.title} showTitle={false} />
           </div>
         )}
-        {!media.backdropUrl && media.posterUrl && (
-          // Sem imagem de fundo: a Minimalista usa o próprio pôster desfocado.
-          <div aria-hidden className="absolute inset-0 hidden scale-110 opacity-40 blur-2xl minimal:block">
-            <Artwork src={media.posterUrl} title={media.title} showTitle={false} />
-          </div>
-        )}
-        <div aria-hidden className="absolute inset-0 bg-linear-to-t from-bg via-bg/70 to-bg/20" />
-        <div className="relative flex min-h-96 flex-col items-start justify-end gap-6 px-4 pt-16 pb-6 sm:flex-row sm:items-end sm:justify-start sm:px-6 lg:px-10">
-          <div className="ui-detail-poster aspect-2/3 w-36 shrink-0 overflow-hidden rounded-lg border border-line-strong bg-surface shadow-overlay sm:w-52">
+        {media.backdropUrl && <div aria-hidden className="ui-detail-shade absolute inset-0" />}
+        <div className={cn('relative flex flex-col items-start justify-end gap-6 px-4 pb-6 pt-10 sm:flex-row sm:items-end sm:justify-start sm:px-6 lg:px-10', media.backdropUrl && 'sm:min-h-[26rem]')}>
+          <div className="aspect-2/3 w-32 shrink-0 overflow-hidden rounded-sm bg-surface sm:w-48">
             <Artwork src={media.posterUrl} title={media.title} alt={`Pôster de ${media.title}`} />
           </div>
           <div className="min-w-0 max-w-3xl">
-            <h1 className="text-3xl font-extrabold break-words sm:text-4xl lg:text-5xl">{media.title}</h1>
+            <h1 className="text-4xl font-bold break-words sm:text-5xl lg:text-6xl">{media.title}</h1>
             {media.originalTitle && media.originalTitle !== media.title && <p className="mt-1 text-muted">{media.originalTitle}</p>}
             {media.tagline && <p className="mt-2 text-sm italic">{media.tagline}</p>}
-            <p className="mt-3 text-sm">{chips.join('  ·  ')}</p>
+            <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+              {chips.map((chip) => (
+                <span key={chip}>{chip}</span>
+              ))}
+            </p>
             <ul aria-label="Gêneros" className="mt-2 flex flex-wrap gap-1.5">
               {media.genres.map((genre) => (
                 <li key={genre}>
-                  <Link to={`/explore?genre=${encodeURIComponent(genre)}`} className="flex min-h-8 items-center rounded-full border border-line-strong bg-bg/60 px-3 text-xs hover:bg-surface-2">
+                  <Link to={`/explore?genre=${encodeURIComponent(genre)}`} className="flex min-h-8 items-center rounded-sm bg-surface-2/80 px-2.5 text-xs hover:bg-surface-2">
                     {genre}
                   </Link>
                 </li>
@@ -162,10 +160,16 @@ function Detail({ media }: { media: MediaDetail }) {
                 size="lg"
                 aria-pressed={media.isInWatchlist}
                 onClick={() => setFlag.mutate({ id: media.id, flag: 'watchlist', on: !media.isInWatchlist })}
-                icon={<Bookmark aria-hidden className={cn('size-5', media.isInWatchlist && 'fill-current text-[#9dbdff]')} />}
+                icon={<Bookmark aria-hidden className={cn('size-5', media.isInWatchlist && 'fill-current text-accent')} />}
               >
                 Minha lista
               </Button>
+              {file && !isSeries && can('media.download') && (
+                <a href={downloadLink(file.id)} download className={buttonClass('ghost', 'lg')}>
+                  <Download aria-hidden className="size-5" />
+                  Baixar
+                </a>
+              )}
               {canEdit && (
                 <Button size="lg" variant="ghost" onClick={() => setEditing(true)} icon={<Pencil aria-hidden className="size-5" />}>
                   Editar
@@ -204,7 +208,7 @@ function Detail({ media }: { media: MediaDetail }) {
       <div className={cn('mt-4 grid gap-10', !isSeries && version && 'lg:grid-cols-[minmax(0,1fr)_22rem]')}>
         <section aria-label="Sinopse" className="max-w-3xl">
           <SectionTitle>Sinopse</SectionTitle>
-          <p className="leading-relaxed whitespace-pre-line text-fg/90">{media.overview || 'Sem sinopse cadastrada.'}</p>
+          <p className="leading-relaxed whitespace-pre-line text-fg/90">{media.overview || (canEdit ? 'Esta obra ainda não tem sinopse. Use Editar para escrever uma.' : 'Esta obra ainda não tem sinopse.')}</p>
           <p className="mt-4 text-sm text-muted">
             Biblioteca:{' '}
             <Link to={`/libraries/${media.libraryId}`} className="underline">
@@ -264,7 +268,7 @@ function Detail({ media }: { media: MediaDetail }) {
             </div>
           )}
           {season && season.episodes.length ? (
-            <EpisodeList episodes={season.episodes} canWatch={canWatch} onEdit={canEdit ? setEditingEpisode : undefined} />
+            <EpisodeList episodes={season.episodes} canWatch={canWatch} canDownload={can('media.download')} onEdit={canEdit ? setEditingEpisode : undefined} />
           ) : (
             <p className="text-sm text-muted">Nenhum episódio indexado.</p>
           )}

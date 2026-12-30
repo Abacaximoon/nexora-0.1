@@ -6,7 +6,7 @@ import { DUPLICATE_POLICIES, type Page, type SessionUser } from '@nexora/shared'
 import type { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import { open, rename, rm, stat, statfs, writeFile } from 'node:fs/promises';
-import { can, visibleLibraries } from '../core/access';
+import { can, isAdministrator, visibleLibraries } from '../core/access';
 import { AuditService } from '../core/audit.service';
 import { ENV, type AppEnv } from '../core/env';
 import { AppError, badRequest, conflict, notFound } from '../core/errors';
@@ -123,6 +123,23 @@ export class UploadsService implements OnModuleInit {
     if ((await this.freeBytes()) < bytes + this.env.uploadReserveBytes) throw insufficient();
   }
 
+  /** Quanto cada pessoa pode enviar por dia. Envios cancelados ou que falharam não contam. */
+  private async assertDailyLimit(bytes: number, user: SessionUser): Promise<void> {
+    const limit = this.env.userDailyUploadBytes;
+    if (!limit || isAdministrator(user)) return;
+    const { _sum } = await this.prisma.uploadSession.aggregate({
+      _sum: { totalBytes: true },
+      where: {
+        userId: user.id,
+        status: { notIn: ['CANCELLED', 'FAILED'] },
+        createdAt: { gt: new Date(Date.now() - 86_400_000) },
+      },
+    });
+    if (Number(_sum.totalBytes ?? 0n) + bytes > limit) {
+      throw new AppError(429, 'UPLOAD_LIMIT_REACHED', 'Você atingiu o limite de envio das últimas 24 horas.');
+    }
+  }
+
   private async withLock<T>(id: string, run: () => Promise<T>): Promise<T> {
     if (this.locks.has(id)) {
       throw new AppError(423, 'UPLOAD_LOCKED', 'Este upload já está recebendo dados. Tente em instantes.');
@@ -186,6 +203,7 @@ export class UploadsService implements OnModuleInit {
       }
       mode = libraryId ? 'auto' : 'inbox';
     }
+    await this.assertDailyLimit(length, user);
     await this.assertSpace(length);
     if (libraryId && mode === 'auto') await this.destinations.prepare(libraryId, length);
 

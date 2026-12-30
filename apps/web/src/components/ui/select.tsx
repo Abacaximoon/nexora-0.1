@@ -45,7 +45,7 @@ export function Select({ value, onChange, options, placeholder, disabled, classN
                 key={option.value}
                 value={option.value}
                 disabled={option.disabled}
-                className="flex min-h-10 items-center justify-between gap-2 rounded-sm px-2.5 text-sm outline-none data-[disabled]:opacity-40 data-[highlighted]:bg-brand/25"
+                className="flex min-h-10 items-center justify-between gap-2 rounded-sm px-2.5 text-sm outline-none data-[disabled]:opacity-40 data-[highlighted]:bg-accent/25"
               >
                 <RadixSelect.ItemText>{option.label}</RadixSelect.ItemText>
                 <RadixSelect.ItemIndicator>

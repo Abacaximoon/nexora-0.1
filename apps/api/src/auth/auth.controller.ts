@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Patch, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Req, Res } from '@nestjs/common';
 import { ApiCookieAuth, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
 import {
   ACCENT_COLORS,
@@ -33,6 +33,14 @@ export class LoginDto {
 
   @ApiPropertyOptional({ maxLength: 120 }) @Optional() @Trim() @IsString() @MaxLength(120)
   deviceName?: string;
+}
+
+export class ChangePasswordDto {
+  @ApiProperty() @IsString() @MinLength(1) @MaxLength(128)
+  currentPassword: string;
+
+  @ApiProperty() @IsString() @MaxLength(128)
+  newPassword: string;
 }
 
 /** Devolve a grafia canônica da paleta; o que estiver fora dela segue para a validação. */
@@ -122,6 +130,53 @@ export class AuthController {
   @Get('me')
   me(@CurrentUser() auth: AuthContext) {
     return { user: auth.user };
+  }
+
+  /** Encerra as outras sessões da conta. */
+  @ApiCookieAuth()
+  @Post('password')
+  @HttpCode(204)
+  password(@Body() body: ChangePasswordDto, @CurrentUser() auth: AuthContext, @Req() request: Request) {
+    return this.auth.changePassword(auth, body.currentPassword, body.newPassword, request.ip);
+  }
+
+  @ApiCookieAuth()
+  @Get('sessions')
+  ownSessions(@CurrentUser() auth: AuthContext) {
+    return this.sessions.listOwn(auth);
+  }
+
+  /** Sai de todos os outros aparelhos. */
+  @ApiCookieAuth()
+  @Delete('sessions')
+  @HttpCode(204)
+  async revokeOthers(@CurrentUser() auth: AuthContext, @Req() request: Request) {
+    const revoked = await this.sessions.revokeOwn(auth);
+    await this.audit.record({
+      action: 'auth.sessions_revoked',
+      userId: auth.user.id,
+      ip: request.ip,
+      details: { revoked },
+    });
+  }
+
+  @ApiCookieAuth()
+  @Delete('sessions/:id')
+  @HttpCode(204)
+  async revokeOwn(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() auth: AuthContext,
+    @Req() request: Request,
+  ) {
+    // Sessão de outra conta, encerrada ou atual responde igual: não revela o que existe.
+    if (!(await this.sessions.revokeOwn(auth, id))) throw notFound('Sessão não encontrada.');
+    await this.audit.record({
+      action: 'session.revoked',
+      userId: auth.user.id,
+      ip: request.ip,
+      targetType: 'Session',
+      targetId: id,
+    });
   }
 
   /** Cada usuário altera somente as próprias preferências. */

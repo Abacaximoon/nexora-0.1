@@ -61,7 +61,7 @@ describe('alteração de preferência', () => {
   const change = async (body: object) => {
     const upsert = vi.fn(async ({ update }: { update: Record<string, unknown> }) => ({
       uiVariant: update.uiVariant ?? null,
-      accentColor: update.accentColor ?? '#32D296',
+      accentColor: update.accentColor ?? '#9CCB9A',
       reduceMotion: update.reduceMotion ?? true,
     }));
     const prisma = { ...settings('BETA'), userPreference: { upsert } };
@@ -72,9 +72,9 @@ describe('alteração de preferência', () => {
   };
 
   it('grava cor e movimento sem tocar no que foi omitido', async () => {
-    const { data, preferences } = await change({ accentColor: '#895cff', reduceMotion: true });
-    expect(data).toEqual({ uiVariant: undefined, accentColor: '#895CFF', reduceMotion: true });
-    expect(preferences).toMatchObject({ accentColor: '#895CFF', reduceMotion: true, uiVariant: 'BETA' });
+    const { data, preferences } = await change({ accentColor: '#8fbce6', reduceMotion: true });
+    expect(data).toEqual({ uiVariant: undefined, accentColor: '#8FBCE6', reduceMotion: true });
+    expect(preferences).toMatchObject({ accentColor: '#8FBCE6', reduceMotion: true, uiVariant: 'BETA' });
   });
 
   it('null volta aos padrões', async () => {
@@ -86,6 +86,7 @@ describe('alteração de preferência', () => {
     for (const body of [
       { accentColor: '#000000' },
       { accentColor: '#7c5cff' },
+      { accentColor: '#397BFF' },
       { accentColor: 1 },
       { reduceMotion: 'true' },
       { theme: 'light' },
@@ -101,7 +102,10 @@ describe('alteração de preferência', () => {
     };
     expect(await accentOf()).toBe(DEFAULT_ACCENT_COLOR);
     expect(await accentOf('#7c5cff')).toBe(DEFAULT_ACCENT_COLOR);
-    expect(await accentOf('#32D296')).toBe('#32D296');
+    // Paleta anterior à 0.3.0: o banco guarda o valor antigo e a leitura o traduz.
+    expect(await accentOf('#397BFF')).toBe(DEFAULT_ACCENT_COLOR);
+    expect(await accentOf('#32D296')).toBe('#9CCB9A');
+    expect(await accentOf('#F0A3AE')).toBe('#F0A3AE');
     const schema = readFileSync(join(__dirname, '../../../packages/database/prisma/schema.prisma'), 'utf8');
     expect(schema).toMatch(new RegExp(`accentColor\\s+String\\s+@default\\("${DEFAULT_ACCENT_COLOR}"\\)`));
   });

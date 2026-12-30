@@ -1,6 +1,6 @@
 {
   "name": "@nexora/media",
-  "version": "0.2.8",
+  "version": "0.3.0",
   "private": true,
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -10,6 +10,6 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@nexora/shared": "0.2.8"
+    "@nexora/shared": "0.3.0"
   }
 }

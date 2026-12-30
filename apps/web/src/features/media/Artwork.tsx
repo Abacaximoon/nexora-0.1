@@ -31,12 +31,11 @@ function ArtworkImage({ src, title, alt = '', showTitle = true, className }: Art
       aria-label={alt || undefined}
       aria-hidden={alt ? undefined : true}
       className={cn(
-        'flex size-full flex-col items-center justify-center gap-1 overflow-hidden bg-linear-to-br from-[#202a48] via-surface to-[#251d40] p-2 text-center',
+        'flex size-full items-end overflow-hidden bg-surface-2 p-3',
         className,
       )}
     >
-      <span className="font-display text-3xl font-extrabold text-fg/80">{[...title.trim()][0]?.toUpperCase() ?? '?'}</span>
-      {showTitle && <span className="line-clamp-3 text-xs text-muted">{title}</span>}
+      {showTitle && <span className="title-card line-clamp-4 text-xl leading-tight font-semibold break-words text-muted">{title}</span>}
     </div>
   );
 }

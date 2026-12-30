@@ -8,7 +8,7 @@ export function AdminLayout() {
   const can = useCan();
   return (
     <div className="ui-admin max-w-6xl">
-      <nav aria-label="Administração" className="ui-admin-nav mb-6 flex gap-1 overflow-x-auto border-b border-line">
+      <nav aria-label="Administração" className="mb-6 flex gap-1 overflow-x-auto border-b border-line md:hidden">
         {visibleAdminPages(can).map((page) => (
           <NavLink
             key={page.key}

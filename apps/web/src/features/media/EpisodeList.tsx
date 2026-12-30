@@ -1,4 +1,4 @@
-import { Check, Pencil, Play } from 'lucide-react';
+import { Check, Download, Pencil, Play } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Button, IconButton, buttonClass } from '@/components/ui/button';
 import { Badge, Progress } from '@/components/ui/display';
@@ -6,19 +6,21 @@ import { formatDate } from '@/lib/format';
 import type { Episode } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { Artwork } from './Artwork';
-import { watchEpisodeLink } from './logic';
+import { downloadLink, watchEpisodeLink } from './logic';
 
 export function EpisodeList({
   episodes,
   canWatch,
+  canDownload = false,
   onEdit,
 }: {
   episodes: Episode[];
   canWatch: boolean;
+  canDownload?: boolean;
   onEdit?: (episode: Episode) => void;
 }) {
   return (
-    <ol className="ui-list ui-episodes divide-y divide-line">
+    <ol className="divide-y divide-line">
       {episodes.map((episode) => {
         const title = episode.title || `Episódio ${episode.number}`;
         const unavailable = episode.availability === 'UNAVAILABLE';
@@ -69,6 +71,17 @@ export function EpisodeList({
                   <Play aria-hidden className="size-4" />
                   Assistir
                 </Link>
+              )}
+              {canDownload && episode.playableFileId && !unavailable && (
+                <a
+                  href={downloadLink(episode.playableFileId)}
+                  download
+                  aria-label={`Baixar episódio ${episode.number}`}
+                  title={`Baixar episódio ${episode.number}`}
+                  className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-fg md:size-10"
+                >
+                  <Download aria-hidden className="size-4" />
+                </a>
               )}
               {onEdit && (
                 <IconButton label={`Editar episódio ${episode.number}`} onClick={() => onEdit(episode)}>

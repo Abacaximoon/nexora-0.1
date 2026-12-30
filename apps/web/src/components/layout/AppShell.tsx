@@ -29,7 +29,7 @@ function useContextTitle(): string {
     return libraries.data?.find((library) => library.id === id)?.name ?? 'Biblioteca';
   }
   const admin = ADMIN_PAGES.find((page) => adminHref(page.path) === pathname);
-  return admin ? `Administração · ${admin.label}` : 'Nexora';
+  return admin ? admin.label : 'Nexora';
 }
 
 export function AppShell() {
@@ -54,9 +54,9 @@ export function AppShell() {
         >
           <motion.div
             key={pathname}
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.35, ease: 'easeOut' }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.15 }}
           >
             <Suspense fallback={<SkeletonList />}>
               <Outlet />

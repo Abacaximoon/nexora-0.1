@@ -93,7 +93,7 @@ const Row = memo(function Row({ item, onReselect, onCancel, onNavigate }: RowPro
           {phase === 'uploading' && eta !== null && ` · faltam ${formatDuration(eta)}`}
         </p>
       )}
-      {item.error && phase !== 'completed' && <p className="text-xs break-words text-[#ff8a98]">{item.error}</p>}
+      {item.error && phase !== 'completed' && <p className="text-xs break-words text-danger-text">{item.error}</p>}
       {actions.reselect && (
         <p className="text-xs text-muted">
           O navegador não guarda arquivos entre recarregamentos: selecione o mesmo arquivo para retomar.
@@ -279,6 +279,17 @@ export function TransferCenter({
   const canPause = owned.some((item) => item.phase === 'uploading' || item.phase === 'queued');
   const canResume = owned.some((item) => item.phase === 'paused' && item.hasFile);
   const cancellable = owned.filter((item) => actionsFor(item).cancel && item.phase !== 'failed').length;
+  const details = (
+    [
+      ['uploading', 'enviando'],
+      ['queued', 'na fila'],
+      ['processing', 'processando'],
+      ['failed', 'com falha'],
+    ] as const
+  )
+    .filter(([phase]) => count(phase) > 0)
+    .map(([phase, label]) => `${count(phase)} ${label}`)
+    .join(', ');
   const summary = `${pending} ${pending === 1 ? 'pendente' : 'pendentes'}`;
 
   return (
@@ -340,8 +351,7 @@ export function TransferCenter({
                 </>
               )}
               <p role="status" className="text-xs text-muted">
-                {summary}: {count('uploading')} enviando · {count('queued')} na fila · {count('processing')} processando ·{' '}
-                {count('failed')} com falha
+                {details || 'Nada em andamento'}
               </p>
               <div className="flex flex-wrap gap-2">
                 {canPause && (

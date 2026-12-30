@@ -53,5 +53,5 @@ export const DEFAULT_ROLES: readonly DefaultRole[] = [
     permissions: ['library.view', 'playback.watch', 'media.upload', 'media.download'],
   },
   { name: 'Guest', description: 'Convidado', permissions: ['library.view', 'playback.watch'] },
-  { name: 'Kids', description: 'Perfil infantil', permissions: ['library.view', 'playback.watch'] },
+  { name: 'Kids', description: 'Só vê as bibliotecas liberadas para este papel; não filtra por classificação indicativa', permissions: ['library.view', 'playback.watch'] },
 ];

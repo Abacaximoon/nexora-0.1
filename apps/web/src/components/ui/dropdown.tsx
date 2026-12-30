@@ -53,7 +53,7 @@ export function DropdownItem({ className, onPointerUp, ...props }: ComponentProp
         if (event.button !== 0 || event.ctrlKey) event.preventDefault();
       }}
       className={cn(
-        'flex min-h-10 cursor-pointer items-center gap-2.5 rounded-sm px-2.5 text-sm outline-none data-[highlighted]:bg-brand/25',
+        'flex min-h-10 cursor-pointer items-center gap-2.5 rounded-sm px-2.5 text-sm outline-none data-[highlighted]:bg-accent/25',
         className,
       )}
       {...props}

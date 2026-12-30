@@ -28,7 +28,7 @@ function Buttons() {
         {active > 0 && (
           <span
             aria-hidden
-            className="pointer-events-none absolute -top-0.5 -right-0.5 flex min-w-5 items-center justify-center rounded-full bg-[#2560d8] px-1 text-xs font-bold text-white tabular-nums"
+            className="pointer-events-none absolute -top-0.5 -right-0.5 flex min-w-5 items-center justify-center rounded-full bg-accent px-1 text-xs font-bold text-on-accent tabular-nums"
           >
             {active}
           </span>

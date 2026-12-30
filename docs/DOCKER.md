@@ -1,37 +1,60 @@
 # Docker
 
-A árvore atual é a **`0.2.8`** (motor de metadados multi-provedor **sem chave** — AniList/Jikan/Kitsu/Wikidata+Wikipédia —, animes e miniaturas representativas por FFmpeg; migração **aditiva** `20270103000000_metadata_engine`). **A 0.2.8 não foi publicada**: não há release no GitHub nem imagem no GHCR (`ghcr.io/abacaximoon/nexora:v0.2.8` **não existe**) — a via desta versão é o **(a) build local** da imagem a partir do código, com o
-`compose.yaml` da raiz (imagem `nexora:0.2.8`), via `docker compose` ou Dockge. Histórico publicado: release de referência [v0.2.7](https://github.com/Abacaximoon/nexora-0.1/releases/tag/v0.2.7) e imagem `ghcr.io/abacaximoon/nexora:v0.2.7` (há `:latest`), linux/amd64; imagens públicas `v0.2.6`/`:latest` (run [52453243396](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52453243396): inspeção, smoke e stack isolada no runner; digest `sha256:6e7abb…32d4b`) e `v0.2.5` (run [52443560893](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52443560893); digest `sha256:5a4334…6b34df`) — ver [Atualização pela imagem pública](#atualização-pela-imagem-pública-do-ghcr-025-sem-login).
-Histórico: a **Beta 3** (`0.2.0-beta.3`) teve imagem no GHCR **privado** do projeto (tags `v0.2.0-beta.3` e `latest`; depois também em cópia pública) — ver
-[Atualização pelo GHCR privado](#atualização-pelo-ghcr-privado-imagem-pronta); esse caminho histórico **não** é a via da 0.2.6.
-São 4 serviços (`nexora`, `nexora-worker`, `postgres`, `redis`); só a porta 8585 é publicada — e,
-por padrão, **apenas no próprio servidor** (loopback).
+Guia de instalação e operação da **0.3.0**. A imagem é compilada na sua máquina a partir do código, com o `compose.yaml` da raiz.
 
-**Estado:** a stack **nunca foi subida em Docker neste host**, em nenhuma árvore 0.2. Histórico (28/12/2026, Beta 3):
-a imagem foi compilada e inspecionada na CI ([run 52357405215](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52357405215)) e publicada no pacote privado com subida de uma stack de teste no runner Linux ([run 52363117144](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52363117144)). Na `0.2.5`, a CI do envio (run 52439880882) compila a imagem sem publicar; a **publicação** veio do workflow manual (run 52443560893, 29/12/2026), que inspecionou camadas, rodou smoke e subiu uma **stack isolada (API/worker/SPA) no runner** — mas a stack **no host do usuário** e o **upgrade real com dados da 0.1** continuam sem teste; essas validações de runner não simulam uma atualização com os dados do seu servidor. Na **`0.2.6`** (29/12/2026, histórico): publicada (release `v0.2.6`, tag `e322131`; imagens `nexora:v0.2.6`/`:latest` no GHCR público — run [52453243396](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52453243396): inspeção da imagem, smoke e stack isolada API/worker/SPA **no runner**); **CI do envio verde** (run [52452394806](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52452394806): **integração 296/0 com TMDB simulado**, 19 E2E, auditoria de produção sem críticas); cobertura local registrada em `TASKS.md`. Nada foi exercitado com credencial TMDB real. Na **`0.2.7`** (histórico): validação inicial (suítes, integração com provedores simulados, E2E com API local real) registrada em `TASKS.md`; **provedores contra os serviços reais (fora os pontos registrados) e a subida no servidor do usuário não foram validados**. Na **`0.2.8`** (29/12/2026): validação local registrada em `TASKS.md` (suítes; integração com PostgreSQL/Redis/FFmpeg/API/worker reais e **provedores do motor simulados em loopback**; E2E com API/worker reais; sondas reais pontuais de AniList, Kitsu e Wikidata/Wikipédia) — **Jikan não foi validado ao vivo** (host inacessível nesta rede) e **TMDB real segue não validado**; a **imagem 0.2.8 não foi publicada** (sem GHCR/release) e a **subida da stack no servidor do usuário não foi testada** nesta rodada.
+São 4 serviços: `nexora` (API e interface), `nexora-worker` (processamento), `postgres` e `redis`. Só a porta 8585 é publicada.
 
 ## Requisitos
 
-- Docker + Compose v2 (ou Dockge) em host Linux (ou Docker Desktop); FFmpeg/FFprobe vão na imagem.
-- Acesso à internet no primeiro build (imagens base, pacotes apt e npm).
+- Docker com Compose v2 (ou Dockge) em Linux, ou Docker Desktop. O FFmpeg já vai na imagem.
+- Internet na primeira compilação.
 
 ## Passo a passo
 
-1. Obtenha o código do repositório no servidor. No Dockge, coloque-o na pasta da stack: o build
-   precisa do código, não apenas do `compose.yaml`.
-2. Crie o `.env` ao lado do `compose.yaml` (`node scripts/generate-env.mjs`, ou à mão).
-   Obrigatórios: `POSTGRES_PASSWORD` e `REDIS_PASSWORD`, distintos, aleatórios e em hexadecimal.
-3. Opcionais: `NEXORA_DATA_PATH` (padrão `./data`), `NEXORA_PORT` (8585), `PUID`/`PGID` (1000), `TZ` e, para metadados externos, `NEXORA_TMDB_CREDENTIAL` (token de leitura v4 ou chave v3 da **sua** conta TMDB; vazio = informe pelo painel **Administração → Metadados**; o **TVmaze não usa credencial** — só consentimento no mesmo painel). **Nunca versione o `.env`**; nada sai ao TMDB/TVmaze sem o consentimento dado no painel.
-4. Suba: `docker compose up -d --build`.
-5. Acesse `http://127.0.0.1:8585` no próprio servidor. A primeira pessoa a concluir o assistente
-   vira administradora. Mantenha `NEXORA_BIND_ADDRESS` no padrão local pelo menos durante a configuração e a avaliação inicial.
-   O botão **"Pular configuração (modo de teste)"** do assistente vem **desligado** no Docker: o
-   Compose repassa `NEXORA_SETUP_SKIP: ${NEXORA_SETUP_SKIP:-false}` e o contêiner roda com
-   `NODE_ENV=production`. Só habilite (`NEXORA_SETUP_SKIP=true`) em **teste isolado e local** —
-   num servidor exposto, **qualquer visitante poderia criar um administrador** antes do setup.
+1. Coloque o código no servidor. No Dockge, ele vai na pasta da stack: a compilação precisa do código, não só do `compose.yaml`.
+2. Crie o `.env` ao lado do `compose.yaml`, com `node scripts/generate-env.mjs` ou, sem Node.js:
 
-Para parar sem perder dados: **Stop** na stack (ou `docker compose down`). `docker compose down -v`
-apaga os volumes nomeados, inclusive o banco (não apaga `NEXORA_DATA_PATH`).
+   ```sh
+   # Linux e macOS
+   docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/app" -w /app node:24-bookworm-slim node scripts/generate-env.mjs
+
+   # Windows (PowerShell)
+   docker run --rm -v "${PWD}:/app" -w /app node:24-bookworm-slim node scripts/generate-env.mjs
+   ```
+
+   À mão, bastam `POSTGRES_PASSWORD` e `REDIS_PASSWORD`, diferentes, longas e só com letras e números. Nunca publique o `.env`.
+3. Suba com `docker compose up -d --build`.
+4. Rode `docker compose logs nexora` e copie o código da linha `Código para configurar este servidor`. Ele muda se o contêiner reiniciar; vale sempre o último. No Dockge, o log aparece na própria stack.
+5. Abra `http://IP-DO-SERVIDOR:8585`, digite o código e siga o assistente.
+
+Para usar só na própria máquina, defina `NEXORA_BIND_ADDRESS=127.0.0.1`. Se outros aparelhos não abrirem a página, libere a porta no firewall do servidor.
+
+"Pular configuração", para testes, vem desligado (`NEXORA_SETUP_SKIP`). Ligado, também pede o código.
+
+Para parar sem perder dados, use `docker compose down`. Com `-v`, o comando apaga os volumes, inclusive o banco (não apaga `NEXORA_DATA_PATH`).
+
+## HTTPS na rede local
+
+O `compose.https.yaml` põe o [Caddy](https://caddyserver.com) na frente do Nexora, com um certificado criado por ele mesmo. Exige Docker Compose 2.24.4 ou mais novo e as portas 80 e 443 livres.
+
+1. No `.env`, defina `NEXORA_HTTPS_HOST` com o endereço que as pessoas digitam, como `192.168.0.150`. O IP do servidor precisa ser fixo.
+2. Suba com `docker compose -f compose.yaml -f compose.https.yaml up -d --build`.
+3. Abra `https://192.168.0.150`. A porta 8585 deixa de ser publicada.
+
+O navegador avisa que não conhece o certificado. A conexão já é criptografada, mas, para tirar o aviso e ter certeza de que é o seu servidor, instale a autoridade do Caddy como confiável em cada aparelho:
+
+```sh
+docker compose -f compose.yaml -f compose.https.yaml cp caddy:/data/caddy/pki/authorities/local/root.crt nexora-ca.crt
+```
+
+## Upgrade para a 0.3.0
+
+1. Faça a cópia de segurança descrita em [Backup](#backup-ainda-sem-rotina-no-produto) e guarde o `.env`.
+2. Se quiser manter o acesso só na própria máquina, ponha `NEXORA_BIND_ADDRESS=127.0.0.1` no `.env`: o padrão agora é a rede local.
+3. Atualize o código e rode `docker compose up -d --build`. A migração roda sozinha.
+4. Confira `version: 0.3.0` e `status: ok` em `/api/health`.
+
+A atualização não pede código de configuração: ele só vale para servidores ainda não configurados.
 
 ## Atualização pela imagem pública do GHCR (0.2.5, sem login)
 

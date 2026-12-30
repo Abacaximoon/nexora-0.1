@@ -1,4 +1,4 @@
-import { formatBytes, formatClock } from '@/lib/format';
+import { formatBytes, formatClock, plural } from '@/lib/format';
 import type { MediaVersionInfo } from '@/lib/types';
 import { languageName } from './logic';
 
@@ -17,7 +17,7 @@ export function TechnicalSheet({ version }: { version: MediaVersionInfo }) {
     [
       'Áudio',
       file?.audioTracks
-        .map((track) => [languageName(track.language), track.codec, track.channels ? `${track.channels} canais` : null].filter(Boolean).join(' '))
+        .map((track) => [languageName(track.language), track.codec, track.channels ? plural(track.channels, 'canal', 'canais') : null].filter(Boolean).join(' '))
         .join('; '),
     ],
     [

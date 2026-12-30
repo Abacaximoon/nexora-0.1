@@ -1,8 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { useVersionName } from '@/components/brand/VersionLabel';
 import { useContext, type ReactNode } from 'react';
+import { TriangleAlert } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { Badge, Card, SkeletonList } from '@/components/ui/display';
+import { buttonClass } from '@/components/ui/button';
+import { Badge, SkeletonList } from '@/components/ui/display';
 import { PageHeader, SectionTitle } from '@/components/ui/headers';
 import { ErrorState, Notice } from '@/components/ui/states';
 import { adminKeys } from '@/features/admin/queries';
@@ -11,39 +13,12 @@ import { useCan } from '@/features/auth/session';
 import { UploadContext } from '@/features/uploads/context';
 import { STORAGE_STATUS } from '@/features/libraries/meta';
 import { apiFetch } from '@/lib/api';
-import { formatBytes, formatDate, formatDuration } from '@/lib/format';
+import { formatBytes, formatDuration, plural } from '@/lib/format';
 import { useDocumentTitle } from '@/lib/hooks';
 import type { AdminOverview } from '@/lib/types';
-import { getErrorMessage } from '@/lib/utils';
+import { cn, getErrorMessage } from '@/lib/utils';
 
-const METRICS: Record<string, string> = {
-  users: 'Usuários',
-  activeSessions: 'Sessões ativas',
-  libraries: 'Bibliotecas',
-  movies: 'Filmes',
-  series: 'Séries',
-  episodes: 'Episódios',
-  mediaItems: 'Itens no acervo',
-  libraryItems: 'Itens no acervo',
-  storageTotalBytes: 'Capacidade total',
-  storageFreeBytes: 'Espaço livre',
-  storageUsedByMediaBytes: 'Usado por mídias',
-  activeUploads: 'Uploads ativos',
-  pendingJobs: 'Tarefas pendentes',
-  activePlaybackSessions: 'Reproduções ativas',
-};
-
-const NAMES: Record<string, string> = {
-  database: 'Banco de dados',
-  redis: 'Redis',
-  gpu: 'GPU',
-  transcoding: 'Transcodificação',
-  bandwidth: 'Banda',
-  loadAverage: 'Carga média',
-};
-
-const formatMetric = (key: string, value: number | null) =>
-  value == null ? 'Indisponível' : key.endsWith('Bytes') ? formatBytes(value) : value.toLocaleString('pt-BR');
+const NAMES: Record<string, string> = { database: 'Banco de dados', redis: 'Redis' };
 
 const SERVICE_STATUS = {
   up: { label: 'Operacional', tone: 'success' },
@@ -51,11 +26,38 @@ const SERVICE_STATUS = {
   down: { label: 'Fora do ar', tone: 'danger' },
 } as const;
 
+interface Issue {
+  tone: 'warning' | 'danger';
+  title: string;
+  text: string;
+  to?: string;
+}
+
+/** Só o que pede uma ação, do mais grave ao menos grave. */
+export function attention({ services, storage }: Pick<AdminOverview, 'services' | 'storage'>): Issue[] {
+  const issues: Issue[] = services
+    .filter((service) => service.status !== 'up')
+    .map((service) => ({
+      tone: 'danger',
+      title: `${NAMES[service.name] ?? service.name}: ${SERVICE_STATUS[service.status].label.toLowerCase()}`,
+      text: service.message ?? 'O serviço não respondeu.',
+    }));
+  for (const location of storage) {
+    const { name, status, totalBytes, freeBytes } = location;
+    if (status === 'MISSING' || status === 'UNAVAILABLE') {
+      issues.push({ tone: 'danger', title: `${name}: ${STORAGE_STATUS[status].label.toLowerCase()}`, text: 'Os vídeos desta pasta não podem ser assistidos agora.', to: '/admin/storage' });
+    } else if (totalBytes && freeBytes != null && (totalBytes - freeBytes) / totalBytes >= 0.9) {
+      issues.push({ tone: 'warning', title: `${name}: pouco espaço`, text: `Restam ${formatBytes(freeBytes)} de ${formatBytes(totalBytes)}.`, to: '/admin/storage' });
+    }
+  }
+  return issues.sort((a, b) => Number(b.tone === 'danger') - Number(a.tone === 'danger'));
+}
+
 function Definitions({ rows }: { rows: [string, ReactNode][] }) {
   return (
-    <dl className="divide-y divide-line text-sm">
+    <dl className="divide-y divide-line border-y border-line text-sm">
       {rows.map(([term, value]) => (
-        <div key={term} className="flex flex-wrap justify-between gap-2 py-2">
+        <div key={term} className="flex flex-wrap justify-between gap-2 py-2.5">
           <dt className="text-muted">{term}</dt>
           <dd className="tabular-nums">{value}</dd>
         </div>
@@ -80,108 +82,125 @@ export default function OverviewPage() {
 
   const { data } = overview;
   const { system } = data;
-  const links: Record<string, string | undefined> = { pendingJobs: '/admin/jobs' };
-  // Os envios em andamento ficam na central de Transferências, não na Caixa de entrada.
-  const actions: Record<string, (() => void) | undefined> = {
-    activeUploads: can('media.upload') ? uploads?.openCenter : undefined,
-  };
+  const { metrics } = data;
+  const issues = attention(data);
+  const count = (value: number | null | undefined) => (value == null ? 'Indisponível' : value.toLocaleString('pt-BR'));
+  const openTransfers = can('media.upload') ? uploads?.openCenter : undefined;
 
   return (
-    <div className="flex flex-col gap-8">
-      <PageHeader title="Visão geral" description={`${versionName} · no ar há ${formatDuration(data.uptimeSeconds)} (desde ${formatDate(data.startedAt)})`} />
+    <div className="flex flex-col gap-10">
+      <PageHeader title="Visão geral" description={`${versionName}, no ar há ${formatDuration(data.uptimeSeconds)}`} />
       {overview.isError && <Notice tone="warning">Exibindo os últimos dados recebidos. {getErrorMessage(overview.error)}</Notice>}
 
-      <section aria-label="Números do acervo">
-        <dl className="ui-metrics grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-3 lg:grid-cols-5">
-          {Object.entries(data.metrics).map(([key, value]) => (
-            <div key={key} className="relative flex flex-col-reverse justify-end bg-surface p-4 has-[a,button]:hover:bg-surface-2">
-              <dt className="text-xs text-muted">
-                {links[key] ? (
-                  // O link cobre o cartão inteiro.
-                  <Link to={links[key]} className="underline after:absolute after:inset-0">
-                    {METRICS[key] ?? key}
+      <section aria-labelledby="atencao">
+        <h2 id="atencao" className="text-lg font-semibold">
+          {issues.length ? 'Precisa de atenção' : 'Nada precisa de atenção'}
+        </h2>
+        {issues.length ? (
+          <ul className="mt-3 divide-y divide-line border-y border-line">
+            {issues.map((issue) => (
+              <li key={issue.title} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
+                <div className="flex min-w-0 items-start gap-3">
+                  <TriangleAlert aria-hidden className={cn('mt-0.5 size-4 shrink-0', issue.tone === 'danger' ? 'text-danger' : 'text-warning')} />
+                  <div className="min-w-0">
+                    <p className="font-medium break-words">{issue.title}</p>
+                    <p className="text-sm break-words text-muted">{issue.text}</p>
+                  </div>
+                </div>
+                {issue.to && (
+                  <Link to={issue.to} className={buttonClass('secondary', 'sm')}>
+                    Ver armazenamento
                   </Link>
-                ) : actions[key] ? (
-                  <button type="button" onClick={actions[key]} className="text-left underline after:absolute after:inset-0">
-                    {METRICS[key] ?? key}
-                  </button>
-                ) : (
-                  (METRICS[key] ?? key)
                 )}
-              </dt>
-              <dd className="font-display text-2xl font-bold tabular-nums">{formatMetric(key, value)}</dd>
-            </div>
-          ))}
-        </dl>
-        {data.notes.length > 0 && (
-          <ul className="mt-3 flex flex-col gap-1.5 text-sm">
-            {data.notes.map((note) => (
-              <li key={note.metric} className="flex flex-wrap items-baseline gap-2">
-                <Badge tone="warning">Indisponível</Badge>
-                <span className="font-medium">{NAMES[note.metric] ?? METRICS[note.metric] ?? note.metric}</span>
-                <span className="text-muted">{note.message.replace(/^Indisponível:\s*/, '')}</span>
               </li>
             ))}
           </ul>
+        ) : (
+          <p className="mt-1 text-sm text-muted">Serviços e discos respondem normalmente.</p>
         )}
       </section>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid items-start gap-10 lg:grid-cols-2">
         <section>
-          <SectionTitle>Sistema</SectionTitle>
-          <Card>
-            <Definitions
-              rows={[
-                ['Processador', `${system.cpuCores} núcleos`],
-                ['Carga média (1, 5, 15 min)', system.loadAverage ? system.loadAverage.map((value) => value.toFixed(2)).join(' · ') : 'Indisponível'],
-                ['Memória livre', `${formatBytes(system.memoryFreeBytes)} de ${formatBytes(system.memoryTotalBytes)}`],
-                ['Memória do processo', formatBytes(system.processMemoryRssBytes)],
-                ['Host ligado há', formatDuration(system.hostUptimeSeconds)],
-                ['Plataforma', `${system.platform}${system.isContainer ? ' (container)' : ''}`],
-                ['Node.js', system.nodeVersion],
-              ]}
-            />
-          </Card>
-        </section>
-        <section>
-          <SectionTitle>Serviços</SectionTitle>
-          <Card>
-            <ul className="divide-y divide-line">
-              {data.services.map((service) => (
-                <li key={service.name} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
-                  <div className="min-w-0">
-                    <p className="font-medium">{NAMES[service.name] ?? service.name}</p>
-                    {service.message && <p className="text-xs break-words text-muted">{service.message}</p>}
+          <SectionTitle>Discos</SectionTitle>
+          {data.storage.length === 0 ? (
+            <p className="text-sm text-muted">Nenhum local de armazenamento cadastrado.</p>
+          ) : (
+            <ul className="flex flex-col gap-6">
+              {data.storage.map((location) => (
+                <li key={location.locationId}>
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="font-medium break-words">{location.name}</h3>
+                    {location.status !== 'READY' && (
+                      <Badge tone={STORAGE_STATUS[location.status].tone}>{STORAGE_STATUS[location.status].label}</Badge>
+                    )}
                   </div>
-                  <div className="flex items-center gap-2">
-                    {service.latencyMs != null && <span className="text-xs text-muted tabular-nums">{service.latencyMs} ms</span>}
-                    <Badge tone={SERVICE_STATUS[service.status].tone}>{SERVICE_STATUS[service.status].label}</Badge>
-                  </div>
+                  <StorageUsage {...location} />
                 </li>
               ))}
             </ul>
-          </Card>
+          )}
+        </section>
+
+        <section>
+          <SectionTitle>Agora</SectionTitle>
+          <Definitions
+            rows={[
+              ['Assistindo', count(metrics.activePlaybackSessions)],
+              [
+                'Envios em andamento',
+                openTransfers ? (
+                  <button type="button" onClick={openTransfers} className="underline">
+                    {count(metrics.activeUploads)}
+                  </button>
+                ) : (
+                  count(metrics.activeUploads)
+                ),
+              ],
+              [
+                'Tarefas na fila',
+                <Link key="jobs" to="/admin/jobs" className="underline">
+                  {count(metrics.pendingJobs)}
+                </Link>,
+              ],
+              ['Aparelhos conectados', count(metrics.activeSessions)],
+            ]}
+          />
+        </section>
+
+        <section>
+          <SectionTitle>Acervo</SectionTitle>
+          <Definitions
+            rows={[
+              ['Filmes', count(metrics.movies)],
+              ['Séries', `${count(metrics.series)} (${plural(metrics.episodes ?? 0, 'episódio', 'episódios')})`],
+              ['Bibliotecas', count(metrics.libraries)],
+              ['Usuários', count(metrics.users)],
+              ['Espaço usado pelos vídeos', formatBytes(metrics.storageUsedByMediaBytes)],
+            ]}
+          />
+        </section>
+
+        <section>
+          <SectionTitle>Servidor</SectionTitle>
+          <Definitions
+            rows={[
+              ...data.services.map((service): [string, ReactNode] => [
+                NAMES[service.name] ?? service.name,
+                `${SERVICE_STATUS[service.status].label}${service.latencyMs != null ? `, ${service.latencyMs} ms` : ''}`,
+              ]),
+              ['Processador', plural(system.cpuCores, 'núcleo', 'núcleos')],
+              ...(system.loadAverage
+                ? [['Carga (1, 5 e 15 min)', system.loadAverage.map((value) => value.toFixed(2)).join('  ')] as [string, ReactNode]]
+                : []),
+              ['Memória livre', `${formatBytes(system.memoryFreeBytes)} de ${formatBytes(system.memoryTotalBytes)}`],
+              ['Memória do Nexora', formatBytes(system.processMemoryRssBytes)],
+              ['Máquina ligada há', formatDuration(system.hostUptimeSeconds)],
+              ['Plataforma', `${system.platform}${system.isContainer ? ', em contêiner' : ''}, Node.js ${system.nodeVersion}`],
+            ]}
+          />
         </section>
       </div>
-
-      <section>
-        <SectionTitle>Armazenamento</SectionTitle>
-        {data.storage.length === 0 ? (
-          <p className="text-sm text-muted">Nenhum local de armazenamento cadastrado.</p>
-        ) : (
-          <div className="grid gap-4 md:grid-cols-2">
-            {data.storage.map((location) => (
-              <Card key={location.locationId}>
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="font-semibold break-words">{location.name}</h3>
-                  <Badge tone={STORAGE_STATUS[location.status].tone}>{STORAGE_STATUS[location.status].label}</Badge>
-                </div>
-                <StorageUsage {...location} />
-              </Card>
-            ))}
-          </div>
-        )}
-      </section>
     </div>
   );
 }

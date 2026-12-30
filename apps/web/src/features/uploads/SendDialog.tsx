@@ -187,7 +187,7 @@ export function SendDialog({
               <input
                 type="radio"
                 name="upload-mode"
-                className="mt-0.5 size-4 shrink-0 accent-brand"
+                className="mt-0.5 size-4 shrink-0 accent-accent"
                 checked={mode === value}
                 disabled={value === 'auto' && !canAuto}
                 onChange={() => setWantAuto(value === 'auto')}

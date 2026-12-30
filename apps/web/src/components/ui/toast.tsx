@@ -23,7 +23,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   const push = useCallback((tone: ToastTone, title: string, description?: string) => {
     const id = ++nextId.current;
-    setToasts((current) => [...current.slice(-3), { id, tone, title, description }]);
+    setToasts((current) => [...current.slice(-1), { id, tone, title, description }]);
   }, []);
 
   const api = useMemo<ToastApi>(
@@ -42,10 +42,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <RadixToast.Root
             key={toast.id}
             type={toast.tone === 'error' ? 'foreground' : 'background'}
+            duration={toast.tone === 'error' ? 8000 : 3500}
             onOpenChange={(open) => {
               if (!open) setToasts((current) => current.filter((item) => item.id !== toast.id));
             }}
-            className="ui-toast flex items-start gap-3 rounded-lg border border-line-strong bg-surface-2 p-3 pl-4 shadow-overlay"
+            className="ui-toast flex items-start gap-3 rounded-md border border-line-strong bg-surface-2 py-1 pr-1 pl-4 shadow-overlay"
           >
             {toast.tone === 'success' ? (
               <CircleCheck aria-hidden className="mt-2.5 size-5 shrink-0 text-success" />
@@ -65,7 +66,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             </RadixToast.Close>
           </RadixToast.Root>
         ))}
-        <RadixToast.Viewport className="fixed right-0 bottom-20 z-70 flex w-full flex-col gap-2 p-3 outline-none sm:max-w-sm md:bottom-0" />
+        <RadixToast.Viewport className="fixed inset-x-0 bottom-20 z-70 mx-auto flex w-full flex-col gap-2 p-3 outline-none sm:max-w-sm md:bottom-2" />
       </RadixToast.Provider>
     </ToastContext.Provider>
   );

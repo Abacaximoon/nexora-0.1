@@ -70,6 +70,37 @@ export class SessionService {
     });
   }
 
+  /** Sessões ativas da própria conta, da mais recente para a mais antiga. */
+  async listOwn(auth: AuthContext) {
+    const rows = await this.prisma.session.findMany({
+      where: { userId: auth.user.id, revokedAt: null, expiresAt: { gt: new Date() } },
+      select: {
+        id: true,
+        ipAddress: true,
+        userAgent: true,
+        createdAt: true,
+        lastSeenAt: true,
+        device: { select: { name: true } },
+      },
+      orderBy: { lastSeenAt: 'desc' },
+      take: 100,
+    });
+    return rows.map(({ device, ...row }) => ({
+      ...row,
+      deviceName: device?.name ?? null,
+      current: row.id === auth.sessionId,
+    }));
+  }
+
+  /** Encerra sessões da própria conta, nunca a atual. Sem id, todas as outras. */
+  async revokeOwn(auth: AuthContext, id?: string): Promise<number> {
+    const { count } = await this.prisma.session.updateMany({
+      where: { AND: [{ id: { not: auth.sessionId } }, id ? { id } : {}], userId: auth.user.id, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+    return count;
+  }
+
   setCookie(response: Response, token: string, expiresAt: Date): void {
     response.cookie(SESSION_COOKIE, token, { ...this.cookieOptions(), expires: expiresAt });
   }

@@ -65,6 +65,21 @@ export class StreamController {
     await sendFile(request, response, absolute, name, videoMimeType(name));
   }
 
+  /** O arquivo original como anexo. A permissão é própria: assistir não dá direito a este botão. */
+  @RequirePermissions('library.view', 'media.download')
+  @Get(':fileId/download')
+  async download(
+    @Param('fileId', ParseUUIDPipe) fileId: string,
+    @CurrentUser() auth: AuthContext,
+    @Req() request: Request,
+    @Res() response: Response,
+  ) {
+    const file = await this.file(fileId, auth.user);
+    const absolute = await this.resolve(file.storageLocation.path, file.relativePath);
+    const name = path.posix.basename(file.relativePath);
+    await sendFile(request, response, absolute, name, videoMimeType(name), 'attachment');
+  }
+
   @Get(':fileId/subtitles/:trackId.vtt')
   async subtitle(
     @Param('fileId', ParseUUIDPipe) fileId: string,

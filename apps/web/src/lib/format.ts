@@ -38,3 +38,5 @@ export function formatDate(value: string | Date | null | undefined): string {
 }
 
 export const formatSpeed = (bytesPerSecond: number) => `${formatBytes(bytesPerSecond)}/s`;
+
+export const plural = (count: number, one: string, many: string) => `${count.toLocaleString('pt-BR')} ${count === 1 ? one : many}`;

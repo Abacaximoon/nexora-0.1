@@ -12,13 +12,13 @@ import { useDocumentTitle } from '@/lib/hooks';
 import type { Library } from '@/lib/types';
 import { FirstRun } from './FirstRun';
 import { Hero } from './Hero';
-import { pickFeatured } from './logic';
+import { splitFeatured } from './logic';
 
 function MinimalSkeleton() {
   return (
     <div role="status" className="flex flex-col gap-8">
       <span className="sr-only">Carregando início</span>
-      <Skeleton className="h-[27rem] sm:h-[30rem] lg:h-[34rem]" />
+      <Skeleton className="h-56 sm:h-80 lg:h-[26rem]" />
       {[0, 1].map((row) => (
         <div key={row}>
           <Skeleton className="mb-3 h-6 w-48" />
@@ -47,7 +47,6 @@ function LibraryShortcuts({ libraries }: { libraries: Library[] }) {
 
 export default function MinimalHome() {
   useDocumentTitle('Início');
-  const user = useCurrentUser();
   const can = useCan();
   const canView = can('library.view');
   const home = useHome(canView);
@@ -64,6 +63,7 @@ export default function MinimalHome() {
 
   const sections = home.data?.sections.filter((section) => section.items.length > 0) ?? [];
   const empty = Boolean(home.data) && sections.length === 0;
+  const { featured, rest } = splitFeatured(sections);
 
   let content;
   if (home.isPending || (empty && libraries.isPending)) {
@@ -72,7 +72,7 @@ export default function MinimalHome() {
     content = <ErrorState error={home.error} onRetry={() => void home.refetch()} />;
   } else {
     content = (
-      <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-10">
         {empty ? (
           libraries.isError ? (
             <ErrorState error={libraries.error} onRetry={() => void libraries.refetch()} />
@@ -83,8 +83,8 @@ export default function MinimalHome() {
           )
         ) : (
           <>
-            <Hero items={pickFeatured(sections)} />
-            {sections.map((section) => (
+            {featured && <Hero item={featured} />}
+            {rest.map((section) => (
               <MediaRow key={section.id} section={section} />
             ))}
             <LibraryShortcuts libraries={libraries.data ?? []} />
@@ -96,7 +96,7 @@ export default function MinimalHome() {
 
   return (
     <>
-      <h1 className="mb-4 text-xl font-bold break-words sm:text-2xl">Olá, {user.name.split(' ')[0]}</h1>
+      <h1 className="sr-only">Início</h1>
       {home.isError && home.data && <StaleNotice onRetry={() => void home.refetch()} />}
       {content}
     </>

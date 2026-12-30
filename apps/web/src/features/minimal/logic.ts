@@ -2,29 +2,31 @@ import type { HomeSection, MediaCardData } from '@/lib/types';
 
 export { isSearchShortcut } from '@/features/search/useSearch';
 
-export const FEATURED_LIMIT = 5;
-
 /** Ordem de preferência das seções reais que alimentam o destaque. */
-const FEATURED_SOURCES = ['continueWatching', 'recentlyAdded', 'localRecommendations'];
+const FEATURED_SOURCES = ['continueWatching', 'recentlyAdded'];
 
-const workId = (item: MediaCardData) => item.mediaItemId ?? item.id;
+export const isResuming = (item: MediaCardData) => (item.progressPercent ?? 0) > 0 && (item.progressPercent ?? 0) < 95;
 
-/** Destaques: obras disponíveis, sem repetir, com quem tem imagem de fundo na frente. */
-export function pickFeatured(sections: HomeSection[], limit = FEATURED_LIMIT): MediaCardData[] {
-  const rank = (id: string) => {
-    const index = FEATURED_SOURCES.indexOf(id);
-    return index < 0 ? FEATURED_SOURCES.length : index;
-  };
-  const seen = new Set<string>();
-  const unique = [...sections]
-    .sort((a, b) => rank(a.id) - rank(b.id))
-    .flatMap((section) => section.items)
-    .filter((item) => {
-      if (item.availability !== 'AVAILABLE' || seen.has(workId(item))) return false;
-      seen.add(workId(item));
-      return true;
-    });
-  return [...unique.filter((item) => item.backdropUrl), ...unique.filter((item) => !item.backdropUrl)].slice(0, limit);
+/** Minutos que faltam; null quando a duração não é conhecida. */
+export function minutesLeft(item: MediaCardData): number | null {
+  if (!item.runtimeMinutes) return null;
+  return Math.max(1, Math.round(item.runtimeMinutes * (1 - (item.progressPercent ?? 0) / 100)));
+}
+
+/** A obra do topo do início e as seções sem ela, para não aparecer duas vezes seguidas. */
+export function splitFeatured(sections: HomeSection[]): { featured: MediaCardData | null; rest: HomeSection[] } {
+  for (const id of FEATURED_SOURCES) {
+    const source = sections.find((section) => section.id === id);
+    const featured = source?.items.find((item) => item.availability === 'AVAILABLE');
+    if (!source || !featured) continue;
+    const rest = sections
+      .map((section) =>
+        section === source ? { ...section, items: section.items.filter((item) => item !== featured) } : section,
+      )
+      .filter((section) => section.items.length > 0);
+    return { featured, rest };
+  }
+  return { featured: null, rest: sections };
 }
 
 export interface PendingItem {

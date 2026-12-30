@@ -7,8 +7,7 @@ import { DropdownMenu } from '@/components/ui/dropdown';
 import type { Library } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { LIBRARY_DRAG, useLibraryDrop } from './dnd';
-import { hueFrom } from './logic';
-import { libraryIcon, libraryTypeLabel } from './meta';
+import { libraryIcon } from './meta';
 
 export function LibraryCard({
   library,
@@ -24,7 +23,6 @@ export function LibraryCard({
 }) {
   const Icon = libraryIcon(library);
   const drop = useLibraryDrop(library, onReorder);
-  const hue = library.isSystem ? 38 : hueFrom(library.name);
 
   const onDragStart = (event: DragEvent) => {
     event.dataTransfer.setData(LIBRARY_DRAG, library.id);
@@ -44,34 +42,25 @@ export function LibraryCard({
       }}
       {...drop.handlers}
       className={cn(
-        'ui-library group panel relative flex min-h-44 min-w-0 flex-col overflow-hidden transition-[border-color,transform] hover:-translate-y-0.5 hover:border-line-strong motion-reduce:hover:translate-y-0',
+        'panel group relative flex min-w-0 flex-col hover:border-line-strong',
         library.isSystem && 'border-dashed',
         drop.over && 'border-accent! ring-2 ring-accent',
       )}
     >
-      <span
-        aria-hidden
-        className="pointer-events-none absolute inset-0 opacity-80"
-        style={{ background: `radial-gradient(110% 90% at 100% 0%, hsl(${hue} 75% 52% / 0.34), transparent 70%)` }}
-      />
-      <Icon aria-hidden className="pointer-events-none absolute -right-4 -bottom-5 size-32 opacity-[0.07]" />
-      <Link to={`/libraries/${library.id}`} draggable={false} className="relative flex flex-1 flex-col justify-between gap-5 rounded-lg p-5">
-        <span
-          className="flex size-12 items-center justify-center rounded-lg border border-line-strong/60"
-          style={{ background: `hsl(${hue} 70% 45% / 0.28)` }}
-        >
-          <Icon aria-hidden className="size-6" />
-        </span>
+      <Link to={`/libraries/${library.id}`} draggable={false} className="flex flex-1 items-start gap-3 rounded-lg p-4 pr-14">
+        <Icon aria-hidden className="mt-0.5 size-5 shrink-0 text-muted" />
         <span className="block min-w-0">
-          <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
-            {library.isSystem ? <Badge tone="warning">Sistema</Badge> : libraryTypeLabel(library.type)}
-            {isDefault && <Badge tone="info">Padrão</Badge>}
-          </span>
-          <span className="mt-1 block font-display text-xl font-bold break-words">{library.name}</span>
-          {library.description && <span className="mt-1 line-clamp-2 text-sm text-muted">{library.description}</span>}
-          <span className="mt-2 block text-sm font-semibold tabular-nums">
+          <span className="block font-semibold break-words">{library.name}</span>
+          <span className="mt-0.5 block text-sm text-muted tabular-nums">
             {library.itemCount.toLocaleString('pt-BR')} {library.itemCount === 1 ? 'item' : 'itens'}
           </span>
+          {library.description && <span className="mt-1.5 line-clamp-2 text-sm text-muted">{library.description}</span>}
+          {(library.isSystem || isDefault) && (
+            <span className="mt-2 flex flex-wrap gap-1.5">
+              {library.isSystem && <Badge>Sistema</Badge>}
+              {isDefault && <Badge tone="info">Padrão</Badge>}
+            </span>
+          )}
         </span>
       </Link>
       {menu && (

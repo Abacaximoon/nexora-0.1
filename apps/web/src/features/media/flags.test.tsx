@@ -17,7 +17,7 @@ describe('permissões administrativas', () => {
     const can = (permission: string) => permissions.includes(permission);
     expect(visibleAdminPages(can).map((page) => page.key)).toEqual(['libraries', 'storage']);
     expect(ADMIN_PERMISSIONS.some(can)).toBe(true);
-    expect(visibleAdminPages((permission) => permission === 'settings.manage').map((page) => page.key)).toEqual(['appearance', 'metadata']);
+    expect(visibleAdminPages((permission) => permission === 'settings.manage').map((page) => page.key)).toEqual(['metadata']);
     expect(visibleAdminPages(() => false)).toEqual([]);
   });
 });

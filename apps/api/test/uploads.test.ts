@@ -86,3 +86,26 @@ describe('PATCH: tamanho e reserva de espaço', () => {
     );
   });
 });
+
+describe('limite diário de envio', () => {
+  const service = (sent: bigint | null, limit: number) => {
+    const aggregate = vi.fn(async () => ({ _sum: { totalBytes: sent } }));
+    const uploads = new UploadsService({ uploadSession: { aggregate } } as never, {} as never, {} as never, { userDailyUploadBytes: limit } as never, {} as never);
+    const check = (bytes: number, role = 'User') =>
+      (uploads as unknown as { assertDailyLimit(bytes: number, user: object): Promise<void> }).assertDailyLimit(bytes, { id: 'u', role: { name: role } });
+    return { check, aggregate };
+  };
+
+  it('soma o que já foi enviado e recusa o que passa do limite', async () => {
+    await expect(service(60n, 100).check(40)).resolves.toBeUndefined();
+    await expect(service(60n, 100).check(41)).rejects.toMatchObject({ code: 'UPLOAD_LIMIT_REACHED', status: 429 });
+    await expect(service(null, 100).check(100)).resolves.toBeUndefined();
+  });
+
+  it('não vale para administradores nem com limite zero', async () => {
+    const admin = service(1000n, 100);
+    await expect(admin.check(1, 'Administrator')).resolves.toBeUndefined();
+    expect(admin.aggregate).not.toHaveBeenCalled();
+    await expect(service(1000n, 0).check(1)).resolves.toBeUndefined();
+  });
+});

@@ -43,12 +43,12 @@ export function MediaCard({ item, to, aspect, wide = false, size = 'md', playabl
     item.contentRating,
   ]
     .filter(Boolean)
-    .join(' · ');
+    .join(', ');
 
   const content = (
     <>
       <div
-        className="ui-card-art relative overflow-hidden rounded-md border border-line bg-surface transition-[border-color] group-hover:border-line-strong"
+        className="ui-card-art relative overflow-hidden border border-line bg-surface"
         style={{ aspectRatio: aspect ?? (wide ? '16 / 9' : '2 / 3') }}
       >
         <Artwork src={image} title={item.title} className={cn(unavailable && 'opacity-40')} />
@@ -60,12 +60,12 @@ export function MediaCard({ item, to, aspect, wide = false, size = 'md', playabl
           )}
           {item.isInWatchlist && (
             <Indicator label="Na sua lista">
-              <Bookmark aria-hidden className="size-4 fill-current text-[#9dbdff]" />
+              <Bookmark aria-hidden className="size-4 fill-current text-accent" />
             </Indicator>
           )}
         </div>
         {playable && !unavailable && (
-          <span aria-hidden className="absolute bottom-3 left-2 flex size-9 items-center justify-center rounded-full bg-bg/80">
+          <span aria-hidden className="absolute bottom-3 left-2 flex size-9 items-center justify-center rounded-sm bg-bg/85">
             <Play className="size-4 fill-current" />
           </span>
         )}

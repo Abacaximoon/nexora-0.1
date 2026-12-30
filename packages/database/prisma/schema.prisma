@@ -240,7 +240,7 @@ model UserPreference {
   userId                 String          @id @db.Uuid
   language               String          @default("pt-BR")
   theme                  String          @default("dark")
-  accentColor            String          @default("#397BFF")
+  accentColor            String          @default("#ECEAE4")
   reduceMotion           Boolean         @default(false)
   coverSize              String          @default("medium")
   /// NULL = segue o padrão do servidor (ServerSetting "ui.defaultVariant").

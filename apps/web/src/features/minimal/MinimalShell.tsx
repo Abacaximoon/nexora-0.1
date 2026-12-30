@@ -2,7 +2,6 @@ import { Pin, PinOff, Search } from 'lucide-react';
 import { useState, type FocusEvent, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { NexoraLogo, NexoraMark } from '@/components/brand/NexoraLogo';
-import { VersionLabel } from '@/components/brand/VersionLabel';
 import { IconButton } from '@/components/ui/button';
 import { NavigationList } from '@/components/layout/Sidebar';
 import { UserMenu } from '@/components/layout/UserMenu';
@@ -21,6 +20,7 @@ export function MinimalSidebar() {
     window.matchMedia?.('(min-width: 1024px)').matches ?? true,
   );
   const [peek, setPeek] = useState(false);
+  const serverName = useSetupStatus().data?.serverName;
   const expanded = pinned || peek;
 
   const onFocus = (event: FocusEvent<HTMLElement>) => {
@@ -44,7 +44,7 @@ export function MinimalSidebar() {
         onFocus={onFocus}
         onBlur={onBlur}
         onKeyDown={onKeyDown}
-        className="ui-sidebar ui-rail absolute inset-y-0 left-0 flex flex-col overflow-hidden border-r border-line bg-bg-soft"
+        className="ui-rail absolute inset-y-0 left-0 flex flex-col overflow-hidden border-r border-line bg-bg-soft"
       >
         <Link to="/" aria-label="Nexora, ir para o início" className="mx-3 mt-3 mb-2 flex min-h-12 shrink-0 items-center rounded-md px-2.5">
           {expanded ? <NexoraLogo /> : <NexoraMark />}
@@ -65,7 +65,7 @@ export function MinimalSidebar() {
           >
             {pinned ? <PinOff aria-hidden className="size-5" /> : <Pin aria-hidden className="size-5" />}
           </IconButton>
-          {expanded && <VersionLabel className="min-w-0 flex-nowrap whitespace-nowrap" />}
+          {expanded && serverName && <span className="min-w-0 truncate text-sm text-muted">{serverName}</span>}
         </div>
       </aside>
     </div>
@@ -73,23 +73,22 @@ export function MinimalSidebar() {
 }
 
 export function MinimalTopbar({ title }: { title: string }) {
-  const serverName = useSetupStatus().data?.serverName;
   const { canSearch, openSearch } = useSearch();
 
   return (
-    <header className="ui-header sticky top-0 z-30 flex min-h-16 items-center gap-2 border-b border-line px-4 sm:gap-3 sm:px-6 lg:px-10">
+    <header className="sticky bg-bg top-0 z-30 flex min-h-16 items-center gap-2 border-b border-line px-4 sm:gap-3 sm:px-6 lg:px-10">
       <Link to="/" aria-label="Nexora, ir para o início" className="flex min-h-11 shrink-0 items-center md:hidden">
         <NexoraMark />
       </Link>
-      <span className="min-w-0 flex-1 truncate font-display text-sm font-semibold lg:flex-none lg:basis-40">{title}</span>
-      <div className="flex min-w-0 justify-end sm:flex-1 sm:justify-center">
+      <span className="min-w-0 flex-1 truncate text-sm font-semibold md:hidden">{title}</span>
+      <div className="flex min-w-0 justify-end sm:flex-1 sm:justify-start">
         {canSearch && (
           <button
             type="button"
             onClick={openSearch}
             aria-label="Buscar no acervo"
             aria-keyshortcuts="/ Control+K Meta+K"
-            className="ui-search flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full border border-line text-sm text-muted hover:text-fg sm:w-full sm:max-w-md sm:justify-start sm:border-line-strong sm:px-4 md:min-h-10"
+            className="flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md border border-line bg-bg-soft text-sm text-muted hover:text-fg sm:w-full sm:max-w-md sm:justify-start sm:border-line-strong sm:px-4 md:min-h-10"
           >
             <Search aria-hidden className="size-4 shrink-0" />
             <span aria-hidden className="hidden truncate sm:block">
@@ -102,7 +101,6 @@ export function MinimalTopbar({ title }: { title: string }) {
         )}
       </div>
       <div className="flex shrink-0 items-center gap-2">
-        {serverName && <span className="hidden max-w-40 truncate text-sm text-muted xl:block">{serverName}</span>}
         <HeaderButtons />
         <UserMenu compact />
       </div>

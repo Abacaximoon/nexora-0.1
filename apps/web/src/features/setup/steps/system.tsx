@@ -1,4 +1,3 @@
-import { ScanSearch, ShieldCheck, type LucideIcon } from 'lucide-react';
 import { useId } from 'react';
 import { Badge } from '@/components/ui/display';
 import { Field, FieldError, Input, Switch } from '@/components/ui/form';
@@ -9,18 +8,14 @@ import { ENGINE_PROVIDER_INFO, ENGINE_PROVIDERS } from '@/lib/types';
 import { MAX_TRANSCODE_SESSIONS } from '../model';
 import type { StepProps } from './types';
 
-const CONSENT_OPTIONS: { value: boolean; icon: LucideIcon; tile: string; title: string; description: string }[] = [
+const CONSENT_OPTIONS: { value: boolean; title: string; description: string }[] = [
   {
     value: true,
-    icon: ScanSearch,
-    tile: 'brand-gradient text-white',
     title: 'Permitir identificação automática',
     description: 'O Nexora consulta os serviços abaixo para completar sua biblioteca.',
   },
   {
     value: false,
-    icon: ShieldCheck,
-    tile: 'border border-line-strong text-fg',
     title: 'Continuar sem compartilhar',
     description: 'Nenhuma consulta a esses serviços. As mídias são identificadas pelos nomes dos arquivos.',
   },
@@ -44,16 +39,13 @@ export function MetadataStep({ data, update, errors }: StepProps) {
             episódio. Seus arquivos de vídeo permanecerão no seu servidor.
           </p>
         </div>
-        {CONSENT_OPTIONS.map(({ value, icon: Icon, tile, title, description }) => {
+        {CONSENT_OPTIONS.map(({ value, title, description }) => {
           const key = `${id}-${value}`;
           return (
             <label
               key={key}
-              className="flex cursor-pointer items-start gap-3 rounded-md border border-line-strong bg-surface p-4 hover:bg-surface-2 has-checked:border-brand has-checked:bg-brand/12 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand"
+              className="flex cursor-pointer items-start gap-3 rounded-md border border-line-strong bg-surface p-4 hover:bg-surface-2 has-checked:border-accent has-checked:bg-accent/12 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent"
             >
-              <span aria-hidden className={`flex size-10 shrink-0 items-center justify-center rounded-md ${tile}`}>
-                <Icon className="size-5" />
-              </span>
               <span className="min-w-0 flex-1">
                 <span id={`${key}-titulo`} className="block font-semibold">
                   {title}
@@ -70,7 +62,7 @@ export function MetadataStep({ data, update, errors }: StepProps) {
                 aria-labelledby={`${key}-titulo`}
                 aria-describedby={`${key}-descricao`}
                 aria-invalid={Boolean(error)}
-                className="mt-1 size-5 shrink-0 accent-brand"
+                className="mt-1 size-5 shrink-0 accent-accent"
               />
             </label>
           );

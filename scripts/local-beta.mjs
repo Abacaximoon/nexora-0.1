@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import net from 'node:net';
 import { join, resolve } from 'node:path';
-import { checkHost, loadProfile, localHost, openProfile, parseArgs, systemEnv } from './local-beta-lib.mjs';
+import { checkHost, loadProfile, localHost, openProfile, parseArgs, setupCode, systemEnv } from './local-beta-lib.mjs';
 import { commandLine, control, lanAddress, portInUse, toolPaths } from './local-beta-tools.mjs';
 
 const root = resolve(import.meta.dirname, '..');
@@ -94,12 +94,13 @@ async function stop({ name }) {
   console.log(`${name}: parado. Dados preservados em ${profile.dir}`);
 }
 
-function lanLines(port) {
+function lanLines(profile) {
+  const port = profile.ports.api;
   const address = lanAddress();
   return [
     address ? `Rede local: http://${address}:${port}` : 'Rede local: nenhum IPv4 de rede encontrado; use a URL local.',
     'Aviso: acessível a quem estiver na mesma rede, sem TLS; use só em rede confiável (e confira o firewall).',
-    'Até concluir /setup, qualquer pessoa da rede pode configurar a instalação ou usar "Pular configuração".',
+    `Código para configurar ou pular a configuração: ${setupCode(profile)}`,
   ];
 }
 
@@ -115,7 +116,7 @@ async function report(profile, state) {
       `Perfil: ${profile.name} (versão ${profile.version})`,
       `Estado: ${state ? state.state : 'parado'}${state?.step && state.state === 'starting' ? ` — ${state.step}` : ''}`,
       `URL: http://${localHost(profile)}:${profile.ports.api}  health: ${health}`,
-      ...(profile.lan ? lanLines(profile.ports.api) : []),
+      ...(profile.lan ? lanLines(profile) : []),
       `Portas: API ${profile.ports.api}, PostgreSQL ${profile.ports.pg}, Redis ${profile.ports.redis}`,
       `PIDs: ${state ? [`supervisor ${state.pid}`, ...Object.entries(state.pids).map((e) => e.join(' '))].join(', ') : '-'}`,
       `Mídia: ${profile.mediaDir}`,

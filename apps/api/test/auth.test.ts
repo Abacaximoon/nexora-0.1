@@ -114,11 +114,15 @@ describe('sessões', () => {
 });
 
 describe('login', () => {
-  async function setup(user: Record<string, unknown> | null) {
+  async function setup(user: Record<string, unknown> | null, knownAddress = false) {
     const update = vi.fn(async () => ({ failedLoginAttempts: 5 }));
     const create = vi.fn(async () => ({ token: 't', expiresAt: new Date() }));
     const auth = new AuthService(
-      { user: { findUnique: async () => user, update } } as never,
+      {
+        user: { findUnique: async () => user, update },
+        session: { findFirst: async () => (knownAddress ? { id: 's' } : null) },
+        serverSetting: { findUnique: async () => null },
+      } as never,
       { create } as never,
       { record: vi.fn() } as never,
     );
@@ -156,11 +160,74 @@ describe('login', () => {
     );
   });
 
+  it('erros de terceiros não deixam o dono de fora: endereço conhecido entra com a senha certa', async () => {
+    const locked = await account({ lockedUntil: new Date(Date.now() + 60_000) });
+    const { auth, create } = await setup(locked, true);
+    await expect(auth.login('a@b.co', 'errada-123456', meta)).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
+    expect(create).not.toHaveBeenCalled();
+    await expect(auth.login('a@b.co', 'senha-correta-1', meta)).resolves.toMatchObject({ token: 't' });
+  });
+
   it('limita tentativas por IP', async () => {
     const { auth } = await setup(null);
     for (let i = 0; i < 20; i += 1) await expect(auth.login('a@b.co', 'x', meta)).rejects.toThrow();
     await expect(auth.login('a@b.co', 'x', meta)).rejects.toMatchObject({ code: 'TOO_MANY_ATTEMPTS' });
   }, 30_000);
+});
+
+describe('troca da própria senha', () => {
+  const auth = { sessionId: 'atual', user: { id: 'u' } } as never;
+  async function setup() {
+    const passwordHash = await hashPassword('senha-correta-1');
+    const update = vi.fn();
+    const updateMany = vi.fn();
+    const record = vi.fn();
+    const service = new AuthService(
+      {
+        user: { findUniqueOrThrow: async () => ({ passwordHash }), update },
+        session: { updateMany },
+        $transaction: async () => [],
+      } as never,
+      {} as never,
+      { record } as never,
+    );
+    return { service, update, updateMany, record };
+  }
+
+  it('grava a nova senha, encerra as outras sessões e mantém a atual', async () => {
+    const { service, update, updateMany, record } = await setup();
+    await service.changePassword(auth, 'senha-correta-1', 'senha-nova-22', '10.0.0.1');
+    const { passwordHash } = update.mock.calls[0]![0].data;
+    await expect(verifyPassword(passwordHash, 'senha-nova-22')).resolves.toBe(true);
+    expect(updateMany.mock.calls[0]![0].where).toEqual({ userId: 'u', revokedAt: null, id: { not: 'atual' } });
+    expect(JSON.stringify(record.mock.calls)).not.toContain('senha');
+  });
+
+  it('recusa senha atual errada, senha fraca, repetida e tentativas demais', async () => {
+    const { service, update } = await setup();
+    const change = (current: string, next: string) => service.changePassword(auth, current, next);
+    await expect(change('errada-123456', 'senha-nova-22')).rejects.toMatchObject({ code: 'CURRENT_PASSWORD_INVALID' });
+    await expect(change('senha-correta-1', 'curta')).rejects.toMatchObject({ code: 'WEAK_PASSWORD' });
+    await expect(change('senha-correta-1', 'senha-correta-1')).rejects.toMatchObject({ code: 'PASSWORD_UNCHANGED' });
+    for (let i = 0; i < 7; i += 1) await expect(change('errada-123456', 'senha-nova-22')).rejects.toThrow();
+    await expect(change('senha-correta-1', 'senha-nova-22')).rejects.toMatchObject({ code: 'TOO_MANY_ATTEMPTS' });
+    expect(update).not.toHaveBeenCalled();
+  }, 30_000);
+});
+
+describe('sessões da própria conta', () => {
+  it('nunca encerra a atual nem as de outra conta', async () => {
+    const updateMany = vi.fn(async () => ({ count: 0 }));
+    const sessions = new SessionService({ session: { updateMany } } as never, env as never);
+    const auth = { sessionId: 'atual', user: { id: 'u' } } as never;
+    await sessions.revokeOwn(auth, 'atual');
+    await sessions.revokeOwn(auth);
+    const wheres = updateMany.mock.calls.map(([args]: unknown[]) => (args as { where: object }).where);
+    expect(wheres).toEqual([
+      { AND: [{ id: { not: 'atual' } }, { id: 'atual' }], userId: 'u', revokedAt: null },
+      { AND: [{ id: { not: 'atual' } }, {}], userId: 'u', revokedAt: null },
+    ]);
+  });
 });
 
 describe('senha e limites', () => {

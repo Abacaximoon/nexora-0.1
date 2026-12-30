@@ -8,9 +8,17 @@ import { composeArgs, composeEnv, prepareComposeProfile, projectName } from './c
 const root = resolve(import.meta.dirname, '..');
 const compose = readFileSync(join(root, 'compose.yaml'), 'utf8').replaceAll('\r\n', '\n');
 
-test('compose publica só em loopback por padrão e escuta em 0.0.0.0 dentro do contêiner', () => {
-  assert.match(compose, /"\$\{NEXORA_BIND_ADDRESS:-127\.0\.0\.1\}:\$\{NEXORA_PORT:-8585\}:8585"/);
+test('compose atende a rede local por padrão, com código de configuração e sem Swagger', () => {
+  assert.match(compose, /"\$\{NEXORA_BIND_ADDRESS:-0\.0\.0\.0\}:\$\{NEXORA_PORT:-8585\}:8585"/);
   assert.match(compose, /NEXORA_HOST: 0\.0\.0\.0/);
+  assert.match(compose, /^ {4}NEXORA_SETUP_CODE: \$\{NEXORA_SETUP_CODE:-\}$/m);
+  assert.match(compose, /^ {4}NEXORA_API_DOCS: \$\{NEXORA_API_DOCS:-false\}$/m);
+});
+
+test('contêineres do Nexora só têm as permissões que o entrypoint usa', () => {
+  assert.match(compose, /^ {2}cap_drop: \[ALL\]$/m);
+  assert.match(compose, /^ {2}cap_add: \[CHOWN, DAC_OVERRIDE, FOWNER, KILL, SETGID, SETUID\]$/m);
+  assert.match(compose, /^ {2}mem_limit: /m);
 });
 
 test('compose não oferece "Pular configuração" sem pedido explícito', () => {

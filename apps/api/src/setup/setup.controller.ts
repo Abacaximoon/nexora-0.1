@@ -1,5 +1,5 @@
-import { Body, Controller, Get, Post, Req, Res } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common';
+import { ApiHeader, ApiTags } from '@nestjs/swagger';
 import type { SetupSkipResponse } from '@nexora/shared';
 import type { Request, Response } from 'express';
 import { Public } from '../auth/decorators';
@@ -9,6 +9,8 @@ import { AppError } from '../core/errors';
 import { clientMeta } from '../core/request';
 import { SetupDto } from './setup.dto';
 import { SetupService } from './setup.service';
+
+const SETUP_CODE_HEADER = 'x-setup-code';
 
 @ApiTags('setup')
 @Controller('setup')
@@ -27,6 +29,7 @@ export class SetupController {
   }
 
   @Public()
+  @ApiHeader({ name: SETUP_CODE_HEADER, required: false, description: 'Exigido quando codeRequired é true.' })
   @Post()
   async run(
     @Body() body: SetupDto,
@@ -34,9 +37,20 @@ export class SetupController {
     @Res({ passthrough: true }) response: Response,
   ) {
     this.limit(request);
+    this.setup.assertCode(request.headers[SETUP_CODE_HEADER]);
     const { user, token, expiresAt } = await this.setup.run(body, clientMeta(request));
     this.sessions.setCookie(response, token, expiresAt);
     return { user };
+  }
+
+  /** Confere o código antes de a pessoa preencher o assistente. */
+  @Public()
+  @ApiHeader({ name: SETUP_CODE_HEADER, required: true })
+  @Post('code')
+  @HttpCode(204)
+  checkCode(@Req() request: Request) {
+    this.limit(request);
+    this.setup.assertCode(request.headers[SETUP_CODE_HEADER]);
   }
 
   /** Só em modo de teste (403 caso contrário). A senha é entregue apenas nesta resposta. */
@@ -47,6 +61,7 @@ export class SetupController {
     @Res({ passthrough: true }) response: Response,
   ): Promise<SetupSkipResponse> {
     this.limit(request);
+    this.setup.assertCode(request.headers[SETUP_CODE_HEADER]);
     const { user, credentials, token, expiresAt } = await this.setup.skip(clientMeta(request));
     this.sessions.setCookie(response, token, expiresAt);
     return { user, credentials };

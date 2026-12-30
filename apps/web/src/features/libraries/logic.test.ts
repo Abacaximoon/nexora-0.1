@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Library } from '@/lib/types';
-import { batchBody, homeLibraries, hueFrom, moveId, placeBefore, rangeSelection, resolveDefaultLibrary, sortLibraries } from './logic';
+import { batchBody, homeLibraries, moveId, placeBefore, rangeSelection, resolveDefaultLibrary, sortLibraries } from './logic';
 
 /** Bibliotecas sintéticas. */
 const lib = (id: string, extra: Partial<Library> = {}) => ({ id, name: id, isSystem: false, itemCount: 0, ...extra }) as Library;
@@ -9,12 +9,6 @@ const all = [lib('a'), system, lib('b')];
 const ids = (list: Library[]) => list.map((item) => item.id);
 
 describe('bibliotecas', () => {
-  it('matiz do cartão: estável e entre azul e roxo', () => {
-    expect(hueFrom('Obra')).toBe(hueFrom('Obra'));
-    expect(hueFrom('Outra obra')).toBeGreaterThanOrEqual(205);
-    expect(hueFrom('Outra obra')).toBeLessThan(295);
-  });
-
   it('padrão: escolha válida ou a do sistema', () => {
     expect(resolveDefaultLibrary(all, 'b')?.id).toBe('b');
     expect(resolveDefaultLibrary(all, null)?.id).toBe('sys');

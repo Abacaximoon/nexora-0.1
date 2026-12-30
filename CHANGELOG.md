@@ -2,7 +2,45 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), aderente a [SemVer](https://semver.org/lang/pt-BR/) nas publicações de versão (linha 0.2 pré-1.0).
 
-O Nexora permanece em desenvolvimento, sem versão estável. Linha atual: **`v0.2.8`** — motor de metadados multi-provedor **sem chave** (AniList, Jikan, Kitsu, Wikidata/Wikipédia), animes e miniaturas representativas. **`v0.2.8` não publicada**: sem tag/release no GitHub, sem imagem no GHCR (`ghcr.io/abacaximoon/nexora:v0.2.8` **não existe**) — a árvore é local e a via de instalação é o `compose.yaml` desta árvore (**build local** `nexora:0.2.8`). Releases publicadas anteriores: **`v0.2.7`** (histórico; TVmaze para séries sem chave; release `v0.2.7`, imagens `ghcr.io/abacaximoon/nexora:v0.2.7`/`:latest`), **`v0.2.6`** (histórico; TMDB com credencial pessoal; código = tag `e322131`, imagens `ghcr.io/abacaximoon/nexora:v0.2.6`/`:latest`) e **`v0.2.5`** (histórico; artes locais FFmpeg; código `ba0e9ac`, imagem `ghcr.io/abacaximoon/nexora:v0.2.5`).
+## [0.3.0] - 2026-12-30
+
+Novo visual, contas mais seguras e instalação pronta para a rede local.
+
+### Atenção ao atualizar
+
+- **O Docker passa a atender a rede local por padrão.** Quem não definia `NEXORA_BIND_ADDRESS` tinha acesso só na própria máquina; para manter assim, ponha `NEXORA_BIND_ADDRESS=127.0.0.1` no `.env`.
+- **O Swagger deixa de ser público em produção.** Para ligar: `NEXORA_API_DOCS=true`.
+- Os contêineres do Nexora passam a ter limite de 2 GB de memória cada um (`NEXORA_MEMORY_LIMIT`).
+- A migração `20270104000000_v030_defaults` só muda a cor padrão e a descrição do papel Kids.
+
+### Adicionado
+
+- Em Configurações, cada pessoa troca a própria senha, vê os aparelhos conectados e os desconecta (`POST /api/auth/password`, `GET` e `DELETE /api/auth/sessions`).
+- Código de configuração: servidores abertos à rede pedem, no primeiro acesso, o código escrito no log (`NEXORA_SETUP_CODE`, `POST /api/setup/code`).
+- Botão para baixar o arquivo original (`GET /api/stream/files/:fileId/download`). A permissão "Baixar mídia" existia, mas nada a usava.
+- Limite diário de envio por pessoa (`NEXORA_USER_DAILY_UPLOAD_BYTES`, 500 GiB; não vale para administradores).
+- HTTPS opcional na rede local com `compose.https.yaml`.
+- Política de conteúdo (CSP) em todas as páginas.
+
+### Alterado
+
+- Visual refeito: fundo neutro, uma só cor de destaque sólida, cantos discretos e a fonte Archivo. Saem gradientes, brilhos, desfoques, animações de entrada e a marca antiga.
+- Cinco cores de destaque novas. Escolhas antigas são convertidas para a mais próxima, sem mudar o banco.
+- O início mostra a obra em andamento e quanto falta, no lugar da saudação e do carrossel automático.
+- A visão geral da administração começa pelo que precisa de atenção. Recursos que não existem deixaram de aparecer como "indisponíveis".
+- Os avisos ficam no centro, abaixo, e não cobrem mais botões nem as transferências.
+- O papel Kids agora avisa que não filtra por classificação indicativa.
+
+### Corrigido
+
+- Errar de propósito a senha de alguém não deixa mais o dono da conta de fora.
+- A rota pública de status não mostra mais CPU e memória depois da configuração.
+- Textos como "1 temporada(s)" e "1 canais".
+- `semver` e `effect` atualizados: a auditoria de produção cai de 7 para 5 alertas.
+
+### Removido
+
+- A escolha entre as interfaces Minimalista e Beta, que eram idênticas. A API ainda aceita `uiVariant`.
 
 ## [0.2.8] - 2026-12-29 — Motor de metadados multi-provedor sem chave (AniList, Jikan, Kitsu, Wikidata/Wikipédia), animes e miniaturas representativas
 

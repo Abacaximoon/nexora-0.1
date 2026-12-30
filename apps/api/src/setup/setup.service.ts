@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
 import type { Prisma } from '@nexora/database';
 import { ADMINISTRATOR_ROLE, DEFAULT_ACCENT_COLOR, type SessionUser } from '@nexora/shared';
 import { randomBytes } from 'node:crypto';
@@ -20,6 +20,7 @@ import { statusOf, type DirectoryInfo } from '@nexora/media';
 import { isWithin } from '@nexora/media';
 import { StorageService, type PlannedFolder } from '../storage/storage.service';
 import { detectHardware } from '../system/hardware';
+import { SetupCode } from './setup-code';
 import type { SetupDto, SetupLibraryDto } from './setup.dto';
 
 const SETUP_KEY = 'setup.completed';
@@ -42,19 +43,42 @@ const alreadyCompleted = () =>
   conflict('SETUP_ALREADY_COMPLETED', 'A configuração inicial já foi concluída.');
 
 @Injectable()
-export class SetupService {
+export class SetupService implements OnApplicationBootstrap {
+  private readonly logger = new Logger('Configuração inicial');
+  private readonly code: SetupCode;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
     private readonly sessions: SessionService,
     @Inject(ENV) private readonly env: AppEnv,
-  ) {}
+  ) {
+    this.code = new SetupCode(env.setupCode ?? null);
+  }
+
+  /** O código só aparece no log do servidor: quem consegue lê-lo é o dono da instalação. */
+  async onApplicationBootstrap(): Promise<void> {
+    if (!this.code.value) return;
+    // Sem resposta do banco, mostra assim mesmo: melhor sobrar do que o dono ficar sem o código.
+    if (await this.isCompleted(this.prisma).catch(() => false)) return;
+    this.logger.warn(`Código para configurar este servidor: ${this.code.value}`);
+  }
+
+  /** Lança 403 quando o servidor exige o código e ele não confere. */
+  assertCode(given: unknown): void {
+    if (!this.code.accepts(given)) {
+      throw new AppError(
+        403,
+        'SETUP_CODE_INVALID',
+        'Código de configuração incorreto. Ele aparece no log do servidor: docker compose logs nexora',
+      );
+    }
+  }
 
   async status() {
-    const [completed, settings, hardware] = await Promise.all([
+    const [completed, settings] = await Promise.all([
       this.isCompleted(this.prisma),
       this.prisma.serverSetting.findMany({ where: { key: { in: ['server.name', 'server.language', UI_DEFAULT_KEY] } } }),
-      detectHardware(),
     ]);
     const setting = (key: string, fallback: string) => {
       const value = settings.find((entry) => entry.key === key)?.value;
@@ -63,14 +87,15 @@ export class SetupService {
     return {
       needsSetup: !completed,
       skipAvailable: !completed && this.env.setupSkip,
+      codeRequired: !completed && this.code.value !== null,
       serverName: setting('server.name', 'Nexora'),
       language: setting('server.language', 'pt-BR'),
       version: APP_VERSION,
       versionName: APP_VERSION_NAME,
       defaultUiVariant: asUiVariant(setting(UI_DEFAULT_KEY, '')),
-      // Depois do setup a rota pública não expõe a estrutura de pastas.
+      // Depois do setup a rota pública não expõe pastas nem dados da máquina.
       availableRoots: completed ? [] : await this.storage.available(),
-      hardware,
+      ...(completed ? {} : { hardware: await detectHardware() }),
     };
   }
 

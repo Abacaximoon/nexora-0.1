@@ -6,10 +6,10 @@ export type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'danger';
 
 const tones: Record<Tone, string> = {
   neutral: 'border-line-strong text-muted',
-  info: 'border-brand/50 bg-brand/10 text-[#9dbdff]',
+  info: 'border-line-strong bg-surface-2 text-fg',
   success: 'border-success/40 bg-success/10 text-success',
   warning: 'border-warning/40 bg-warning/10 text-warning',
-  danger: 'border-danger/40 bg-danger/10 text-[#ff8a98]',
+  danger: 'border-danger/40 bg-danger/10 text-danger-text',
 };
 
 export function Badge({ tone = 'neutral', className, children }: { tone?: Tone; className?: string; children: ReactNode }) {
@@ -47,12 +47,12 @@ export function Progress({ value, label, tone = 'info' }: { value: number; label
       aria-label={label}
       data-tone={tone}
       data-complete={clamped >= 100 || undefined}
-      className="ui-progress h-1.5 w-full overflow-hidden rounded-full bg-surface-2"
+      className="ui-progress h-1 w-full overflow-hidden bg-surface-2"
     >
       <RadixProgress.Indicator
         className={cn(
           'h-full transition-[width]',
-          tone === 'info' && 'brand-gradient',
+          tone === 'info' && 'bg-accent',
           tone === 'warning' && 'bg-warning',
           tone === 'danger' && 'bg-danger',
         )}
@@ -66,7 +66,7 @@ export function Avatar({ name, src, className }: { name: string; src?: string | 
   // Guarda o endereço que falhou: um endereço novo é tentado outra vez.
   const [broken, setBroken] = useState<string | null>(null);
   return (
-    <span aria-hidden className={cn('brand-gradient flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full text-sm font-bold text-bg', className)}>
+    <span aria-hidden className={cn('flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-surface-2 text-sm font-semibold text-fg', className)}>
       {src && src !== broken ? (
         <img src={src} alt="" className="size-full object-cover" onError={() => setBroken(src)} />
       ) : (

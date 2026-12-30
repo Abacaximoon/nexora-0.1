@@ -3,6 +3,7 @@ import {
   DEFAULT_ACCENT_COLOR,
   DEFAULT_UI_VARIANT,
   UI_VARIANTS,
+  type AccentColor,
   type SessionUser,
   type UiVariant,
   type UserPreferences,
@@ -17,8 +18,15 @@ export type UserWithAccess = Prisma.UserGetPayload<{ include: typeof userWithAcc
 
 export const UI_DEFAULT_KEY = 'ui.defaultVariant';
 
-/** Default antigo da coluna, nunca oferecido pela interface: é lido como o padrão atual, sem alterar o banco. */
-const LEGACY_DEFAULT_ACCENT = '#7c5cff';
+/** Cores da paleta anterior à 0.3.0: lidas como a mais próxima da atual, sem alterar o banco. */
+const LEGACY_ACCENTS: Record<string, AccentColor> = {
+  // Os dois primeiros eram o padrão da coluna, não uma escolha.
+  '#7c5cff': DEFAULT_ACCENT_COLOR,
+  '#397bff': DEFAULT_ACCENT_COLOR,
+  '#895cff': '#8FBCE6',
+  '#5f6cff': '#8FBCE6',
+  '#32d296': '#9CCB9A',
+};
 
 export function toPreferences(
   preference: UserWithAccess['preference'],
@@ -28,7 +36,7 @@ export function toPreferences(
   return {
     language: preference?.language ?? 'pt-BR',
     theme: preference?.theme ?? 'dark',
-    accentColor: !accent || accent.toLowerCase() === LEGACY_DEFAULT_ACCENT ? DEFAULT_ACCENT_COLOR : accent,
+    accentColor: accent ? (LEGACY_ACCENTS[accent.toLowerCase()] ?? accent) : DEFAULT_ACCENT_COLOR,
     reduceMotion: preference?.reduceMotion ?? false,
     coverSize: preference?.coverSize ?? 'medium',
     uiVariant: preference?.uiVariant ?? serverDefault,

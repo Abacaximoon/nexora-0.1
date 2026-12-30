@@ -690,7 +690,7 @@ export function Player({ playableType, playableId, playback, version, backTo, ne
             )}
             <div className="ml-auto flex items-center">
               <ControlButton label="Legendas" expanded={panel === 'captions'} onClick={() => togglePanel('captions')}>
-                <Captions aria-hidden className={cn('size-5', subtitle && 'text-[#9dbdff]')} />
+                <Captions aria-hidden className={cn('size-5', subtitle && 'text-accent')} />
               </ControlButton>
               {narrow ? (
                 <ControlButton label="Mais opções" expanded={panel === 'more'} onClick={() => togglePanel('more')}>

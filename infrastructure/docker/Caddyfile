@@ -1,0 +1,9 @@
+{
+	# Navegadores não informam o nome do site quando ele é um IP.
+	default_sni {$NEXORA_HTTPS_HOST}
+}
+
+{$NEXORA_HTTPS_HOST} {
+	tls internal
+	reverse_proxy nexora:8585
+}

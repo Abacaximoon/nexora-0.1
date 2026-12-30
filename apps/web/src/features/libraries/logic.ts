@@ -62,10 +62,3 @@ export function batchBody(form: { year: BatchField; contentRating: BatchField; o
   if (form.overview.enabled) body.overview = form.overview.value.trim() || null;
   return { body: !yearError && Object.keys(body).length ? body : null, yearError };
 }
-
-/** Matiz estável do cartão de cada biblioteca, entre azul e roxo. */
-export function hueFrom(text: string): number {
-  let hash = 0;
-  for (const char of text) hash = (hash * 31 + char.codePointAt(0)!) % 9973;
-  return 205 + (hash % 90);
-}

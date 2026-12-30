@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -9,7 +9,7 @@ import { librariesKey } from '@/features/libraries/queries';
 import { UploadContext } from '@/features/uploads/context';
 import type { HomeSection, MediaCardData } from '@/lib/types';
 import MinimalHome from './MinimalHome';
-import { isSearchShortcut, pendingSetup, pickFeatured } from './logic';
+import { isResuming, isSearchShortcut, minutesLeft, pendingSetup, splitFeatured } from './logic';
 
 /** Cards e usuário sintéticos. */
 const card = (id: string, extra: Partial<MediaCardData> = {}): MediaCardData => ({
@@ -50,13 +50,24 @@ afterEach(() => {
 });
 
 describe('lógica da Minimalista', () => {
-  it('escolhe destaques reais sem repetir obra, ignorando indisponíveis e priorizando imagem de fundo', () => {
-    const result = pickFeatured([
-      section('movies', [card('c', { backdropUrl: '/c.jpg' })]),
-      section('recentlyAdded', [card('a'), card('b', { availability: 'UNAVAILABLE' }), card('c', { backdropUrl: '/c.jpg' })]),
-      section('continueWatching', [card('ep', { mediaItemId: 'a', type: 'EPISODE' })]),
-    ]);
-    expect(result.map((item) => item.id)).toEqual(['c', 'ep']);
+  it('destaca o que está sendo visto e tira a obra da fileira de origem', () => {
+    const watching = card('ep', { mediaItemId: 'a', type: 'EPISODE', progressPercent: 40 });
+    const recent = section('recentlyAdded', [card('a'), card('b')]);
+    const { featured, rest } = splitFeatured([section('continueWatching', [watching, card('d')]), recent]);
+    expect(featured?.id).toBe('ep');
+    expect(rest.map((entry) => entry.items.map((item) => item.id))).toEqual([['d'], ['a', 'b']]);
+  });
+
+  it('sem nada em andamento, destaca a chegada mais recente disponível', () => {
+    const sections = [section('recentlyAdded', [card('b', { availability: 'UNAVAILABLE' }), card('c')])];
+    expect(splitFeatured(sections).featured?.id).toBe('c');
+    expect(splitFeatured([section('movies', [card('x')])])).toMatchObject({ featured: null, rest: [{ id: 'movies' }] });
+  });
+
+  it('calcula o tempo que falta', () => {
+    expect(minutesLeft(card('a', { runtimeMinutes: 100, progressPercent: 75 }))).toBe(25);
+    expect(minutesLeft(card('a', { progressPercent: 75 }))).toBeNull();
+    expect(isResuming(card('a', { progressPercent: 97 }))).toBe(false);
   });
 
   it('só lista pendências confirmadas', () => {
@@ -124,17 +135,15 @@ describe('Home Minimalista', () => {
     expect(openSend).toHaveBeenCalledTimes(2);
   });
 
-  it('com conteúdo, mostra o destaque e permite trocar e pausar a rotação', async () => {
-    renderHome([section('recentlyAdded', [card('a'), card('b')])], ['library.view', 'playback.watch']);
-    expect(await screen.findByRole('group', { name: '1 de 2' })).toHaveTextContent('Obra a');
-    expect(screen.getByRole('link', { name: 'Assistir' })).toHaveAttribute('href', '/watch/media/a');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Próximo destaque' }));
-    expect(screen.getByRole('group', { name: '2 de 2' })).toHaveTextContent('Obra b');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Pausar rotação dos destaques' }));
-    vi.useFakeTimers();
-    act(() => void vi.advanceTimersByTime(20_000));
-    expect(screen.getByRole('group', { name: '2 de 2' })).toBeInTheDocument();
+  it('com conteúdo, mostra a obra em andamento com o tempo que falta, sem carrossel', async () => {
+    renderHome(
+      [section('continueWatching', [card('a', { runtimeMinutes: 90, progressPercent: 50 })]), section('recentlyAdded', [card('b')])],
+      ['library.view', 'playback.watch'],
+    );
+    const top = await screen.findByRole('region', { name: 'Continue assistindo' });
+    expect(top).toHaveTextContent('Obra a');
+    expect(top).toHaveTextContent('Faltam 45 min');
+    expect(screen.getByRole('link', { name: 'Continuar' })).toHaveAttribute('href', '/watch/media/a');
+    expect(screen.queryByRole('button', { name: /destaque/ })).not.toBeInTheDocument();
   });
 });

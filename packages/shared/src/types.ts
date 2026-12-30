@@ -41,7 +41,7 @@ export type UiVariant = (typeof UI_VARIANTS)[number];
 export const DEFAULT_UI_VARIANT: UiVariant = 'MINIMAL';
 
 /** Cores de destaque aceitas em `PATCH /api/auth/preferences`; a primeira é o padrão. */
-export const ACCENT_COLORS = ['#397BFF', '#895CFF', '#5F6CFF', '#32D296'] as const;
+export const ACCENT_COLORS = ['#ECEAE4', '#F0A3AE', '#E9B872', '#8FBCE6', '#9CCB9A'] as const;
 export type AccentColor = (typeof ACCENT_COLORS)[number];
 
 /** Também é o default da coluna `UserPreference.accentColor`. */

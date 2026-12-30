@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IS_PUBLIC } from '../src/auth/decorators';
 import { verifyPassword } from '../src/auth/password';
 import { hashToken, SESSION_COOKIE, SessionService } from '../src/auth/session.service';
+import { SetupCode } from '../src/setup/setup-code';
 import { SetupController } from '../src/setup/setup.controller';
 import { SetupService } from '../src/setup/setup.service';
 import { StorageService } from '../src/storage/storage.service';
@@ -169,7 +170,7 @@ describe('pular configuração', () => {
       email,
       roleId: 'r',
       lastLoginAt: expect.any(Date),
-      preference: { create: { language: 'pt-BR', accentColor: '#397BFF' } },
+      preference: { create: { language: 'pt-BR', accentColor: '#ECEAE4' } },
     });
     expect(String(user.passwordHash)).toMatch(/^\$argon2id\$/);
     await expect(verifyPassword(String(user.passwordHash), password)).resolves.toBe(true);
@@ -272,5 +273,38 @@ describe('POST /api/setup/skip', () => {
     }
     await expect(call()).rejects.toMatchObject({ code: 'TOO_MANY_ATTEMPTS', status: 429 });
     await expect(instance.run({} as never, request, {} as never)).rejects.toMatchObject({ status: 429 });
+  });
+});
+
+describe('código de configuração', () => {
+  const service = (setupCode: string | null) =>
+    new SetupService({ serverSetting: { findUnique: async () => null }, user: { count: async () => 0 } } as never, {} as never, {} as never, { setupCode } as never);
+
+  it('sem código exigido, qualquer pedido passa', () => {
+    expect(() => service(null).assertCode(undefined)).not.toThrow();
+  });
+
+  it('aceita o código sem depender de maiúsculas, hífens ou espaços, e recusa o resto', () => {
+    const setup = service('ABCD-EFGH-JKMN');
+    for (const given of ['ABCD-EFGH-JKMN', 'abcdefghjkmn', ' abcd efgh jkmn ']) {
+      expect(() => setup.assertCode(given)).not.toThrow();
+    }
+    for (const given of [undefined, '', '-', 'ABCD-EFGH', ['ABCD-EFGH-JKMN'], 'x'.repeat(5000)]) {
+      expect(() => setup.assertCode(given)).toThrow(expect.objectContaining({ code: 'SETUP_CODE_INVALID' }));
+    }
+  });
+
+  it('gera códigos longos e diferentes', () => {
+    const codes = Array.from({ length: 50 }, () => new SetupCode('auto').value!);
+    expect(new Set(codes).size).toBe(50);
+    for (const code of codes) expect(code).toMatch(/^([A-HJKMNP-Z2-9]{4}-){2}[A-HJKMNP-Z2-9]{4}$/);
+  });
+
+  it('é exigido no setup e no atalho de teste antes de qualquer outra coisa', async () => {
+    const instance = new SetupController(service('ABCD-EFGH-JKMN'), {} as never);
+    const request = { ip: '10.0.0.9', headers: { 'x-setup-code': 'errado' } } as never;
+    await expect(instance.run({} as never, request, {} as never)).rejects.toMatchObject({ code: 'SETUP_CODE_INVALID', status: 403 });
+    await expect(instance.skip(request, {} as never)).rejects.toMatchObject({ code: 'SETUP_CODE_INVALID', status: 403 });
+    expect(() => instance.checkCode(request)).toThrow(expect.objectContaining({ code: 'SETUP_CODE_INVALID' }));
   });
 });

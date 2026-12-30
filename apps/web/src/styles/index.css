@@ -1,32 +1,37 @@
 @import 'tailwindcss';
 @import './minimal.css';
 
-/* Design system Nexora. Os tokens abaixo geram utilitários (bg-surface, text-muted etc.). */
+/*
+ * Nexora: a interface é neutra e a cor vem das capas. Uma família só (Archivo), estreita nos títulos,
+ * como letreiro de cinema. O único destaque é o escolhido pela pessoa (--accent), sempre sólido.
+ */
 @theme {
-  --color-bg: #08090f;
-  --color-bg-soft: #10121b;
-  --color-surface: #171a26;
-  --color-surface-2: #1f2333;
-  --color-line: #262a3b;
-  --color-line-strong: #575e7c;
-  --color-fg: #f4f6ff;
-  --color-muted: #9299af;
-  --color-brand: #397bff;
-  --color-violet: #895cff;
-  --color-success: #32d296;
-  --color-danger: #f05265;
-  --color-warning: #e9b44c;
+  --color-bg: #0e0f11;
+  --color-bg-soft: #131416;
+  --color-surface: #17181b;
+  --color-surface-2: #222428;
+  --color-line: #2a2c31;
+  --color-line-strong: #6b6f78;
+  --color-fg: #f1f0ec;
+  --color-muted: #a5a8af;
+  /* Texto sobre o destaque: todas as cores da paleta são claras. */
+  --color-on-accent: #111214;
+  --color-success: #7dbe8e;
+  --color-danger: #e5736b;
+  --color-danger-text: #f2988f;
+  --color-warning: #e0b35a;
 
-  --font-sans: 'Inter Variable', system-ui, sans-serif;
-  --font-display: 'Manrope Variable', 'Inter Variable', system-ui, sans-serif;
+  --font-sans: 'Archivo Variable', system-ui, sans-serif;
+  --font-display: 'Archivo Variable', system-ui, sans-serif;
 
+  /* Capas e etiquetas 4, controles 6, painéis e janelas 8. */
   --radius-sm: 4px;
   --radius-md: 6px;
-  --radius-lg: 10px;
-  --radius-xl: 14px;
+  --radius-lg: 8px;
+  --radius-xl: 8px;
 
-  --shadow-raise: 0 1px 2px rgb(0 0 0 / 0.35);
-  --shadow-overlay: 0 16px 48px rgb(0 0 0 / 0.55);
+  /* Só para o que flutua: menus, janelas e avisos. */
+  --shadow-overlay: 0 12px 32px rgb(0 0 0 / 0.5);
 }
 
 @theme inline {
@@ -35,30 +40,8 @@
 }
 
 :root {
-  --accent: #397bff;
+  --accent: #eceae4;
   color-scheme: dark;
-}
-
-/*
- * data-ui="minimal" no <html> e nas pré-visualizações. Minimalista e Beta compartilham este tema (o
- * desenho da Beta 3): os tokens abaixo e minimal.css.
- */
-[data-ui='minimal'] {
-  --color-bg: #070a18;
-  --color-bg-soft: #0d1128;
-  --color-surface: #151a38;
-  --color-surface-2: #212750;
-  --color-line: #2d3563;
-  --color-line-strong: #6670a8;
-  --color-muted: #a8b0d0;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 18px;
-  --radius-xl: 24px;
-  --shadow-raise: 0 8px 24px rgb(20 10 70 / 0.45);
-  --ui-ambient: radial-gradient(60rem 32rem at 85% -10%, rgb(137 92 255 / 0.2), transparent 70%),
-    radial-gradient(48rem 30rem at -10% 100%, rgb(57 123 255 / 0.16), transparent 70%);
-  --ui-panel-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), var(--shadow-raise);
 }
 
 @layer base {
@@ -71,22 +54,28 @@
 
   body {
     min-height: 100dvh;
-    background-image: var(--ui-ambient, none);
-    background-attachment: fixed;
   }
 
   h1,
   h2,
   h3,
-  h4 {
+  h4,
+  .font-display {
     font-family: var(--font-display);
-    letter-spacing: -0.022em;
-    line-height: 1.2;
+    line-height: 1.15;
+  }
+
+  /* Títulos de página e de obra: a largura estreita é a assinatura do Nexora. */
+  h1,
+  .title-card {
+    font-stretch: 76%;
+    letter-spacing: -0.005em;
+    text-wrap: balance;
   }
 
   /* Foco visível consistente, também usado na navegação por controle de TV. */
   :focus-visible {
-    outline: 2px solid #a9c4ff;
+    outline: 2px solid var(--color-fg);
     outline-offset: 2px;
   }
 
@@ -99,15 +88,11 @@
   }
 
   ::selection {
-    background: rgb(57 123 255 / 0.4);
+    background: color-mix(in srgb, var(--accent) 35%, transparent);
   }
 }
 
 @layer components {
-  .brand-gradient {
-    background-image: linear-gradient(120deg, var(--color-brand), var(--color-violet));
-  }
-
   .field {
     width: 100%;
     min-height: 2.75rem;
@@ -142,29 +127,10 @@
     border: 1px solid var(--color-line);
     border-radius: var(--radius-lg);
     background: var(--color-surface);
-    box-shadow: var(--ui-panel-shadow, none);
-  }
-
-  /* Superfície própria para blocos com tema local (pré-visualizações e assistente). */
-  .ui-canvas {
-    background-color: var(--color-bg);
-    background-image: var(--ui-ambient, none);
-    color: var(--color-fg);
-  }
-
-  [data-ui='minimal'] .ui-header,
-  [data-ui='minimal'] .ui-sidebar {
-    background-color: color-mix(in srgb, var(--color-bg-soft) 82%, transparent);
-    backdrop-filter: blur(14px);
-  }
-
-  [data-ui='minimal'] .ui-nav-active {
-    background-image: linear-gradient(90deg, rgb(57 123 255 / 0.28), rgb(137 92 255 / 0.12));
-    box-shadow: 0 0 18px rgb(110 100 255 / 0.18);
   }
 
   .skeleton {
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-sm);
     background: var(--color-surface);
     animation: skeleton-pulse 1.4s ease-in-out infinite;
   }
@@ -209,14 +175,14 @@
   width: 14px;
   height: 14px;
   border-radius: 999px;
-  background: #f4f6ff;
+  background: var(--color-fg);
 }
 .player-range::-moz-range-thumb {
   width: 14px;
   height: 14px;
   border: 0;
   border-radius: 999px;
-  background: #f4f6ff;
+  background: var(--color-fg);
 }
 @media (pointer: coarse) {
   /* Área de toque maior sem engrossar a trilha visível. */

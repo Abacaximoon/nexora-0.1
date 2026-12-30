@@ -1,0 +1,36 @@
+# HTTPS na rede local, com certificado próprio do Caddy. Uso, na pasta do projeto:
+#   1. no .env: NEXORA_HTTPS_HOST=192.168.0.150   (o IP ou nome que as pessoas digitam)
+#   2. docker compose -f compose.yaml -f compose.https.yaml up -d --build
+# O navegador avisa que não conhece o certificado até você instalar a autoridade do Caddy em cada
+# aparelho (docs/DOCKER.md). A porta HTTP comum deixa de ser publicada. Exige Docker Compose 2.24.4+.
+services:
+  nexora:
+    ports: !reset []
+    environment: &https
+      NEXORA_PUBLIC_URL: https://${NEXORA_HTTPS_HOST:?defina no .env}
+      COOKIE_SECURE: "true"
+      TRUST_PROXY: 1
+
+  nexora-worker:
+    environment: *https
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "${NEXORA_BIND_ADDRESS:-0.0.0.0}:80:80"
+      - "${NEXORA_BIND_ADDRESS:-0.0.0.0}:443:443"
+    environment:
+      NEXORA_HTTPS_HOST: ${NEXORA_HTTPS_HOST:?defina no .env}
+    volumes:
+      - ./infrastructure/docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    networks: [frontend]
+    depends_on:
+      nexora:
+        condition: service_healthy
+
+volumes:
+  caddy-data:

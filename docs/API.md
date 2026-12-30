@@ -1,6 +1,6 @@
 # API do Nexora
 
-Referência resumida dos endpoints **reais** implementados em `apps/api/src/**`. A especificação viva é o Swagger: `GET /api/docs` (UI) e `GET /api/openapi.json` (JSON), gerados do próprio código (NestJS 11 + `@nestjs/swagger`, versão `0.2.5`). Este documento foi conferido contra os controllers; em divergência, o código/Swagger vencem.
+Referência resumida dos endpoints **reais** implementados em `apps/api/src/**`. A especificação viva é o Swagger: `GET /api/docs` (UI) e `GET /api/openapi.json` (JSON), ligados por padrão só fora de produção (`NEXORA_API_DOCS`), gerados do próprio código (NestJS 11 + `@nestjs/swagger`, versão `0.2.5`). Este documento foi conferido contra os controllers; em divergência, o código/Swagger vencem.
 
 ## Convenções
 
@@ -29,24 +29,22 @@ Referência resumida dos endpoints **reais** implementados em `apps/api/src/**`.
 | POST | `/api/auth/login` | pública | `{email, password, deviceName?}` → 200 `{user}` + cookie; erros 401 genéricos; 429 por IP; lockout progressivo por conta |
 | POST | `/api/auth/logout` | sessão | 204; revoga a sessão atual |
 | GET | `/api/auth/me` | sessão | `{user}` (id, nome, e-mail, papel, permissões, preferências) |
+| POST | `/api/auth/password` | sessão | `{currentPassword, newPassword}` → 204; encerra as outras sessões. 400 `CURRENT_PASSWORD_INVALID`, `WEAK_PASSWORD` ou `PASSWORD_UNCHANGED`; 429 após 10 tentativas em 15 min |
+| GET | `/api/auth/sessions` | sessão | Sessões ativas da própria conta: `id`, `deviceName`, `ipAddress`, `userAgent`, `createdAt`, `lastSeenAt`, `current` |
+| DELETE | `/api/auth/sessions` | sessão | 204; encerra todas as outras |
+| DELETE | `/api/auth/sessions/:id` | sessão | 204; 404 se não for da própria conta ou for a atual |
 | PATCH | `/api/auth/preferences` | sessão | `{uiVariant?, accentColor?, reduceMotion?, defaultLibraryId?, hideEmptySystemLibrary?, duplicatePolicy?}` (ao menos um) altera só a própria preferência; omitido mantém, `null` volta ao padrão (`hideEmptySystemLibrary` e `duplicatePolicy` não aceitam `null`) → 200 `{user}`; 400 `VALIDATION_ERROR`; 404 se `defaultLibraryId` não for visível |
 
-### Interface (`MINIMAL` / `BETA`)
+### Interface (`uiVariant`)
 
-`user.preferences.uiVariant` é a interface a exibir (escolha do usuário ou, sem ela, o padrão do servidor);
-`user.preferences.uiVariantOverride` é a escolha explícita (`null` = herda). Sem padrão definido, vale `MINIMAL`.
-**Desde a rodada final da 0.2.5 as duas opções são idênticas** (o contrato da API é o mesmo; a escolha segue persistida
-por conta e no padrão do servidor, aplicada como `data-ui` no `<html>` — hoje **sempre `minimal`**): **Minimalista e Beta**
-renderizam o **mesmo desenho** (Beta 3: menu lateral fixável, "Buscar no acervo", "Olá", destaques rotativos, primeiro acesso).
-O **catálogo editorial da Beta e a fonte Bricolage Grotesque foram removidos** na rodada 07; estágios anteriores do ciclo
-("sala de projeção"/`Newsreader`, unificação clássica, "sala de cinema editorial"/`Italiana`+`Cormorant`) também não existem mais.
+`uiVariant` (`MINIMAL` ou `BETA`) continua aceito e gravado por compatibilidade. As duas opções sempre foram o mesmo desenho e, desde a 0.3.0, a interface não oferece mais a escolha.
 
 ### Demais preferências
 
 `user.preferences` traz os valores efetivos: `language`, `theme`, `coverSize`, `accentColor` e `reduceMotion`.
-No PATCH, `uiVariant` aceita `MINIMAL\|BETA`; `accentColor` aceita `#397BFF` (padrão), `#895CFF`, `#5F6CFF` ou
-`#32D296` (sem diferenciar maiúsculas; constantes `ACCENT_COLORS` em `packages/shared`); `reduceMotion` é booleano
-(padrão `false`). O valor `#7c5cff`, default antigo do banco, continua gravado e é devolvido como `#397BFF`.
+No PATCH, `uiVariant` aceita `MINIMAL\|BETA`; `accentColor` aceita `#ECEAE4` (padrão), `#F0A3AE`,
+`#E9B872`, `#8FBCE6` ou `#9CCB9A` (sem diferenciar maiúsculas; constantes `ACCENT_COLORS` em `packages/shared`); `reduceMotion` é
+booleano (padrão `false`). Cores da paleta anterior à 0.3.0 continuam gravadas e são devolvidas como a mais próxima da atual.
 
 ### Preferências de envio
 
@@ -155,6 +153,7 @@ progress: {positionSeconds, durationSeconds, percentage, completed}|null}`
 | Método | Rota | Descrição |
 |---|---|---|
 | GET/HEAD | `/api/stream/files/:fileId` | Arquivo com HTTP Range: 200 (Accept-Ranges) / 206 + `Content-Range` / 416 `RANGE_NOT_SATISFIABLE`; HEAD sem corpo; `Content-Disposition: inline`; caminho revalidado no PathGuard a cada acesso (404 `FILE_UNAVAILABLE` se indisponível; 410 se marcado indisponível) |
+| GET/HEAD | `/api/stream/files/:fileId/download` | O arquivo original como anexo; exige `library.view` e `media.download`, com Range |
 | GET | `/api/stream/files/:fileId/subtitles/:trackId.vtt` | Legendas **externas** SRT/VTT → WebVTT (≤ 10 MiB, mesma pasta do vídeo); outros formatos → 415 `SUBTITLE_FORMAT_UNSUPPORTED` |
 
 ## Playback/progresso

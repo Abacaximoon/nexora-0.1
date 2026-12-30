@@ -15,8 +15,27 @@ export function configureApp(app: NestExpressApplication, env: AppEnv): void {
   if (env.trustProxy) app.set('trust proxy', env.trustProxy);
   app.use(
     helmet({
-      // CSP desativada por causa da SPA e do Swagger UI. HSTS/upgrade só fazem sentido com TLS.
-      contentSecurityPolicy: false,
+      contentSecurityPolicy: {
+        useDefaults: false,
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'"],
+          // Atributos style do React (barras de progresso, posições).
+          styleSrc: ["'self'", "'unsafe-inline'"],
+          imgSrc: ["'self'", 'data:', 'blob:'],
+          fontSrc: ["'self'", 'data:'],
+          mediaSrc: ["'self'", 'blob:'],
+          connectSrc: ["'self'"],
+          // O hls.js roda em um worker criado a partir de blob.
+          workerSrc: ["'self'", 'blob:'],
+          objectSrc: ["'none'"],
+          baseUri: ["'self'"],
+          formAction: ["'self'"],
+          frameAncestors: ["'none'"],
+          // Sem upgrade-insecure-requests: na rede local o acesso costuma ser por HTTP.
+        },
+      },
+      // HSTS só faz sentido com TLS.
       strictTransportSecurity: env.publicUrl?.startsWith('https:') ?? false,
       crossOriginOpenerPolicy: false,
     }),
@@ -41,6 +60,11 @@ export function configureApp(app: NestExpressApplication, env: AppEnv): void {
   setArgon2Concurrency(env.argon2Concurrency);
   app.enableShutdownHooks();
 
+  if (env.apiDocs) serveDocs(app);
+  serveWeb(app, resolve(__dirname, '../../web/dist'));
+}
+
+function serveDocs(app: NestExpressApplication): void {
   const document = new DocumentBuilder()
     .setTitle('Nexora API')
     .setDescription(APP_VERSION_NAME)
@@ -50,8 +74,6 @@ export function configureApp(app: NestExpressApplication, env: AppEnv): void {
   SwaggerModule.setup('api/docs', app, () => SwaggerModule.createDocument(app, document), {
     jsonDocumentUrl: 'api/openapi.json',
   });
-
-  serveWeb(app, resolve(__dirname, '../../web/dist'));
 }
 
 function serveWeb(app: NestExpressApplication, dist: string): void {

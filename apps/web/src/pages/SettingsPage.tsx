@@ -1,29 +1,22 @@
 import { Check } from 'lucide-react';
-import { Link } from 'react-router-dom';
-import { buttonClass } from '@/components/ui/button';
 import { Card } from '@/components/ui/display';
 import { Field, Switch } from '@/components/ui/form';
 import { PageHeader, SectionTitle } from '@/components/ui/headers';
 import { Select } from '@/components/ui/select';
 import { Notice } from '@/components/ui/states';
 import { VersionLabel } from '@/components/brand/VersionLabel';
-import { useCan, useCurrentUser, useSetupStatus } from '@/features/auth/session';
+import { PasswordSection } from '@/features/account/PasswordSection';
+import { SessionsSection } from '@/features/account/SessionsSection';
+import { useCan, useCurrentUser } from '@/features/auth/session';
 import { useLibraries } from '@/features/libraries/queries';
 import { TmdbAttribution } from '@/features/tmdb/TmdbAttribution';
 import { TvmazeAttribution } from '@/features/tvmaze/TvmazeAttribution';
 import { useUpdatePreferences } from '@/features/ui/queries';
-import { VariantPicker } from '@/features/ui/VariantPicker';
 import { useDocumentTitle } from '@/lib/hooks';
-import { ACCENT_COLORS, type AccentColor, type DuplicatePolicy } from '@/lib/types';
+import type { DuplicatePolicy } from '@/lib/types';
+import { ACCENTS } from '@/features/setup/model';
 import { cn, getErrorMessage } from '@/lib/utils';
 import { DEV_NOTICE } from '@/lib/version';
-
-const ACCENT_NAMES: Record<AccentColor, string> = {
-  '#397BFF': 'Azul',
-  '#895CFF': 'Violeta',
-  '#5F6CFF': 'Índigo',
-  '#32D296': 'Verde',
-};
 
 const SYSTEM_VALUE = 'system';
 
@@ -82,35 +75,25 @@ function LibraryPreferences({ save }: { save: ReturnType<typeof useUpdatePrefere
 export function SettingsPage() {
   useDocumentTitle('Configurações');
   const user = useCurrentUser();
-  const setup = useSetupStatus().data;
   const can = useCan();
   const save = useUpdatePreferences();
-  const { uiVariantOverride, uiVariant, reduceMotion, accentColor } = user.preferences;
+  const { reduceMotion, accentColor } = user.preferences;
   const accent = accentColor?.toUpperCase();
-  // Sem escolha própria, a interface efetiva é o padrão do servidor.
-  const serverDefault = uiVariantOverride === null ? uiVariant : (setup?.defaultUiVariant ?? 'MINIMAL');
 
   return (
-    <div className="flex max-w-4xl flex-col gap-8">
+    <div className="flex max-w-3xl flex-col gap-10">
       <PageHeader title="Configurações" description="Preferências da sua conta." />
       <section>
         <SectionTitle>Aparência</SectionTitle>
         <div className="flex flex-col gap-4">
-          <VariantPicker
-            legend="Interface"
-            value={uiVariantOverride}
-            serverDefault={serverDefault}
-            busy={save.isPending}
-            onChange={(value) => save.mutate({ uiVariant: value })}
-          />
           <fieldset className="min-w-0">
             <legend className="mb-2 text-sm font-medium">Cor de destaque</legend>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {ACCENT_COLORS.map((value) => (
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+              {ACCENTS.map(({ value, label }) => (
                 <label
                   key={value}
                   className={cn(
-                    'panel flex min-h-12 cursor-pointer items-center gap-2.5 px-3 text-sm has-focus-visible:outline-2 has-focus-visible:outline-[#a9c4ff]',
+                    'panel flex min-h-12 cursor-pointer items-center gap-2.5 px-3 text-sm has-focus-visible:outline-2 has-focus-visible:outline-fg',
                     accent === value && 'border-accent! ring-1 ring-accent',
                   )}
                 >
@@ -121,8 +104,8 @@ export function SettingsPage() {
                     checked={accent === value}
                     onChange={() => save.mutate({ accentColor: value })}
                   />
-                  <span aria-hidden className="size-5 shrink-0 rounded-full" style={{ background: value }} />
-                  <span className="flex-1">{ACCENT_NAMES[value]}</span>
+                  <span aria-hidden className="size-5 shrink-0 rounded-sm" style={{ background: value }} />
+                  <span className="flex-1">{label}</span>
                   {accent === value && <Check aria-hidden className="size-4" />}
                 </label>
               ))}
@@ -138,20 +121,16 @@ export function SettingsPage() {
           <p role="status" className="text-sm text-muted">
             {save.isPending ? 'Salvando…' : save.isSuccess ? 'Preferência salva.' : ''}
           </p>
-          {can('settings.manage') && (
-            <Link to="/admin/appearance" className={cn(buttonClass(), 'self-start')}>
-              Aparência padrão do servidor
-            </Link>
-          )}
         </div>
       </section>
       {can('library.view') && <LibraryPreferences save={save} />}
+      <PasswordSection />
+      <SessionsSection />
       <section>
         <SectionTitle>Sobre</SectionTitle>
         <Card className="flex flex-col gap-3">
           <VersionLabel className="text-base font-semibold text-fg" />
-          <Notice tone="warning">{DEV_NOTICE}</Notice>
-          {setup?.version && <p className="text-xs text-muted">Versão técnica: {setup.version}</p>}
+          <p className="text-sm text-muted">{DEV_NOTICE}</p>
           <section aria-labelledby="creditos" className="flex flex-col gap-2 border-t border-line pt-3">
             <h3 id="creditos" className="text-sm font-semibold">
               Créditos

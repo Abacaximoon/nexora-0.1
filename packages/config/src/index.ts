@@ -35,6 +35,16 @@ export interface AppEnv {
    * `false` com `NODE_ENV=production`. Não habilitar em servidor exposto.
    */
   setupSkip: boolean;
+  /**
+   * Código exigido para concluir a configuração inicial: `auto` gera um e o mostra no log, um texto é
+   * usado como está e null dispensa. `NEXORA_SETUP_CODE` ausente: `auto` quando a API escuta fora do
+   * loopback, para que ninguém da rede crie o administrador antes do dono.
+   */
+  setupCode: string | null;
+  /** Swagger e /api/openapi.json. `NEXORA_API_DOCS` ausente: só fora de produção. */
+  apiDocs: boolean;
+  /** Bytes que cada usuário, exceto administradores, pode enviar em 24 h; 0 = sem limite. */
+  userDailyUploadBytes: number;
   /** Configuração persistente que não vai para o banco (ex.: chave que cifra a credencial do TMDB). */
   configDir: string;
   /** Credencial do TMDB definida no servidor; vence a salva no painel. Nunca registrar. */
@@ -170,6 +180,13 @@ export function loadEnv(
     }
   }
 
+  const loopbackHost = host === 'localhost' || host === '::1' || /^127\./.test(host);
+  const codeRaw = source.NEXORA_SETUP_CODE?.trim() ?? '';
+  const setupCode = /^off$/i.test(codeRaw) ? null : codeRaw || (loopbackHost ? null : 'auto');
+  if (setupCode && setupCode !== 'auto' && setupCode.replace(/[^a-z0-9]/gi, '').length < 8) {
+    problems.push('NEXORA_SETUP_CODE deve ter ao menos 8 letras ou números (ou "off")');
+  }
+
   const env: AppEnv = {
     nodeEnv,
     host,
@@ -194,6 +211,9 @@ export function loadEnv(
     requestTimeoutSeconds: integer('NEXORA_REQUEST_TIMEOUT_SECONDS', 6 * 3600, 60, 7 * 86_400),
     jobRetentionDays: integer('NEXORA_JOB_RETENTION_DAYS', 30, 1, 3650),
     setupSkip: flag('NEXORA_SETUP_SKIP', nodeEnv !== 'production'),
+    setupCode,
+    apiDocs: flag('NEXORA_API_DOCS', nodeEnv !== 'production'),
+    userDailyUploadBytes: integer('NEXORA_USER_DAILY_UPLOAD_BYTES', 500 * 1024 ** 3, 0, Number.MAX_SAFE_INTEGER),
     configDir: path.resolve(PROJECT_ROOT, source.NEXORA_CONFIG_DIR?.trim() || 'data/config'),
     tmdbCredential,
     tmdbTestUrl,

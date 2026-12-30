@@ -80,3 +80,6 @@ export function languageName(code: string | null): string {
     return code;
   }
 }
+
+/** O arquivo original; exige `media.download`. */
+export const downloadLink = (fileId: string) => `/api/stream/files/${fileId}/download`;

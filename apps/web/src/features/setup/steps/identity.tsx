@@ -31,7 +31,7 @@ export function LanguageStep({ data, update }: StepProps) {
 export function ServerStep({ data, update, errors, touch }: StepProps) {
   return (
     <>
-      <Field label="Nome do servidor" hint="Aparece na tela de entrada e no topo do app." error={errors.serverName}>
+      <Field label="Nome do servidor" hint="Aparece na tela de entrada e no menu." error={errors.serverName}>
         {(control) => (
           <Input {...control} value={data.serverName} maxLength={60} onBlur={() => touch('serverName')} onChange={(event) => update({ serverName: event.target.value })} />
         )}

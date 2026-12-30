@@ -1,24 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
-import {
-  ArrowLeft,
-  ArrowRight,
-  Check,
-  CircleCheck,
-  Cpu,
-  Film,
-  FolderCog,
-  HardDrive,
-  Languages,
-  Library,
-  ListChecks,
-  Palette,
-  RotateCcw,
-  Server,
-  Tags,
-  UserRound,
-  type LucideIcon,
-} from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, RotateCcw } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { NexoraLogo } from '@/components/brand/NexoraLogo';
 import { VersionLabel } from '@/components/brand/VersionLabel';
@@ -47,6 +29,7 @@ import { ReviewStep } from '@/features/setup/steps/review';
 import { DirectoriesStep } from '@/features/setup/steps/storage';
 import { HardwareStep, MetadataStep, TranscodeStep } from '@/features/setup/steps/system';
 import type { StepProps } from '@/features/setup/steps/types';
+import { SetupCodeGate } from '@/features/setup/SetupCodeGate';
 import { SkippedSetup } from '@/features/setup/SkippedSetup';
 import { SkipSetup, type SkipResult } from '@/features/setup/SkipSetup';
 import { Welcome } from '@/features/setup/Welcome';
@@ -54,21 +37,6 @@ import { ApiError, apiFetch } from '@/lib/api';
 import { useDocumentTitle } from '@/lib/hooks';
 import type { SessionUser, SetupStatus } from '@/lib/types';
 import { cn, getErrorMessage } from '@/lib/utils';
-
-const ICONS: Record<StepId, LucideIcon> = {
-  account: UserRound,
-  language: Languages,
-  server: Server,
-  admin: UserRound,
-  directories: HardDrive,
-  libraries: Library,
-  organization: FolderCog,
-  metadata: Tags,
-  hardware: Cpu,
-  transcode: Film,
-  appearance: Palette,
-  review: ListChecks,
-};
 
 export default function SetupPage() {
   const { data: status } = useSetupStatus();
@@ -105,27 +73,38 @@ function Wizard({ status }: { status: SetupStatus }) {
   const formRef = useRef<HTMLFormElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
+  const [code, setCode] = useState<string | null>(null);
+  const codeHeader = code ? { 'X-Setup-Code': code } : undefined;
+
   const flow = FLOWS[mode ?? 'quick'];
   const stepId = flow[index]!;
   const isLast = stepId === 'review';
   const step = STEPS[stepId];
 
+  // O código muda quando o servidor reinicia: volta a pedi-lo, sem perder o que foi preenchido.
+  const askCodeAgain = (error: unknown) => {
+    if (error instanceof ApiError && error.code === 'SETUP_CODE_INVALID') setCode(null);
+  };
+
   const finish = useMutation({
     mutationFn: () =>
       apiFetch<{ user: SessionUser }>('/api/setup', {
         method: 'POST',
+        headers: codeHeader,
         body: buildPayload(data, status.hardware?.ffmpeg ?? false, flow),
       }),
     onSuccess: clearDraft,
+    onError: askCodeAgain,
   });
   const alreadyConfigured = finish.error instanceof ApiError && finish.error.status === 409;
 
   // Modo de teste: o servidor cria a conta, já abre a sessão e devolve a senha uma única vez.
   const skip = useMutation({
-    mutationFn: () => apiFetch<SkipResult>('/api/setup/skip', { method: 'POST' }),
+    mutationFn: () => apiFetch<SkipResult>('/api/setup/skip', { method: 'POST', headers: codeHeader }),
     onMutate: () => void queryClient.setQueryData(setupHoldKey, true),
     onError: (error) => {
       queryClient.setQueryData(setupHoldKey, false);
+      askCodeAgain(error);
       // Outra pessoa (ou aba) concluiu antes: relê o status e o gate encaminha.
       if (error instanceof ApiError && error.code === 'SETUP_ALREADY_COMPLETED') {
         void queryClient.invalidateQueries({ queryKey: setupStatusKey });
@@ -150,7 +129,7 @@ function Wizard({ status }: { status: SetupStatus }) {
     if (attempt) formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [attempt]);
 
-  const canvas = { 'data-ui': 'minimal', className: 'ui-canvas min-h-dvh' };
+  const canvas = { className: 'min-h-dvh' };
 
   if (skip.isSuccess) {
     const { user, credentials } = skip.data;
@@ -190,24 +169,25 @@ function Wizard({ status }: { status: SetupStatus }) {
     };
     return (
       <div {...canvas}>
-        <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-5 p-4 text-center">
-          <motion.div initial={{ scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: 'spring' }}>
-            <CircleCheck aria-hidden className="size-16 text-success" />
-          </motion.div>
-          <h1 tabIndex={-1} ref={(element) => element?.focus()} className="text-3xl font-extrabold outline-none">
+        <main className="mx-auto flex min-h-dvh max-w-md flex-col items-start justify-center gap-5 px-5 py-10">
+          <h1 tabIndex={-1} ref={(element) => element?.focus()} className="text-4xl font-bold outline-none">
             Tudo pronto
           </h1>
           <p role="status" className="text-muted">
             O servidor “{data.serverName.trim()}” foi configurado e sua conta de administrador já está conectada.
           </p>
-          <div role="progressbar" aria-label="Progresso da configuração" aria-valuemin={0} aria-valuemax={100} aria-valuenow={100} className="h-1.5 w-full rounded-full bg-surface-2">
-            <div className="brand-gradient h-full w-full rounded-full" />
-          </div>
           <Button variant="primary" size="lg" onClick={enter}>
             Entrar no Nexora
           </Button>
-          <VersionLabel className="justify-center" />
         </main>
+      </div>
+    );
+  }
+
+  if (status.codeRequired && !code) {
+    return (
+      <div {...canvas}>
+        <SetupCodeGate onAccepted={setCode} />
       </div>
     );
   }
@@ -258,7 +238,6 @@ function Wizard({ status }: { status: SetupStatus }) {
   // No modo rápido, escolhas feitas no avançado continuam valendo e precisam ser válidas.
   const hiddenInvalid = mode === 'quick' && isLast && Object.keys(validateStep('libraries', data)).length > 0;
   const errorStep = finish.isError ? stepForError(finish.error, flow) : undefined;
-  const Icon = ICONS[stepId];
 
   const goTo = (target: number) => {
     const invalid = firstInvalidStep(data, flow, target);
@@ -369,15 +348,9 @@ function Wizard({ status }: { status: SetupStatus }) {
             <span>
               Etapa {index + 1} de {flow.length}
             </span>
-            <span>{percent}% concluído</span>
           </p>
-          <div role="progressbar" aria-label="Progresso da configuração" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="h-1.5 overflow-hidden rounded-full bg-surface-2">
-            <div className="brand-gradient h-full rounded-full transition-[width] duration-300" style={{ width: `${percent}%` }} />
-          </div>
-          <div aria-hidden className="mt-2 flex gap-1 lg:hidden">
-            {flow.map((id, position) => (
-              <span key={id} className={cn('h-1 flex-1 rounded-full', done.includes(id) ? 'bg-success' : position === index ? 'bg-fg' : 'bg-surface-2')} />
-            ))}
+          <div role="progressbar" aria-label="Progresso da configuração" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="h-1 overflow-hidden bg-surface-2">
+            <div className="bg-accent h-full transition-[width] duration-300" style={{ width: `${percent}%` }} />
           </div>
         </div>
 
@@ -393,7 +366,7 @@ function Wizard({ status }: { status: SetupStatus }) {
                     onClick={() => goTo(position)}
                     className={cn(
                       'flex min-h-11 w-full items-center gap-3 rounded-md px-2 py-1 text-left text-sm disabled:opacity-60',
-                      position === index ? 'ui-nav-active bg-surface font-semibold' : 'text-muted enabled:hover:text-fg',
+                      position === index ? 'bg-surface-2 font-semibold' : 'text-muted enabled:hover:text-fg',
                     )}
                   >
                     <span aria-hidden className={cn('flex size-6 shrink-0 items-center justify-center rounded-sm border text-xs', done.includes(id) ? 'border-success text-success' : 'border-line-strong')}>
@@ -401,7 +374,7 @@ function Wizard({ status }: { status: SetupStatus }) {
                     </span>
                     <span className="min-w-0">
                       {STEPS[id].label}
-                      <span className="block text-xs font-normal text-muted">{STEPS[id].optional ? 'Opcional' : 'Obrigatória'}</span>
+                      {STEPS[id].optional && <span className="block text-xs font-normal text-muted">Opcional</span>}
                     </span>
                     {done.includes(id) && <span className="sr-only">(concluída)</span>}
                   </button>
@@ -412,18 +385,10 @@ function Wizard({ status }: { status: SetupStatus }) {
 
           <main className="flex w-full max-w-2xl min-w-0 flex-col">
             <form ref={formRef} onSubmit={submit} noValidate className="flex flex-1 flex-col [&_input]:scroll-mb-24">
-              <motion.div key={`${mode}-${stepId}`} initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.2 }} className="flex flex-1 flex-col gap-4 pb-6">
-                <div className="flex items-center gap-3">
-                  <motion.span initial={{ scale: 0.6, rotate: -12 }} animate={{ scale: 1, rotate: 0 }} className="brand-gradient flex size-11 shrink-0 items-center justify-center rounded-md text-white">
-                    <Icon aria-hidden className="size-5" />
-                  </motion.span>
-                  <div className="min-w-0">
-                    <p className="text-xs text-muted">{step.optional ? 'Etapa opcional' : 'Etapa obrigatória'}</p>
-                    <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-bold outline-none sm:text-3xl">
-                      {step.label}
-                    </h1>
-                  </div>
-                </div>
+              <motion.div key={`${mode}-${stepId}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }} className="flex flex-1 flex-col gap-4 pb-6">
+                <h1 ref={headingRef} tabIndex={-1} className="text-3xl font-bold outline-none sm:text-4xl">
+                  {step.label}
+                </h1>
                 {resumed && (stepId === 'account' || stepId === 'admin') && !data.admin.password && (
                   <Notice>Por segurança, a senha não é salva. Informe-a novamente para continuar.</Notice>
                 )}

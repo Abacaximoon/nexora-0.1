@@ -8,12 +8,12 @@ import { AppError } from '../core/errors';
 export const fileUnavailable = (status = 404) =>
   new AppError(status, 'FILE_UNAVAILABLE', 'O arquivo não está disponível no momento.');
 
-export function contentDisposition(fileName: string): string {
+export function contentDisposition(fileName: string, type: 'inline' | 'attachment' = 'inline'): string {
   const encoded = encodeURIComponent(fileName.replace(/[\u0000-\u001f\u007f]/g, '')).replace(
     /['()*]/g,
     (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
   );
-  return `inline; filename*=UTF-8''${encoded}`;
+  return `${type}; filename*=UTF-8''${encoded}`;
 }
 
 /** Envia um arquivo em streaming com suporte a Range e HEAD. */
@@ -23,6 +23,7 @@ export async function sendFile(
   absolutePath: string,
   fileName: string,
   contentType: string,
+  disposition: 'inline' | 'attachment' = 'inline',
 ): Promise<void> {
   const info = await stat(absolutePath).catch(() => null);
   if (!info?.isFile()) throw fileUnavailable();
@@ -39,7 +40,7 @@ export async function sendFile(
   if (range.type === 'partial') response.setHeader('Content-Range', `bytes ${start}-${end}/${info.size}`);
   response.setHeader('Content-Type', contentType);
   response.setHeader('Content-Length', end - start + 1);
-  response.setHeader('Content-Disposition', contentDisposition(fileName));
+  response.setHeader('Content-Disposition', contentDisposition(fileName, disposition));
   response.setHeader('Cache-Control', 'private, max-age=0');
 
   if (request.method === 'HEAD' || info.size === 0) {

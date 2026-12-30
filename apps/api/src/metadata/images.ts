@@ -3,10 +3,11 @@ import { ENGINE_PROVIDERS, type EngineProviderId } from '@nexora/shared';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readdir, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { APP_VERSION } from '../core/version';
 import { testAddress } from './http';
 
 export const ENGINE_PREVIEWS = 'engine-preview';
-export const ENGINE_USER_AGENT = 'Nexora/0.2.8 (servidor de mídia auto-hospedado; identificação de metadados)';
+export const ENGINE_USER_AGENT = `Nexora/${APP_VERSION} (servidor de mídia auto-hospedado; identificação de metadados)`;
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_REDIRECTS = 3;
 const TIMEOUT_MS = 15_000;

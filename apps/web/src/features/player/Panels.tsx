@@ -1,7 +1,7 @@
 import { X } from 'lucide-react';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { languageName } from '@/features/media/logic';
-import { formatBytes, formatClock } from '@/lib/format';
+import { formatBytes, formatClock, plural } from '@/lib/format';
 import type { MediaVersionInfo, PlaybackInfo, PlaybackSubtitle } from '@/lib/types';
 import type { PlayerPrefs } from './prefs';
 import { availableShortcuts, type ShortcutSupport } from './shortcuts';
@@ -155,7 +155,7 @@ export function SettingsPanel({
         <ul>
           {tracks.map((track) => (
             <li key={track.id} aria-disabled={tracks.length > 1} className="px-2 py-1 text-sm">
-              {[track.title || languageName(track.language), track.codec, track.channels ? `${track.channels} canais` : null, track.isDefault ? 'padrão' : null]
+              {[track.title || languageName(track.language), track.codec, track.channels ? plural(track.channels, 'canal', 'canais') : null, track.isDefault ? 'padrão' : null]
                 .filter(Boolean)
                 .join(' · ')}
             </li>

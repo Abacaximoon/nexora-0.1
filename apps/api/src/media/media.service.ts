@@ -155,6 +155,8 @@ export class MediaService {
             runtimeMinutes: episode.runtimeMinutes,
             stillUrl: artworkUrlOfType(episode.artwork, 'THUMBNAIL'),
             availability: availabilityOf(episode.versions.flatMap((v) => v.files)),
+            playableFileId:
+              playableVersion(episode.versions)?.files.find((f) => f.availability === 'AVAILABLE')?.id ?? null,
             progress: progressOf(episode.id),
           })),
         })),

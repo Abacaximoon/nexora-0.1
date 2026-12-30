@@ -1,5 +1,6 @@
 /** Tipos e regras puras da Caixa de entrada (contrato de apps/api/src/inbox). */
 
+import { plural } from '@/lib/format';
 import type { InboxStatus } from '@/lib/types';
 
 export type { InboxStatus };
@@ -190,7 +191,7 @@ export function technicalRows(item: InboxItem): [string, string][] {
   const tracks = (list: { codec?: string | null; format?: string | null; language?: string | null; channels?: number | null }[] = []) =>
     list
       .map((track) =>
-        join([track.codec ?? track.format, track.language, track.channels ? `${track.channels} canais` : null]),
+        join([track.codec ?? track.format, track.language, track.channels ? plural(track.channels, 'canal', 'canais') : null]),
       )
       .filter(Boolean)
       .join('; ');

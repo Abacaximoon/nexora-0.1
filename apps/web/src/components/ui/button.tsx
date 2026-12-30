@@ -7,11 +7,10 @@ export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 export type ButtonSize = 'sm' | 'md' | 'lg';
 
 const variants: Record<ButtonVariant, string> = {
-  // Gradiente escurecido para manter contraste AA com texto branco.
-  primary: 'ui-primary bg-linear-to-r from-[#2560d8] to-[#6c42d9] text-white hover:brightness-112',
-  secondary: 'border border-line-strong bg-surface text-fg hover:bg-surface-2',
+  primary: 'bg-accent text-on-accent hover:brightness-90',
+  secondary: 'border border-line-strong bg-transparent text-fg hover:bg-surface-2',
   ghost: 'text-muted hover:bg-surface-2 hover:text-fg',
-  danger: 'border border-danger/60 bg-danger/12 text-[#ff8a98] hover:bg-danger/22',
+  danger: 'border border-danger/60 bg-danger/12 text-danger-text hover:bg-danger/22',
 };
 
 const sizes: Record<ButtonSize, string> = {
@@ -21,7 +20,7 @@ const sizes: Record<ButtonSize, string> = {
 };
 
 const base =
-  'inline-flex items-center justify-center gap-2 rounded-md font-medium transition-[background-color,filter,color] disabled:pointer-events-none disabled:opacity-50';
+  'inline-flex items-center justify-center gap-2 rounded-md font-semibold transition-[background-color,filter,color] disabled:pointer-events-none disabled:opacity-50';
 
 export function buttonClass(variant: ButtonVariant = 'secondary', size: ButtonSize = 'md') {
   return cn(

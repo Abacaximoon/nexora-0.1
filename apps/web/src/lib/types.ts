@@ -33,7 +33,7 @@ export interface UiSettings {
   defaultUiVariant: UiVariant;
 }
 
-export const ACCENT_COLORS = ['#397BFF', '#895CFF', '#5F6CFF', '#32D296'] as const;
+export const ACCENT_COLORS = ['#ECEAE4', '#F0A3AE', '#E9B872', '#8FBCE6', '#9CCB9A'] as const;
 export type AccentColor = (typeof ACCENT_COLORS)[number];
 
 export type DuplicatePolicy = 'REVIEW' | 'SKIP';
@@ -163,6 +163,8 @@ export interface SetupStatus {
   hardware?: HardwareInfo;
   /** Só em modo de teste, antes do setup: permite pular o assistente. */
   skipAvailable?: boolean;
+  /** Antes do setup: o servidor exige o código que ele escreveu no log. */
+  codeRequired?: boolean;
 }
 
 // ---------- TMDB ----------
@@ -607,6 +609,8 @@ export interface Episode {
   runtimeMinutes: number | null;
   stillUrl: string | null;
   availability: Availability;
+  /** Ausente em servidores anteriores à 0.3.0. */
+  playableFileId?: string | null;
   progress: Progress | null;
 }
 
@@ -994,4 +998,15 @@ export interface EngineTestResult {
   ok: boolean;
   message: string;
   providers?: Partial<Record<EngineProviderId, boolean>>;
+}
+
+/** `GET /api/auth/sessions`: sessões ativas da própria conta. */
+export interface OwnSession {
+  id: string;
+  deviceName: string | null;
+  ipAddress: string | null;
+  userAgent: string | null;
+  createdAt: string;
+  lastSeenAt: string;
+  current: boolean;
 }

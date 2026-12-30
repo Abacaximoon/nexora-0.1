@@ -25,7 +25,6 @@ const UsersPage = lazy(() => import('@/pages/admin/UsersPage'));
 const SessionsPage = lazy(() => import('@/pages/admin/SessionsPage'));
 const LogsPage = lazy(() => import('@/pages/admin/LogsPage'));
 const JobsPage = lazy(() => import('@/pages/admin/JobsPage'));
-const AppearancePage = lazy(() => import('@/pages/admin/AppearancePage'));
 const MetadataPage = lazy(() => import('@/pages/admin/MetadataPage'));
 const InboxPage = lazy(() => import('@/pages/InboxPage'));
 
@@ -37,7 +36,6 @@ const adminElements = {
   sessions: <SessionsPage />,
   logs: <LogsPage />,
   jobs: <JobsPage />,
-  appearance: <AppearancePage />,
   metadata: <MetadataPage />,
 };
 

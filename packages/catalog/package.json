@@ -1,6 +1,6 @@
 {
   "name": "@nexora/catalog",
-  "version": "0.2.8",
+  "version": "0.3.0",
   "private": true,
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -9,9 +9,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@nexora/database": "0.2.8",
-    "@nexora/media": "0.2.8",
-    "@nexora/shared": "0.2.8",
+    "@nexora/database": "0.3.0",
+    "@nexora/media": "0.3.0",
+    "@nexora/shared": "0.3.0",
     "bullmq": "5.81.6",
     "ioredis": "^5.11.1"
   }

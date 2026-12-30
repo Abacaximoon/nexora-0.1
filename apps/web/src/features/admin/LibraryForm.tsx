@@ -150,7 +150,7 @@ export function LibraryFormDialog({ library, onClose }: { library: Library | nul
                 key={value}
                 title={option.label}
                 className={cn(
-                  'flex size-11 cursor-pointer items-center justify-center rounded-md border has-focus-visible:outline-2 has-focus-visible:outline-[#a9c4ff]',
+                  'flex size-11 cursor-pointer items-center justify-center rounded-md border has-focus-visible:outline-2 has-focus-visible:outline-fg',
                   selectedIcon === value ? 'border-accent bg-surface-2' : 'border-line text-muted',
                 )}
               >

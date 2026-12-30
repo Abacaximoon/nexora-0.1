@@ -11,35 +11,6 @@ import type { Library } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { pendingSetup } from './logic';
 
-/** Ilustração original: telas em órbita ao redor do "N" de conexão. */
-function Orbit() {
-  return (
-    <svg viewBox="0 0 240 200" aria-hidden focusable="false" className="mx-auto w-full max-w-64">
-      <defs>
-        <linearGradient id="nx-orbit" x1="0" y1="1" x2="1" y2="0">
-          <stop offset="0" stopColor="#397BFF" />
-          <stop offset="1" stopColor="#895CFF" />
-        </linearGradient>
-      </defs>
-      <ellipse cx="120" cy="100" rx="104" ry="62" fill="none" stroke="url(#nx-orbit)" strokeOpacity="0.45" strokeDasharray="4 8" />
-      <circle cx="120" cy="100" r="46" fill="url(#nx-orbit)" fillOpacity="0.16" />
-      <path fill="url(#nx-orbit)" transform="translate(88 68) scale(2)" d="M4 4h7.5L21 17.5V4h7v24h-7.5L11 14.5V28H4z" />
-      {[
-        [20, 62],
-        [178, 38],
-        [160, 140],
-      ].map(([x, y], index) => (
-        <g key={x} transform={`translate(${x} ${y})`}>
-          <g className="ui-float" style={{ animationDelay: `${index * -1.6}s` }}>
-            <rect width="46" height="32" rx="7" fill="#151a38" stroke="url(#nx-orbit)" />
-            <path d="M19 10l11 6-11 6z" fill="#f4f6ff" />
-          </g>
-        </g>
-      ))}
-    </svg>
-  );
-}
-
 function DropArea({ libraryId }: { libraryId?: string }) {
   const { openSend } = useUploads();
   const [over, setOver] = useState(false);
@@ -54,11 +25,11 @@ function DropArea({ libraryId }: { libraryId?: string }) {
       onDragOver={(event) => hasFiles(event) && setOver(true)}
       onDragLeave={(event) => !event.currentTarget.contains(event.relatedTarget as Node | null) && setOver(false)}
       onDrop={() => setOver(false)}
-      className={cn('ui-drop flex w-full flex-col items-center gap-2 rounded-xl border-2 border-dashed px-4 py-8 text-center', over && 'ui-drop-over')}
+      className={cn('flex w-full flex-col items-center gap-2 rounded-lg border-2 border-dashed border-line-strong px-4 py-10 text-center hover:border-fg', over && 'border-accent! bg-surface')}
     >
-      <UploadCloud aria-hidden className="size-10 text-[#9dbdff]" />
-      <span className="font-display text-lg font-bold">Arraste vídeos ou pastas para cá</span>
-      <span className="text-sm text-muted">ou clique para escolher · MP4, MKV, AVI, MOV, WebM e outros</span>
+      <UploadCloud aria-hidden className="size-8 text-muted" />
+      <span className="text-lg font-semibold">Arraste vídeos ou pastas para cá</span>
+      <span className="text-sm text-muted">ou clique para escolher. MP4, MKV, AVI, MOV, WebM e outros</span>
     </button>
   );
 }
@@ -84,7 +55,7 @@ export function FirstRun({ libraries, children }: { libraries: Library[]; childr
     canStorage && ['Cadastre um diretório', 'Em Armazenamento, escolha uma pasta que o servidor já enxerga. Os arquivos ficam onde estão.'],
     canLibrary && ['Organize em bibliotecas', 'Crie bibliotecas para separar o acervo e aponte para um diretório. Depois, use "Escanear" para indexar o que já existe.'],
     canUpload && ['Envie vídeos', 'Abra uma biblioteca e envie arquivos ou uma pasta, ou arraste para o cartão dela.'],
-    ['Assista', 'O início passa a mostrar destaques, o que você está assistindo e as novidades.'],
+    ['Assista', 'O início passa a mostrar o que você está vendo e o que acabou de chegar.'],
   ].filter(Boolean) as [string, string][];
 
   const pendingList = (inbox: number | undefined) => {
@@ -108,9 +79,9 @@ export function FirstRun({ libraries, children }: { libraries: Library[]; childr
 
   return (
     <div className="flex flex-col gap-6">
-      <section aria-labelledby="boas-vindas" className="ui-welcome grid items-center gap-6 rounded-xl border border-line p-5 sm:p-8 lg:grid-cols-[minmax(0,1fr)_18rem]">
+      <section aria-labelledby="boas-vindas" className="pt-2 pb-4">
         <div className="min-w-0">
-          <h2 id="boas-vindas" className="text-2xl font-extrabold break-words sm:text-4xl">
+          <h2 id="boas-vindas" className="title-card text-4xl font-bold break-words sm:text-5xl">
             Boas-vindas ao {serverName || 'Nexora'}, {user.name.split(' ')[0]}
           </h2>
           <p className="mt-3 max-w-xl text-muted">
@@ -146,9 +117,6 @@ export function FirstRun({ libraries, children }: { libraries: Library[]; childr
             )}
           </div>
         </div>
-        <div className="hidden sm:block">
-          <Orbit />
-        </div>
       </section>
 
       {children}
@@ -158,14 +126,14 @@ export function FirstRun({ libraries, children }: { libraries: Library[]; childr
       {can('library.view') ? <InboxPending>{pendingList}</InboxPending> : pendingList(undefined)}
 
       <div>
-        <section aria-labelledby="guia" className="panel p-5">
+        <section aria-labelledby="guia" className="border-t border-line pt-6">
           <h2 id="guia" className="text-lg font-semibold">
             Guia rápido
           </h2>
           <ol className="mt-3 flex flex-col gap-3">
             {guide.map(([title, text], index) => (
               <li key={title} className="flex gap-3">
-                <span aria-hidden className="brand-gradient flex size-7 shrink-0 items-center justify-center rounded-full text-sm font-bold text-bg">
+                <span aria-hidden className="w-5 shrink-0 text-sm font-semibold text-muted tabular-nums">
                   {index + 1}
                 </span>
                 <span className="min-w-0">

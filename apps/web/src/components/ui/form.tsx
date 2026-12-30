@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
 export function FieldError({ id, message }: { id?: string; message?: string | null }) {
   if (!message) return null;
   return (
-    <p id={id} role="alert" className="flex items-start gap-1.5 text-sm text-[#ff8a98]">
+    <p id={id} role="alert" className="flex items-start gap-1.5 text-sm text-danger-text">
       <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
       {message}
     </p>
@@ -89,10 +89,10 @@ export function Checkbox({ checked, onChange, label, description, disabled }: To
         disabled={disabled}
         onCheckedChange={(value) => onChange(value === true)}
         // O pseudo-elemento amplia a área de toque para 28px sem mudar o desenho.
-        className="relative flex size-5 shrink-0 after:absolute after:-inset-1 items-center justify-center rounded-sm border border-line-strong bg-bg-soft disabled:opacity-50 data-[state=checked]:border-brand data-[state=checked]:bg-brand"
+        className="relative flex size-5 shrink-0 after:absolute after:-inset-1 items-center justify-center rounded-sm border border-line-strong bg-bg-soft disabled:opacity-50 data-[state=checked]:border-accent data-[state=checked]:bg-accent"
       >
         <RadixCheckbox.Indicator>
-          <Check aria-hidden className="size-4 text-white" />
+          <Check aria-hidden className="size-4 text-on-accent" />
         </RadixCheckbox.Indicator>
       </RadixCheckbox.Root>
       <ToggleText id={id} label={label} description={description} />
@@ -110,9 +110,9 @@ export function Switch({ checked, onChange, label, description, disabled }: Togg
         checked={checked}
         disabled={disabled}
         onCheckedChange={onChange}
-        className="relative h-6 w-11 shrink-0 rounded-full border border-line-strong bg-bg-soft disabled:opacity-50 data-[state=checked]:border-brand data-[state=checked]:bg-brand"
+        className="relative h-6 w-11 shrink-0 rounded-full border border-line-strong bg-bg-soft disabled:opacity-50 data-[state=checked]:border-accent data-[state=checked]:bg-accent"
       >
-        <RadixSwitch.Thumb className="block size-4 translate-x-1 rounded-full bg-fg transition-transform data-[state=checked]:translate-x-6" />
+        <RadixSwitch.Thumb className="block size-4 translate-x-1 rounded-full bg-fg transition-transform data-[state=checked]:translate-x-6 data-[state=checked]:bg-on-accent" />
       </RadixSwitch.Root>
     </div>
   );

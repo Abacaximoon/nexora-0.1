@@ -1,6 +1,6 @@
 import { defaultIconFor } from '@/features/libraries/meta';
 import { EMAIL_PATTERN, isPasswordValid } from '@/lib/password';
-import type { LibraryLayout, LibraryType, MediaRoot, SetupStatus, UiVariant } from '@/lib/types';
+import type { AccentColor, LibraryLayout, LibraryType, MediaRoot, SetupStatus, UiVariant } from '@/lib/types';
 import { slugify } from '@/lib/utils';
 
 export const STEPS = {
@@ -14,7 +14,7 @@ export const STEPS = {
   metadata: { label: 'Metadados e provedores', optional: false },
   hardware: { label: 'Hardware e aceleração', optional: true },
   transcode: { label: 'Transcodificação', optional: true },
-  appearance: { label: 'Interface e personalização', optional: true },
+  appearance: { label: 'Aparência', optional: true },
   review: { label: 'Revisão e conclusão', optional: false },
 } as const;
 export type StepId = keyof typeof STEPS;
@@ -68,11 +68,12 @@ export interface SetupData {
 }
 
 export const ACCENTS = [
-  { value: '#397BFF', label: 'Azul Nexora' },
-  { value: '#895CFF', label: 'Roxo' },
-  { value: '#5F6CFF', label: 'Índigo' },
-  { value: '#32D296', label: 'Verde' },
-];
+  { value: '#ECEAE4', label: 'Branco' },
+  { value: '#F0A3AE', label: 'Rosa' },
+  { value: '#E9B872', label: 'Âmbar' },
+  { value: '#8FBCE6', label: 'Azul' },
+  { value: '#9CCB9A', label: 'Verde' },
+] satisfies { value: AccentColor; label: string }[];
 
 export const MAX_TRANSCODE_SESSIONS = 16;
 
@@ -105,7 +106,7 @@ export function recommendedData(status: SetupStatus, language: Language = 'pt-BR
       hardwareAcceleration: 'auto',
       maxConcurrent: hardware && hardware.cpuCores < 4 ? '1' : '2',
     },
-    accentColor: '#397BFF',
+    accentColor: ACCENTS[0]!.value,
     uiVariant: status.defaultUiVariant ?? 'MINIMAL',
   };
 }

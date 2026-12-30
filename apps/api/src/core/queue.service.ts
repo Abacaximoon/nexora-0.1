@@ -1,7 +1,9 @@
 import { Inject, Injectable, OnModuleDestroy } from '@nestjs/common';
 import {
+  createMetadataEngineQueue,
   createMetadataQueue,
   createQueue,
+  enqueueEngineJob,
   enqueueJob,
   enqueueMetadataJob,
   metadataRequest,
@@ -21,10 +23,24 @@ export class QueueService implements OnModuleDestroy {
   private queue?: Queue<QueueData>;
   private metadataQueue?: Queue<QueueData>;
 
+  private engineQueue?: Queue<QueueData>;
+
   constructor(
     private readonly prisma: PrismaService,
     @Inject(ENV) private readonly env: AppEnv,
   ) {}
+
+  /** Fila do worker (miniaturas, scans, importações). */
+  get jobs(): Queue<QueueData> {
+    return this.bull;
+  }
+
+  /** Fila do motor de metadados, consumida pela própria API. */
+  get metadataEngine(): Queue<QueueData> {
+    this.connection ??= redisConnection(this.env.redisUrl);
+    this.engineQueue ??= createMetadataEngineQueue(this.connection);
+    return this.engineQueue;
+  }
 
   private get bull(): Queue<QueueData> {
     this.connection ??= redisConnection(this.env.redisUrl);
@@ -41,6 +57,10 @@ export class QueueService implements OnModuleDestroy {
 
   enqueue(request: JobRequest) {
     if (request.type !== 'METADATA') return enqueueJob(this.prisma, this.bull, request);
+    const payload = request.payload as { engine?: unknown } | null;
+    if (payload?.engine === 'v2') {
+      return enqueueEngineJob(this.prisma, this.metadataEngine, { targetId: request.targetId, payload });
+    }
     return request.targetId === 'bulk'
       ? enqueueJob(this.prisma, this.metadata, request)
       : enqueueMetadataJob(
@@ -55,7 +75,7 @@ export class QueueService implements OnModuleDestroy {
   async remove(jobId: string): Promise<void> {
     // Com o Redis fora do ar o worker ainda ignora o job pelo status no banco.
     await Promise.race([
-      Promise.all([this.bull.remove(jobId), this.metadata.remove(jobId)]),
+      Promise.all([this.bull.remove(jobId), this.metadata.remove(jobId), this.metadataEngine.remove(jobId)]),
       new Promise((resolve) => setTimeout(resolve, 2000).unref()),
     ]).catch(() => undefined);
   }

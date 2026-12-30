@@ -1,7 +1,7 @@
 import type { Prisma, PrismaClient, ProcessingJob } from '@nexora/database';
 import { Queue } from 'bullmq';
 import type Redis from 'ioredis';
-import { enqueueJob, METADATA_QUEUE_NAME, type QueueData } from './jobs';
+import { enqueueJob, METADATA_ENGINE_QUEUE_NAME, METADATA_QUEUE_NAME, type QueueData } from './jobs';
 
 /** `ExternalMetadata.provider` e chave em `ServerSetting` das preferências. */
 export const TMDB = 'tmdb';
@@ -141,14 +141,71 @@ async function autoProvider(prisma: PrismaClient, itemId: string): Promise<'tmdb
   return first ?? TVMAZE;
 }
 
-/** Mídia nova: só com consentimento e a opção automática ligada. */
+/** Mídia nova: só com consentimento e a opção automática ligada. `engineQueue` inclui o motor. */
 export async function enqueueAutoMetadata(
   prisma: PrismaClient,
   queue: Queue<QueueData>,
   itemId: string,
+  engineQueue?: Queue<QueueData>,
 ): Promise<boolean> {
   const provider = await autoProvider(prisma, itemId);
-  if (!provider) return false;
-  await enqueueMetadataJob(prisma, queue, itemId, undefined, provider);
+  if (provider) await enqueueMetadataJob(prisma, queue, itemId, undefined, provider);
+  if (!engineQueue || !(await readEnginePreferences(prisma)).autoIdentify) return provider !== null;
+  await enqueueEngineJob(prisma, engineQueue, { targetId: itemId, payload: { mode: 'auto', itemId } });
   return true;
+}
+
+// ---------------------------------------------------------------- motor de metadados
+
+export function createMetadataEngineQueue(connection: Redis): Queue<QueueData> {
+  const queue = new Queue<QueueData>(METADATA_ENGINE_QUEUE_NAME, { connection });
+  queue.on('error', () => undefined);
+  return queue;
+}
+
+export async function readEnginePreferences(
+  db: Pick<PrismaClient, 'serverSetting'>,
+): Promise<{ consent: boolean; autoIdentify: boolean }> {
+  const row = await db.serverSetting.findUnique({ where: { key: 'metadata.engine' } });
+  const value = object(row?.value);
+  const consent = value.consent === true;
+  return { consent, autoIdentify: consent && value.autoIdentify === true };
+}
+
+/** Pedido feito por uma pessoa (e não pelo scan ou pela manutenção). */
+export function isManualEngineRequest(payload: unknown): boolean {
+  const { mode, automatic } = (payload ?? {}) as { mode?: unknown; automatic?: unknown };
+  return automatic !== true && (mode === 'identify' || mode === 'refresh' || mode === 'grouping');
+}
+
+/**
+ * Enfileira um pedido do motor. Um job em execução libera a chave e ganha um sucessor; um job na fila
+ * passa a levar o pedido mais novo. Um pedido automático nunca passa por cima de um manual, e o lote
+ * não ganha sucessor.
+ */
+export async function enqueueEngineJob(
+  prisma: PrismaClient,
+  queue: Queue<QueueData>,
+  request: { targetId: string; payload: object },
+): Promise<{ job: ProcessingJob; created: boolean }> {
+  const payload = { ...request.payload, engine: 'v2' } as Prisma.JsonObject;
+  const enqueue = () => enqueueJob(prisma, queue, { type: 'METADATA', targetId: request.targetId, payload });
+  let result = await enqueue();
+  if (request.targetId === 'bulk') return result;
+  for (let attempt = 0; !result.created && attempt < 3; attempt += 1) {
+    const { id, status, dedupeKey } = result.job;
+    if (!isManualEngineRequest(payload) && isManualEngineRequest(result.job.payload)) return result;
+    if (status === 'QUEUED') {
+      // Condicional: se o processador acabou de assumir o job, ele pode já ter lido o pedido antigo.
+      const { count } = await prisma.processingJob.updateMany({ where: { id, status: 'QUEUED' }, data: { payload } });
+      if (count) return { job: { ...result.job, payload }, created: false };
+    } else {
+      await prisma.processingJob.updateMany({
+        where: { id, status: 'RUNNING', dedupeKey },
+        data: { dedupeKey: null },
+      });
+    }
+    result = await enqueue();
+  }
+  return result;
 }

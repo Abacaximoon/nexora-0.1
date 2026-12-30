@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resultSummary } from './jobs';
+import { providerLabel, resultSummary } from './jobs';
 
 describe('resultSummary', () => {
   it('resume miniaturas geradas e as que ficaram sem imagem', () => {
@@ -21,6 +21,15 @@ describe('resultSummary', () => {
   it('nomeia o fornecedor informado pela tarefa', () => {
     expect(resultSummary({ outcome: 'matched' }, 'tvmaze')).toBe('Obra vinculada ao TVmaze');
     expect(resultSummary({ outcome: 'notFound' }, 'tvmaze')).toBe('Nada encontrado no TVmaze');
+  });
+
+  it('nomeia os provedores sem chave e usa texto de reserva para desconhecidos', () => {
+    expect(resultSummary({ outcome: 'matched' }, 'anilist')).toBe('Obra vinculada ao AniList');
+    expect(resultSummary({ outcome: 'notFound' }, 'auto')).toBe('Nada encontrado');
+    expect(resultSummary({ outcome: 'matched' }, 'outro')).toBe('Obra vinculada ao provedor externo');
+    expect(resultSummary({ outcome: 'matched' }, null)).toBe('Obra vinculada ao TMDB');
+    expect(providerLabel('wikidata')).toBe('Wikidata e Wikipédia');
+    expect(providerLabel('outro')).toBe('Provedor externo');
   });
 
   it('resume as tarefas do TMDB, de uma obra ou do acervo', () => {

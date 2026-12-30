@@ -236,9 +236,39 @@ Segundo provedor, **sem credencial**; porteira única é o **consentimento próp
 
 - `GET /api/media/:id` ganha `tvmaze` (null fora de séries; `ready?` só para quem edita), `rating.source` (`tmdb`/`tvmaze`; TVmaze **sem contagem de votos** → UI esconde) e `attribution` (obra com dados TVmaze: exibir **sempre** "Dados e imagens: TVmaze" + CC BY-SA 4.0 com links). Jobs `METADATA` agora trazem `provider: 'tmdb' | 'tvmaze'`. Previews em `GET /api/metadata/tvmaze-preview/:size/:folder/:file` (autenticado; `media.edit_metadata`).
 
+## Motor de metadados (0.2.8, sem chave)
+
+Provedores `anilist`, `jikan`, `kitsu` e `wikidata`; porteira única é o **consentimento próprio** (desligado em instalação nova e em upgrade; `POST /api/setup` aceita `metadataConsent: true`, que autoriza e liga a identificação automática). Tipos em `packages/shared/src/types.ts` (`EngineSettings`, `EngineDashboard`, `EngineItemState`, `EngineItemMetadata`, `EngineSearchResponse`). Erros com códigos `METADATA_*` (`METADATA_CONSENT_REQUIRED`, `METADATA_NOT_LINKED`, `METADATA_PROVIDER_UNAVAILABLE`, `METADATA_PROVIDER_UNSUPPORTED`, `METADATA_UNAVAILABLE` 503).
+
+### Administração (`settings.manage`)
+
+| Método | Rota | Resposta / corpo |
+| --- | --- | --- |
+| GET / PATCH | `/api/admin/metadata` | `EngineDashboard`; PATCH com qualquer campo de `EngineSettingsUpdate` (ligar o automático sem consentimento → 400 `METADATA_CONSENT_REQUIRED`). `concurrency` vale a partir do próximo reinício da API (`auto` = 2; 1–4) |
+| POST | `/api/admin/metadata/test` | `{ok, message, providers}`; busca real nos provedores ligados (10/min) |
+| POST | `/api/admin/metadata/reprocess` | 202 `{jobId, status}`; `{libraryId?, refresh?}`; sem `refresh` só tenta obras não vinculadas (`UNLINKED` pulado) |
+
+### Por obra (`library.view` + `media.edit_metadata`)
+
+| Método | Rota | Resposta / corpo |
+| --- | --- | --- |
+| GET | `/api/media/:id/metadata` | `{state, history}` |
+| GET | `/api/media/:id/metadata/search?query=&year=&ignoreYear=&provider=` | `{results, failed}` (30/min) |
+| POST | `/api/media/:id/metadata/identify` | 202 job; `{provider, externalId, year?, grouping?}` |
+| POST | `/api/media/:id/metadata/refresh` | 202 job; exige vínculo (409 `METADATA_NOT_LINKED`) |
+| POST | `/api/media/:id/metadata/grouping` | 202 job; `{grouping: group\|separate}` |
+| DELETE | `/api/media/:id/metadata` | 204; desfaz o vínculo, cancela pedidos na fila e refaz miniaturas locais |
+| DELETE | `/api/media/:id/metadata/images` | 200 `{removed}`; `{kind: poster\|backdrop\|still, episodeId?}` (`still` exige episódio da obra). Só remove imagens baixadas pelo motor; os arquivos do cache ficam |
+| POST | `/api/media/:id/metadata/restore` | `{state}`; `{historyId}` |
+| POST | `/api/media/:id/thumbnails/regenerate` | `{queued}`; `{episodeId?}` |
+| GET / HEAD | `/api/metadata/engine-preview/:provider/:file` | imagem JPEG/PNG de resultado de busca |
+
+- `GET /api/media/:id` ganha `engine: EngineItemState`. Enquanto `engine.status === 'PENDING'` o cliente repete o GET; se o pedido falhar, o estado anterior volta e `engine.error` explica.
+- Os jobs do motor são `METADATA` na fila `nexora-metadata-engine`, consumida pela própria API.
+
 ## Fora de escopo hoje
 
-Não existem (planejados no ROADMAP): WebSocket/eventos em tempo real, HLS/transcodificação (`/api/transcode/*`), provedor **AniList** (**TMDB existe desde a 0.2.6** e **TVmaze desde a 0.2.7** — seções acima; as artes locais continuam geradas pelo worker — ver "Artes"), coleções, busca assistida por IA, download/offline, backups, salas de exibição, notificações, API pública versionada para plugins, 2FA/controle parental.
+Não existem (planejados no ROADMAP): WebSocket/eventos em tempo real, HLS/transcodificação (`/api/transcode/*`), **logotipos e coleções** vindos de provedores (apenas obras relacionadas são oferecidas; trailer só via AniList) (**TMDB existe desde a 0.2.6**, **TVmaze desde a 0.2.7** e, **desde a 0.2.8, o motor de metadados sem chave inclui AniList/Jikan/Kitsu/Wikidata+Wikipédia** — seções acima; as artes locais continuam geradas pelo worker — ver "Artes"), busca assistida por IA, download/offline, backups, salas de exibição, notificações, API pública versionada para plugins, 2FA/controle parental.
 
 ## Notas de teste (integração)
 

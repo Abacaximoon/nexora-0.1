@@ -101,7 +101,7 @@ export function useMediaDetail(id: string | undefined) {
     enabled: Boolean(id),
     // Enquanto um fornecedor processa a obra, pergunta de novo; depois valem as regras das miniaturas.
     refetchInterval: (query) =>
-      [query.state.data?.tmdb, query.state.data?.tvmaze].some((state) => state?.status === 'PENDING')
+      [query.state.data?.tmdb, query.state.data?.tvmaze, query.state.data?.engine].some((state) => state?.status === 'PENDING')
         ? 2_000
         : detailArtworkInterval(query),
   });

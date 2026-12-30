@@ -22,6 +22,7 @@ const data: SetupData = {
     },
   ],
   defaults: { autoOrganize: true, watchEnabled: true },
+  metadataConsent: true,
   transcode: { enabled: true, hardwareAcceleration: 'auto', maxConcurrent: '2' },
   accentColor: '#397BFF',
   uiVariant: 'BETA',
@@ -60,6 +61,20 @@ describe('assistente de configuração', () => {
     expect(payload.transcode.enabled).toBe(false);
     expect(payload.libraries[0]).toMatchObject({ folderPath: 'meus-videos', autoOrganize: true, watchEnabled: false });
     expect(payload.libraries[0]).not.toHaveProperty('key');
+  });
+
+  it('envia a autorização só quando escolhida num fluxo que a mostra', () => {
+    expect(buildPayload(data, false).metadataConsent).toBe(true);
+    expect(buildPayload({ ...data, metadataConsent: false }, false).metadataConsent).toBe(false);
+    expect(buildPayload({ ...data, metadataConsent: null }, false).metadataConsent).toBe(false);
+    expect(buildPayload(data, false, FLOWS.quick).metadataConsent).toBe(false);
+  });
+
+  it('exige a escolha de compartilhamento, sem escolha recomendada', () => {
+    const flow = FLOWS.advanced;
+    expect(recommendedData(status).metadataConsent).toBeNull();
+    expect(firstInvalidStep({ ...data, metadataConsent: null }, flow, flow.length)).toBe(flow.indexOf('metadata'));
+    expect(firstInvalidStep({ ...data, metadataConsent: false }, flow, flow.length)).toBeNull();
   });
 
   it('organiza o modo avançado em onze etapas e o rápido sem as técnicas', () => {
@@ -101,6 +116,7 @@ describe('rascunho do assistente', () => {
     expect(loaded.data.admin).toEqual({ name: 'Admin', email: 'admin@example.com', password: '', confirm: '' });
     expect(loaded.step).toBe('libraries');
     expect(loaded.data.libraries).toEqual(data.libraries);
+    expect(loaded.data.metadataConsent).toBe(true);
     // Sem senha, a retomada volta para a conta.
     expect(firstInvalidStep(loaded.data, FLOWS.advanced, 4)).toBe(2);
   });

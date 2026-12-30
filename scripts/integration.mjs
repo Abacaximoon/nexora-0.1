@@ -14,11 +14,12 @@ import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import * as tus from 'tus-js-client';
+import { metadataScenario, startFakeMetadataServers } from './integration-metadata.mjs';
 import { startFakeTmdb, tmdbScenario } from './integration-tmdb.mjs';
 import { startFakeTvmaze, tvmazeScenario } from './integration-tvmaze.mjs';
 
 // Mesma extração do worker (compilada), para conferir o quadro escolhido.
-const { extractThumbnail, pickThumbnailTime, THUMBNAIL_PRESETS } = createRequire(import.meta.url)(
+const { extractRepresentativeThumbnail, THUMBNAIL_PRESETS } = createRequire(import.meta.url)(
   '../packages/media/dist/index.js',
 );
 
@@ -85,6 +86,9 @@ const configDir = join(work, 'config');
 const pngFile = join(work, 'sintetico.png');
 execFileSync(ffmpeg, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=red:s=32x18', '-frames:v', '1', pngFile]);
 const fakeTvmaze = await startFakeTvmaze(readFileSync(jpegFile), readFileSync(pngFile));
+
+// ---------- provedores do motor de metadados simulados, em loopback ----------
+const fakeMetadata = await startFakeMetadataServers({ jpeg: readFileSync(jpegFile), png: readFileSync(pngFile) });
 
 // ---------- banco: parte vazia, aplica só a migração inicial e depois atualiza ----------
 const db = new PrismaClient({ datasourceUrl: databaseUrl });
@@ -158,6 +162,11 @@ const env = {
   NEXORA_TMDB_TEST_URL: fakeTmdb.url,
   // Nunca o TVmaze real.
   NEXORA_TVMAZE_TEST_URL: fakeTvmaze.url,
+  // Nunca AniList, Kitsu, Jikan ou Wikidata reais.
+  NEXORA_METADATA_TEST_URLS: JSON.stringify(
+    Object.fromEntries(['anilist', 'kitsu', 'jikan', 'wikidata'].map((id) => [id, fakeMetadata.url])),
+  ),
+  NODE_ENV: 'test',
 };
 let logs = '';
 function start(entry, overrides = {}) {
@@ -514,12 +523,13 @@ try {
     const image = await call('GET', episode.stillUrl, { cookie: admin });
     const { durationSeconds } = await db.mediaVersion.findFirstOrThrow({ where: { episodeId: episode.id } });
     const expected = join(work, `esperado-${index}.jpg`);
-    await extractThumbnail(join(sources, `Serie.Teste.S01E0${index + 1}.1080p.mkv`), expected, {
+    await extractRepresentativeThumbnail(join(sources, `Serie.Teste.S01E0${index + 1}.1080p.mkv`), expected, {
       ffmpegPath: ffmpeg,
-      timestampSeconds: pickThumbnailTime(durationSeconds, `${episode.id}:still`),
+      seed: `${episode.id}:still`,
+      durationSeconds,
       preset: THUMBNAIL_PRESETS.still,
     });
-    check(`miniatura do E0${index + 1} é o quadro do momento sorteado`, isJpeg(image) && sha(image.buffer) === sha(readFileSync(expected)), [episode.stillUrl, image.status]);
+    check(`miniatura do E0${index + 1} é o quadro representativo do episódio`, isJpeg(image) && sha(image.buffer) === sha(readFileSync(expected)), [episode.stillUrl, image.status]);
     stills.push(sha(image.buffer));
   }
   check('miniaturas dos episódios diferem entre si', stills.length === 2 && stills[0] !== stills[1], stills);
@@ -1089,6 +1099,29 @@ try {
     },
   });
 
+  // ---------- motor de metadados (provedores simulados) ----------
+  await metadataScenario({
+    call,
+    check,
+    until,
+    db,
+    idle,
+    settled,
+    sendWhole,
+    libs,
+    cacheDir: cache,
+    metadata: fakeMetadata,
+    cookies: { admin, user, guest },
+    makeVideo: (name) => makeVideo(join(sources, name), { pattern: 'testsrc2' }),
+    stopWorker: () => stop(worker),
+    startWorker: () => (worker = start('apps/worker/dist/main.js')),
+    restartApi: async (overrides) => {
+      await stop(api);
+      api = start('apps/api/dist/main.js', overrides);
+      await until('API', async () => (await call('GET', '/api/health')).status === 200);
+    },
+  });
+
   // ---------- instalação nova sem local nem biblioteca ----------
   await stop(worker);
   await stop(api);
@@ -1129,6 +1162,7 @@ try {
   redis.disconnect();
   fakeTmdb.close();
   fakeTvmaze.close();
+  fakeMetadata.close();
   rmSync(work, { recursive: true, force: true });
   console.log(`\n${passed} verificações OK, ${failures.length} falhas${failures.length ? `: ${failures.join(' | ')}` : ''}`);
   process.exit(failures.length ? 1 : 0);

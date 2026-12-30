@@ -5,7 +5,7 @@ import { appendFileSync, closeSync, createWriteStream, existsSync, openSync, unl
 import net from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { appEnv, loadProfile, redisConf, systemEnv } from './local-beta-lib.mjs';
+import { appEnv, loadProfile, localHost, redisConf, systemEnv } from './local-beta-lib.mjs';
 import { pipeName, portInUse, toolPaths } from './local-beta-tools.mjs';
 
 const root = resolve(import.meta.dirname, '..');
@@ -153,7 +153,7 @@ async function start() {
   step('iniciando a API');
   app('api');
   await until('health da API', async () => {
-    const response = await fetch(`http://${profile.host}:${ports.api}/api/health`, { signal: AbortSignal.timeout(3000) });
+    const response = await fetch(`http://${localHost(profile)}:${ports.api}/api/health`, { signal: AbortSignal.timeout(3000) });
     const body = await response.json();
     return response.ok && body.status === 'ok' && body.version === profile.version && !children.api.exited;
   });

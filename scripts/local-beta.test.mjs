@@ -5,7 +5,7 @@ import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
-import { appEnv, checkName, checkPorts, openProfile, parseArgs, redisConf, systemEnv } from './local-beta-lib.mjs';
+import { appEnv, checkHost, checkName, checkPorts, localHost, openProfile, parseArgs, redisConf, systemEnv } from './local-beta-lib.mjs';
 import * as tools from './local-beta-tools.mjs';
 
 let base;
@@ -138,6 +138,67 @@ test('host alternativo só em loopback separa os cookies e fica gravado no perfi
   assert.equal(env.NEXORA_HOST, '127.0.0.2');
   assert.match(env.DATABASE_URL, /@127\.0\.0\.1:/);
   assert.equal(parseArgs(['start', '--name', 'a', '--host', '127.0.0.2']).host, '127.0.0.2');
+});
+
+test('--lan é uma flag sem valor, em qualquer ação e posição', () => {
+  const args = parseArgs(['start', '--lan', '--name', 'a', '--port', '8592']);
+  assert.deepEqual([args.lan, args.name, args.ports], [true, 'a', { api: 8592 }]);
+  for (const command of ['start', 'stop', 'restart', 'status']) assert.equal(parseArgs([command, '--name', 'a', '--lan']).lan, true);
+  assert.equal(parseArgs(['start', '--name', 'a']).lan, undefined);
+  assert.throws(() => parseArgs(['start', '--name', 'a', '--lan', 'true']), /Uso/);
+  assert.throws(() => parseArgs(['start', '--name', '--lan']), /Uso|Nome/);
+});
+
+test('0.0.0.0 só é aceito com --lan, e nenhum outro endereço de fora do loopback', () => {
+  assert.throws(() => checkHost('0.0.0.0'), /--lan/);
+  assert.equal(checkHost('0.0.0.0', { lan: true }), '0.0.0.0');
+  assert.equal(checkHost('127.0.0.2', { lan: true }), '127.0.0.2');
+  for (const host of ['192.168.0.2', '::', 'localhost']) assert.throws(() => checkHost(host, { lan: true }), /loopback/, host);
+  assert.throws(() => open({ host: '0.0.0.0' }), /--lan/);
+  assert.throws(() => open({ lan: true, host: '127.0.0.2' }), /--lan/);
+  assert.ok(!existsSync(join(base, 'profiles', 'teste')), 'recusa não cria perfil');
+});
+
+test('perfil de rede local fica gravado, reabre com as mesmas regras e não expõe banco nem Redis', () => {
+  const profile = open({ lan: true });
+  assert.deepEqual([profile.host, profile.lan, localHost(profile)], ['0.0.0.0', true, '127.0.0.1']);
+  const marker = JSON.parse(readFileSync(join(profile.dir, 'profile.json'), 'utf8'));
+  assert.deepEqual([marker.host, marker.lan], ['0.0.0.0', true]);
+  for (const extra of [{}, { lan: true }, { lan: true, host: '0.0.0.0' }]) assert.equal(open({ ports: {}, ...extra }).id, profile.id);
+  assert.throws(() => open({ host: '0.0.0.0' }), /--lan/);
+  assert.throws(() => open({ host: '127.0.0.1' }), /host/);
+  const env = appEnv(profile, { ffmpeg: 'f', ffprobe: 'p', system: {} });
+  assert.equal(env.NEXORA_HOST, '0.0.0.0');
+  assert.match(env.DATABASE_URL, /@127\.0\.0\.1:/);
+  assert.match(env.REDIS_URL, /@127\.0\.0\.1:/);
+  assert.match(redisConf(profile), /^bind 127\.0\.0\.1$/m);
+});
+
+test('perfil só local não vira de rede com --lan', () => {
+  const profile = open({ host: '127.0.0.2' });
+  assert.throws(() => open({ lan: true }), /só local/);
+  assert.throws(() => open({ lan: true, host: '0.0.0.0' }), /só local/);
+  assert.equal(open().host, '127.0.0.2');
+  assert.equal(open().lan, undefined);
+  assert.equal(localHost(profile), '127.0.0.2');
+});
+
+test('endereço da rede local: primeiro IPv4 externo, ou nenhum', () => {
+  const item = (address, internal = false, family = 'IPv4') => ({ address, internal, family });
+  const interfaces = { lo: [item('127.0.0.1', true)], a: [item('fe80::1', false, 'IPv6'), item('169.254.1.1')], b: [item('192.168.0.9')] };
+  assert.equal(tools.lanAddress(interfaces), '192.168.0.9');
+  assert.equal(tools.lanAddress({ lo: interfaces.lo }), null);
+});
+
+test('porta ocupada é detectada ao escutar em 0.0.0.0', async () => {
+  for (const host of ['127.0.0.1', '0.0.0.0']) {
+    const server = net.createServer();
+    await new Promise((done) => server.listen(0, host, done));
+    const { port } = server.address();
+    assert.equal(await tools.portInUse(port, '0.0.0.0'), true, host);
+    await new Promise((done) => server.close(done));
+    assert.equal(await tools.portInUse(port, '0.0.0.0'), false, host);
+  }
 });
 
 const NODE = join('node-v24.23.0-win-x64', 'node.exe');

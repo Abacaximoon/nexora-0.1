@@ -8,7 +8,7 @@ import { appendFileSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmS
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-export const VERSION_NAME = 'Nexora 0.2.7';
+export const VERSION_NAME = 'Nexora 0.2.8';
 export const SYSTEM_NAME = 'Não classificados';
 export const MOVIE_FILE = 'Filme.Teste.2025.1080p.mp4';
 export const EPISODE_1 = 'Serie.Teste.S01E01.1080p.mkv';

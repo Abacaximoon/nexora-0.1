@@ -4,8 +4,8 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import net from 'node:net';
 import { join, resolve } from 'node:path';
-import { checkHost, loadProfile, openProfile, parseArgs, systemEnv } from './local-beta-lib.mjs';
-import { commandLine, control, portInUse, toolPaths } from './local-beta-tools.mjs';
+import { checkHost, loadProfile, localHost, openProfile, parseArgs, systemEnv } from './local-beta-lib.mjs';
+import { commandLine, control, lanAddress, portInUse, toolPaths } from './local-beta-tools.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const profiles = join(root, '.tmp', 'profiles');
@@ -53,7 +53,7 @@ function launchDetached(node, args) {
   if (result.status !== 0) throw new Error('Não foi possível criar o processo supervisor.');
 }
 
-async function start({ name, ports, mediaDir, host }) {
+async function start({ name, ports, mediaDir, host, lan }) {
   const tools = toolPaths();
   checkBuild();
   const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
@@ -61,12 +61,12 @@ async function start({ name, ports, mediaDir, host }) {
   const running = existing && (await control(existing.id));
   if (!existing) {
     ports = { api: ports.api ?? 8586, pg: ports.pg ?? (await freePort()), redis: ports.redis ?? (await freePort()) };
-    checkHost(host ?? '127.0.0.1');
+    const bind = checkHost(host ?? (lan ? '0.0.0.0' : '127.0.0.1'), { lan });
     for (const [label, port] of Object.entries(ports)) {
-      if (await portInUse(port, label === 'api' ? host : undefined)) throw new Error(`A porta ${port} já está em uso; nenhum perfil foi criado.`);
+      if (await portInUse(port, label === 'api' ? bind : undefined)) throw new Error(`A porta ${port} já está em uso; nenhum perfil foi criado.`);
     }
   }
-  const profile = openProfile({ profiles, name, version, ports, mediaDir, host });
+  const profile = openProfile({ profiles, name, version, ports, mediaDir, host, lan });
   if (!running) launchDetached(tools.node, [join(import.meta.dirname, 'local-beta-supervisor.mjs'), profiles, name, profile.id, tools.dir]);
 
   let seen = false;
@@ -94,10 +94,19 @@ async function stop({ name }) {
   console.log(`${name}: parado. Dados preservados em ${profile.dir}`);
 }
 
+function lanLines(port) {
+  const address = lanAddress();
+  return [
+    address ? `Rede local: http://${address}:${port}` : 'Rede local: nenhum IPv4 de rede encontrado; use a URL local.',
+    'Aviso: acessível a quem estiver na mesma rede, sem TLS; use só em rede confiável (e confira o firewall).',
+    'Até concluir /setup, qualquer pessoa da rede pode configurar a instalação ou usar "Pular configuração".',
+  ];
+}
+
 async function report(profile, state) {
   let health = 'sem resposta';
   if (state) {
-    health = await fetch(`http://${profile.host}:${profile.ports.api}/api/health`, { signal: AbortSignal.timeout(3000) })
+    health = await fetch(`http://${localHost(profile)}:${profile.ports.api}/api/health`, { signal: AbortSignal.timeout(3000) })
       .then(async (response) => (await response.json()).status)
       .catch(() => health);
   }
@@ -105,7 +114,8 @@ async function report(profile, state) {
     [
       `Perfil: ${profile.name} (versão ${profile.version})`,
       `Estado: ${state ? state.state : 'parado'}${state?.step && state.state === 'starting' ? ` — ${state.step}` : ''}`,
-      `URL: http://${profile.host}:${profile.ports.api}  health: ${health}`,
+      `URL: http://${localHost(profile)}:${profile.ports.api}  health: ${health}`,
+      ...(profile.lan ? lanLines(profile.ports.api) : []),
       `Portas: API ${profile.ports.api}, PostgreSQL ${profile.ports.pg}, Redis ${profile.ports.redis}`,
       `PIDs: ${state ? [`supervisor ${state.pid}`, ...Object.entries(state.pids).map((e) => e.join(' '))].join(', ') : '-'}`,
       `Mídia: ${profile.mediaDir}`,

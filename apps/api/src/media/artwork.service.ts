@@ -12,7 +12,8 @@ import { notFound } from '../core/errors';
 import { PrismaService } from '../core/prisma.service';
 
 /** Só os formatos gravados pelo Nexora: nada de outras subpastas, `..` ou caminhos absolutos. */
-const LOCAL_PATH = /^((thumbnails\/[0-9a-f-]{36}|(tmdb|tvmaze)\/[0-9a-f]{32})\.jpg|tvmaze\/[0-9a-f]{32}\.png)$/;
+const LOCAL_PATH =
+  /^((thumbnails\/[0-9a-f-]{36}|(tmdb|tvmaze)\/[0-9a-f]{32})\.jpg|tvmaze\/[0-9a-f]{32}\.png|(anilist|kitsu|jikan|wikidata)\/[0-9a-f]{32}\.(jpg|png))$/;
 
 const missing = () => notFound('Arte não encontrada.');
 

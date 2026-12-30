@@ -43,14 +43,30 @@ function artworkSummary(generated: unknown, failed: unknown): string | null {
   return parts.join(' · ') || null;
 }
 
-export const PROVIDERS = { tmdb: 'TMDB', tvmaze: 'TVmaze' } as const;
-
-const OUTCOMES: Record<TmdbOutcome, (provider: string) => string> = {
-  matched: (provider) => `Obra vinculada ao ${provider}`,
-  ambiguous: () => 'Mais de um resultado: escolha na obra',
-  notFound: (provider) => `Nada encontrado no ${provider}`,
-  skipped: () => 'Obra ignorada',
+export const PROVIDERS: Record<string, string> = {
+  tmdb: 'TMDB',
+  tvmaze: 'TVmaze',
+  anilist: 'AniList',
+  jikan: 'Jikan (MyAnimeList)',
+  kitsu: 'Kitsu',
+  wikidata: 'Wikidata e Wikipédia',
+  auto: 'Identificação automática',
 };
+
+export const providerLabel = (provider: string) => PROVIDERS[provider] ?? 'Provedor externo';
+
+/** `provider` vazio = TMDB (tarefas antigas); `auto` não nomeia um serviço específico. */
+function outcomeSummary(outcome: TmdbOutcome, provider: string | null | undefined): string | null {
+  const id = provider ?? 'tmdb';
+  const name = id === 'auto' ? null : (PROVIDERS[id] ?? 'provedor externo');
+  const outcomes: Record<TmdbOutcome, string> = {
+    matched: name ? `Obra vinculada ao ${name}` : 'Obra vinculada',
+    ambiguous: 'Mais de um resultado: escolha na obra',
+    notFound: name ? `Nada encontrado no ${name}` : 'Nada encontrado',
+    skipped: 'Obra ignorada',
+  };
+  return outcomes[outcome] ?? null;
+}
 
 /** Contador do lote: [singular, plural]. */
 const TMDB_COUNTERS: Array<[keyof TmdbBulkJobResult, string, string]> = [
@@ -70,10 +86,10 @@ function tmdbBulkSummary(result: TmdbBulkJobResult): string {
 }
 
 /** Resume o resultado sem despejar o JSON. */
-export function resultSummary(result: unknown, provider?: keyof typeof PROVIDERS | null): string | null {
+export function resultSummary(result: unknown, provider?: string | null): string | null {
   if (!result || typeof result !== 'object') return null;
   const record = result as Record<string, unknown>;
-  if (typeof record.outcome === 'string') return OUTCOMES[record.outcome as TmdbOutcome]?.(PROVIDERS[provider ?? 'tmdb']) ?? null;
+  if (typeof record.outcome === 'string') return outcomeSummary(record.outcome as TmdbOutcome, provider);
   // Antes dos contadores gerais, que reconheceriam só parte do lote do TMDB.
   if (typeof record.total === 'number' && typeof record.matched === 'number') return tmdbBulkSummary(result as TmdbBulkJobResult);
   if (Array.isArray(record.generated) || Array.isArray(record.failed)) return artworkSummary(record.generated, record.failed);

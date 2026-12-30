@@ -1,6 +1,6 @@
 import { Controller, Get, HttpCode, Injectable, Param, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
 import { ApiCookieAuth, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
-import { metadataRequest, providerOf } from '@nexora/catalog';
+import { isManualEngineRequest, metadataRequest, providerOf } from '@nexora/catalog';
 import type { Prisma, ProcessingJob } from '@nexora/database';
 import type { SessionUser } from '@nexora/shared';
 import { IsIn } from 'class-validator';
@@ -13,6 +13,7 @@ import { Optional, PageQueryDto } from '../core/pagination';
 import { PrismaService } from '../core/prisma.service';
 import { QueueService } from '../core/queue.service';
 import type { AuthContext } from '../core/request';
+import { engineSuperseded, MetadataService, restoreEnginePending } from '../metadata/service';
 import { heldElsewhere, markPending, restorePending, superseded, type MetadataRow } from '../tmdb/state';
 import { TmdbService } from '../tmdb/tmdb.service';
 import { TvmazeService } from '../tvmaze/tvmaze.service';
@@ -28,6 +29,15 @@ export class JobsQueryDto extends PageQueryDto {
   type?: (typeof TYPES)[number];
 }
 
+/** Job do motor de metadados (0.2.8): não é do TMDB nem do TVmaze. */
+const isEngine = (payload: unknown) => (payload as { engine?: unknown } | null)?.engine === 'v2';
+
+const jobProvider = (job: ProcessingJob): string | null => {
+  if (job.type !== 'METADATA') return null;
+  if (!isEngine(job.payload)) return providerOf(job.payload);
+  return (job.payload as { provider?: string }).provider ?? null;
+};
+
 const toDto = (job: ProcessingJob) => ({
   id: job.id,
   type: job.type,
@@ -37,7 +47,7 @@ const toDto = (job: ProcessingJob) => ({
   attempts: job.attempts,
   result: job.result,
   targetId: job.targetId,
-  provider: job.type === 'METADATA' ? providerOf(job.payload) : null,
+  provider: jobProvider(job),
   createdAt: job.createdAt.toISOString(),
   startedAt: job.startedAt?.toISOString() ?? null,
   finishedAt: job.finishedAt?.toISOString() ?? null,
@@ -51,6 +61,7 @@ export class JobsService {
     private readonly audit: AuditService,
     private readonly tmdb: TmdbService,
     private readonly tvmaze: TvmazeService,
+    private readonly metadata?: MetadataService,
   ) {}
 
   async scan(libraryId: string, user: SessionUser) {
@@ -118,6 +129,10 @@ export class JobsService {
    * pendente com o mesmo vínculo. Só se nada mudou na obra desde então.
    */
   private async retryMetadata(job: ProcessingJob) {
+    if (isEngine(job.payload)) {
+      const single = job.targetId !== 'bulk' && isManualEngineRequest(job.payload);
+      return single ? this.metadata!.retryEngine(job) : this.requeue(job);
+    }
     const provider = providerOf(job.payload);
     // Sem consentimento ou credencial o job só falharia de novo.
     await (provider === 'tvmaze' ? this.tvmaze.client() : this.tmdb.client());
@@ -162,7 +177,11 @@ export class JobsService {
     if (!cancelled.count) throw conflict('JOB_NOT_CANCELLABLE', 'Somente jobs na fila podem ser cancelados.');
     await this.queue.remove(id);
     const single = job.type === 'METADATA' && job.targetId && job.targetId !== 'bulk';
-    if (single && !(await superseded(this.prisma, job))) {
+    if (single && isEngine(job.payload)) {
+      if (isManualEngineRequest(job.payload) && !(await engineSuperseded(this.prisma, job))) {
+        await restoreEnginePending(this.prisma, job.targetId!, 'O pedido foi cancelado.');
+      }
+    } else if (single && !(await superseded(this.prisma, job))) {
       await restorePending(this.prisma, job.targetId!, null, providerOf(job.payload));
     }
     if (job.type === 'IMPORT' && job.targetId) {

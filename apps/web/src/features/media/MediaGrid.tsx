@@ -1,9 +1,10 @@
-import { FolderInput, Info, MoreHorizontal, Pencil, SquareCheck } from 'lucide-react';
+import { FolderInput, Info, MoreHorizontal, Pencil, ScanSearch, SquareCheck } from 'lucide-react';
 import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, IconButton } from '@/components/ui/button';
 import { DropdownItem, DropdownMenu } from '@/components/ui/dropdown';
 import { useCan } from '@/features/auth/session';
+import { EngineIdentifyDialog } from '@/features/metadata/engine/EngineIdentifyDialog';
 import { rangeSelection } from '@/features/libraries/logic';
 import { MediaCard } from '@/features/libraries/MediaCard';
 import type { MediaCardData } from '@/lib/types';
@@ -41,6 +42,8 @@ export function MediaGrid({
   const [menuId, setMenuId] = useState<string | null>(null);
   const [dialog, setDialog] = useState<{ kind: 'move' | 'edit'; items: MediaCardData[] } | null>(null);
 
+  const [identifying, setIdentifying] = useState<string | null>(null);
+
   const ids = items.filter(isManageable).map((item) => item.id);
   // Só vale o que ainda está na tela (troca de página, filtro ou movimentação).
   const selected = items.filter((item) => picked.includes(item.id));
@@ -55,7 +58,8 @@ export function MediaGrid({
   const groupOf = (item: MediaCardData) => (picked.includes(item.id) ? selected : [item]);
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (!manage || dialog) return;
+    // Teclas digitadas no diálogo (portal) sobem pela árvore do React até a grade.
+    if (!manage || dialog || identifying) return;
     if (event.key === 'Escape') setPicked([]);
     if (event.key.toLowerCase() === 'a' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
@@ -148,6 +152,11 @@ export function MediaGrid({
                         <Pencil aria-hidden className="size-4" /> Editar…
                       </DropdownItem>
                     )}
+                    {canEdit && (
+                      <DropdownItem onSelect={() => setIdentifying(item.id)}>
+                        <ScanSearch aria-hidden className="size-4" /> Corrigir identificação
+                      </DropdownItem>
+                    )}
                     <DropdownItem onSelect={() => navigate(detailLink(item))}>
                       <Info aria-hidden className="size-4" /> Abrir detalhes
                     </DropdownItem>
@@ -159,6 +168,7 @@ export function MediaGrid({
         })}
       </ul>
 
+      {identifying && <EngineIdentifyDialog mediaId={identifying} onClose={() => setIdentifying(null)} />}
       {dialog?.kind === 'move' && <MoveDialog items={dialog.items} onClose={close} onDone={done} />}
       {dialog?.kind === 'edit' && <BatchEditDialog items={dialog.items} onClose={close} onDone={done} />}
     </div>

@@ -1,17 +1,109 @@
+import { ScanSearch, ShieldCheck, type LucideIcon } from 'lucide-react';
+import { useId } from 'react';
 import { Badge } from '@/components/ui/display';
-import { Field, Input, Switch } from '@/components/ui/form';
+import { Field, FieldError, Input, Switch } from '@/components/ui/form';
 import { Select } from '@/components/ui/select';
 import { Notice } from '@/components/ui/states';
 import { formatBytes } from '@/lib/format';
+import { ENGINE_PROVIDER_INFO, ENGINE_PROVIDERS } from '@/lib/types';
 import { MAX_TRANSCODE_SESSIONS } from '../model';
 import type { StepProps } from './types';
 
-export function MetadataStep() {
+const CONSENT_OPTIONS: { value: boolean; icon: LucideIcon; tile: string; title: string; description: string }[] = [
+  {
+    value: true,
+    icon: ScanSearch,
+    tile: 'brand-gradient text-white',
+    title: 'Permitir identificação automática',
+    description: 'O Nexora consulta os serviços abaixo para completar sua biblioteca.',
+  },
+  {
+    value: false,
+    icon: ShieldCheck,
+    tile: 'border border-line-strong text-fg',
+    title: 'Continuar sem compartilhar',
+    description: 'Nenhuma consulta a esses serviços. As mídias são identificadas pelos nomes dos arquivos.',
+  },
+];
+
+export function MetadataStep({ data, update, errors }: StepProps) {
+  const id = useId();
+  const error = errors.metadataConsent;
+  const errorId = `${id}-erro`;
   return (
-    <Notice>
-      Provedores externos de metadados ainda não estão disponíveis nesta versão. O Nexora identifica as mídias pelos
-      nomes dos arquivos, offline e sem chave de API, e você pode editar os dados depois. Não há nada a configurar aqui.
-    </Notice>
+    <>
+      <fieldset className="flex min-w-0 flex-col gap-3" aria-describedby={`${id}-texto${error ? ` ${errorId}` : ''}`}>
+        <legend className="mb-2 text-lg font-bold">Identificação automática de mídias</legend>
+        <div id={`${id}-texto`} className="flex flex-col gap-2 text-sm">
+          <p>
+            Permita que o Nexora consulte serviços externos para encontrar capas, sinopses, informações e imagens dos
+            episódios da sua biblioteca.
+          </p>
+          <p className="text-muted">
+            Apenas as informações necessárias para a pesquisa serão compartilhadas, como título, ano, temporada e número do
+            episódio. Seus arquivos de vídeo permanecerão no seu servidor.
+          </p>
+        </div>
+        {CONSENT_OPTIONS.map(({ value, icon: Icon, tile, title, description }) => {
+          const key = `${id}-${value}`;
+          return (
+            <label
+              key={key}
+              className="flex cursor-pointer items-start gap-3 rounded-md border border-line-strong bg-surface p-4 hover:bg-surface-2 has-checked:border-brand has-checked:bg-brand/12 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand"
+            >
+              <span aria-hidden className={`flex size-10 shrink-0 items-center justify-center rounded-md ${tile}`}>
+                <Icon className="size-5" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span id={`${key}-titulo`} className="block font-semibold">
+                  {title}
+                </span>
+                <span id={`${key}-descricao`} className="block text-sm text-muted">
+                  {description}
+                </span>
+              </span>
+              <input
+                type="radio"
+                name={`${id}-consentimento`}
+                checked={data.metadataConsent === value}
+                onChange={() => update({ metadataConsent: value })}
+                aria-labelledby={`${key}-titulo`}
+                aria-describedby={`${key}-descricao`}
+                aria-invalid={Boolean(error)}
+                className="mt-1 size-5 shrink-0 accent-brand"
+              />
+            </label>
+          );
+        })}
+        <FieldError id={errorId} message={error} />
+      </fieldset>
+
+      <section aria-labelledby={`${id}-provedores`} className="flex min-w-0 flex-col gap-2">
+        <h2 id={`${id}-provedores`} className="text-base font-bold">
+          Quem poderá receber as consultas
+        </h2>
+        <ul className="divide-y divide-line rounded-md border border-line">
+          {ENGINE_PROVIDERS.map((provider) => (
+            <li key={provider} className="p-3 text-sm break-words">
+              <span className="block font-medium">{ENGINE_PROVIDER_INFO[provider].name}</span>
+              <span className="block text-muted">Recebe {ENGINE_PROVIDER_INFO[provider].sends}.</span>
+            </li>
+          ))}
+        </ul>
+        <p className="text-sm">
+          Nunca são enviados arquivos de vídeo, trechos deles, caminhos completos de pastas, credenciais, informações
+          pessoais ou dados internos do servidor.
+        </p>
+        <p className="text-xs text-muted">
+          Como em qualquer acesso à internet, o serviço consultado vê o endereço IP de saída do servidor.
+        </p>
+        <p className="text-xs text-muted">
+          TVmaze e TMDB são opcionais, têm autorização própria e continuam desligados até você ativá-los em Administração →
+          Metadados e provedores.
+        </p>
+        <p className="text-xs text-muted">Você pode mudar esta escolha depois em Administração → Metadados e provedores.</p>
+      </section>
+    </>
   );
 }
 

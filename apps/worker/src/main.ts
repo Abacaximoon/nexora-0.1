@@ -1,4 +1,5 @@
 import {
+  createMetadataEngineQueue,
   createMetadataQueue,
   createQueue,
   ensureUploadDirs,
@@ -93,7 +94,8 @@ async function main(): Promise<void> {
   const connection = redisConnection(env.redisUrl);
   const queue = createQueue(connection);
   const metadataQueue = createMetadataQueue(connection);
-  const context: Context = { env, prisma, queue, metadataQueue, guard: new PathGuard(env.mediaRoots) };
+  const engineQueue = createMetadataEngineQueue(connection);
+  const context: Context = { env, prisma, queue, metadataQueue, engineQueue, guard: new PathGuard(env.mediaRoots) };
 
   const worker = new Worker<QueueData>(QUEUE_NAME, (job) => process_(context, job), {
     connection,
@@ -110,6 +112,7 @@ async function main(): Promise<void> {
       await worker.close();
       await queue.close();
       await metadataQueue.close();
+      await engineQueue.close();
       await prisma.$disconnect();
       connection.disconnect();
     } catch (error) {

@@ -1,6 +1,7 @@
 import type { ArtworkType, Prisma, PrismaClient } from '@nexora/database';
 import {
-  extractThumbnail,
+  extractRepresentativeThumbnail,
+  type extractThumbnail,
   isWithin,
   MediaError,
   pickThumbnailTime,
@@ -20,7 +21,8 @@ const THUMBNAILS = 'thumbnails';
 /** Pastas das imagens baixadas de fornecedores, compartilhadas entre obras. */
 export const TMDB_IMAGES = 'tmdb';
 export const TVMAZE_IMAGES = 'tvmaze';
-export const DOWNLOADED_IMAGES: string[] = [TMDB_IMAGES, TVMAZE_IMAGES];
+export const METADATA_IMAGES = ['anilist', 'kitsu', 'jikan', 'wikidata'];
+export const DOWNLOADED_IMAGES: string[] = [TMDB_IMAGES, TVMAZE_IMAGES, ...METADATA_IMAGES];
 
 export const isDownloadedImage = (localPath: string | null) =>
   DOWNLOADED_IMAGES.some((folder) => localPath?.startsWith(`${folder}/`));
@@ -237,26 +239,47 @@ async function replaceable(
   return own;
 }
 
-async function generate(ctx: ArtworkContext, source: string, duration: number | null, target: Target) {
+async function generate(
+  ctx: ArtworkContext,
+  source: string,
+  duration: number | null,
+  target: Target,
+  analysisCache: Map<string, number[]>,
+) {
   const { prisma, cacheDir } = ctx;
   if (!(await replaceable(prisma, cacheDir, target))) return false;
 
   const preset = THUMBNAIL_PRESETS[target.preset];
-  const extractAt = async (timestampSeconds: number) => {
-    const localPath = `${THUMBNAILS}/${randomUUID()}.jpg`;
-    await (ctx.extract ?? extractThumbnail)(source, path.resolve(cacheDir, localPath), {
+  const newPath = () => `${THUMBNAILS}/${randomUUID()}.jpg`;
+  const extractWith = async (extract: typeof extractThumbnail) => {
+    const extractAt = async (timestampSeconds: number) => {
+      const localPath = newPath();
+      await extract(source, path.resolve(cacheDir, localPath), {
+        ffmpegPath: ctx.ffmpegPath,
+        timestampSeconds,
+        preset,
+      });
+      return localPath;
+    };
+    const time = pickThumbnailTime(duration, target.seed);
+    return extractAt(time).catch((error: unknown) => {
+      // Duração errada ou índice ruim podem impedir o salto: o começo do vídeo ainda costuma abrir.
+      if (time > 0 && error instanceof MediaError && error.code === 'THUMBNAIL_FAILED') return extractAt(0);
+      throw error;
+    });
+  };
+  const extractBest = async () => {
+    const localPath = newPath();
+    await extractRepresentativeThumbnail(source, path.resolve(cacheDir, localPath), {
       ffmpegPath: ctx.ffmpegPath,
-      timestampSeconds,
       preset,
+      seed: target.seed,
+      durationSeconds: duration,
+      analysisCache,
     });
     return localPath;
   };
-  const time = pickThumbnailTime(duration, target.seed);
-  const localPath = await extractAt(time).catch((error: unknown) => {
-    // Duração errada ou índice ruim podem impedir o salto: o começo do vídeo ainda costuma abrir.
-    if (time > 0 && error instanceof MediaError && error.code === 'THUMBNAIL_FAILED') return extractAt(0);
-    throw error;
-  });
+  const localPath = await (ctx.extract ? extractWith(ctx.extract) : extractBest());
 
   let old: { id: string; localPath: string | null }[] | null;
   try {
@@ -343,9 +366,10 @@ export async function generateArtworkForFile(
     targets.push(...itemTargets('media', version.mediaItemId, force));
   }
 
+  const analysisCache = new Map<string, number[]>();
   for (const target of targets) {
     try {
-      if (await generate(ctx, source, duration, target)) result.generated.push(target.label);
+      if (await generate(ctx, source, duration, target, analysisCache)) result.generated.push(target.label);
     } catch (error) {
       // Só a extração falha "por arquivo"; banco e FFmpeg ausente devem repetir o job.
       if (!(error instanceof MediaError) || error.code === 'FFMPEG_UNAVAILABLE') throw error;

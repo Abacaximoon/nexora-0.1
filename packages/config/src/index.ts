@@ -43,6 +43,22 @@ export interface AppEnv {
   tmdbTestUrl: string | null;
   /** Simulador do TVmaze em testes: só fora de produção e só em loopback. */
   tvmazeTestUrl: string | null;
+  /** Simuladores dos provedores do motor de metadados em testes: mesmas regras de loopback. */
+  metadataTestUrls: MetadataTestUrls;
+}
+
+const METADATA_TEST_PROVIDERS = ['anilist', 'kitsu', 'jikan', 'wikidata'] as const;
+export type MetadataTestUrls = Partial<Record<(typeof METADATA_TEST_PROVIDERS)[number], string>>;
+
+/** `http://127.x.x.x:porta`, sem usuário, senha, caminho, consulta nem fragmento; null se não for. */
+function loopbackOrigin(value: unknown): string | null {
+  if (typeof value !== 'string' || !/^http:\/\/127(\.\d{1,3}){3}:\d{1,5}\/?$/.test(value)) return null;
+  try {
+    const url = new URL(value);
+    return url.hostname.startsWith('127.') ? url.origin : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Token de leitura (JWT) ou chave v3 (32 hexadecimais). */
@@ -131,6 +147,29 @@ export function loadEnv(
   const tmdbTestUrl = loopback('NEXORA_TMDB_TEST_URL');
   const tvmazeTestUrl = loopback('NEXORA_TVMAZE_TEST_URL');
 
+  // O valor nunca é repetido na mensagem de erro.
+  const metadataTestUrls: MetadataTestUrls = {};
+  const metadataRaw = source.NEXORA_METADATA_TEST_URLS?.trim();
+  if (metadataRaw) {
+    let parsed: unknown = null;
+    try {
+      parsed = JSON.parse(metadataRaw);
+    } catch {
+      // tratado abaixo
+    }
+    const entries = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? Object.entries(parsed) : null;
+    let valid = nodeEnv !== 'production' && entries !== null;
+    for (const [name, value] of entries ?? []) {
+      const provider = METADATA_TEST_PROVIDERS.find((id) => id === name);
+      const origin = loopbackOrigin(value);
+      if (provider && origin) metadataTestUrls[provider] = origin;
+      else valid = false;
+    }
+    if (!valid) {
+      problems.push('NEXORA_METADATA_TEST_URLS só vale fora de produção, com JSON de URLs em loopback (http://127.0.0.1:porta)');
+    }
+  }
+
   const env: AppEnv = {
     nodeEnv,
     host,
@@ -159,6 +198,7 @@ export function loadEnv(
     tmdbCredential,
     tmdbTestUrl,
     tvmazeTestUrl,
+    metadataTestUrls,
   };
 
   if (problems.length) throw new Error(`Configuração inválida:\n- ${problems.join('\n- ')}`);

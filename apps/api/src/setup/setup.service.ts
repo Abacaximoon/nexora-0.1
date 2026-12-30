@@ -11,6 +11,7 @@ import { auditData } from '../core/audit.service';
 import { ENV, type AppEnv } from '../core/env';
 import { AppError, badRequest, conflict } from '../core/errors';
 import { PrismaService } from '../core/prisma.service';
+import { applySettingsUpdate, ENGINE_SETTING_KEY, parseEngineState } from '../metadata/settings';
 import type { ClientMeta } from '../core/request';
 import { APP_VERSION, APP_VERSION_NAME } from '../core/version';
 import { folderOverlap, foldersOverlap, insertLibrary, type NewLibrary } from '../libraries/library.writer';
@@ -107,6 +108,8 @@ export class SetupService {
       if (input.uiVariant) settings.push({ key: UI_DEFAULT_KEY, value: input.uiVariant });
       if (input.appearance) settings.push({ key: 'appearance', value: { ...input.appearance } });
       await tx.serverSetting.createMany({ data: settings });
+      // Sem o aceite não se grava nada: o padrão já nega o envio.
+      if (input.metadataConsent === true) await this.authorizeMetadata(tx, user.id);
 
       const locationIds = new Map<string, string>();
       for (const location of locations) {
@@ -158,6 +161,14 @@ export class SetupService {
       }
       return { user: toSessionUser(user, asUiVariant(input.uiVariant)), ...session };
     });
+  }
+
+  private async authorizeMetadata(tx: Prisma.TransactionClient, userId: string): Promise<void> {
+    const key = ENGINE_SETTING_KEY;
+    const row = await tx.serverSetting.findUnique({ where: { key } });
+    const state = applySettingsUpdate(parseEngineState(row?.value), { consent: true, autoIdentify: true }, { actorId: userId });
+    const value = state as unknown as Prisma.InputJsonValue;
+    await tx.serverSetting.upsert({ where: { key }, create: { key, value }, update: { value } });
   }
 
   /**

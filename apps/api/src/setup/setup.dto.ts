@@ -86,6 +86,10 @@ export class SetupDto {
   @Optional() @IsObject() @ValidateNested() @Type(() => SetupAppearanceDto)
   appearance?: SetupAppearanceDto;
 
+  /** Autoriza o motor de metadados sem chave e a identificação automática. */
+  @ApiPropertyOptional() @Optional() @IsBoolean()
+  metadataConsent?: boolean;
+
   /** Interface padrão do servidor. */
   @ApiPropertyOptional({ enum: UI_VARIANTS }) @Optional() @IsIn(UI_VARIANTS)
   uiVariant?: UiVariant;

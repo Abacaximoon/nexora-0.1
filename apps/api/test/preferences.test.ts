@@ -103,7 +103,7 @@ describe('alteração de preferência', () => {
     expect(await accentOf('#7c5cff')).toBe(DEFAULT_ACCENT_COLOR);
     expect(await accentOf('#32D296')).toBe('#32D296');
     const schema = readFileSync(join(__dirname, '../../../packages/database/prisma/schema.prisma'), 'utf8');
-    expect(schema).toContain(`accentColor  String  @default("${DEFAULT_ACCENT_COLOR}")`);
+    expect(schema).toMatch(new RegExp(`accentColor\\s+String\\s+@default\\("${DEFAULT_ACCENT_COLOR}"\\)`));
   });
 
   it('valida os valores aceitos', async () => {

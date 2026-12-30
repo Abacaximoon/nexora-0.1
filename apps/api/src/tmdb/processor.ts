@@ -33,7 +33,7 @@ import { TmdbError } from './client';
 import { detach, eligible, Enricher } from './enrich';
 import { removeStalePreviews } from './images';
 import { isSourceError, tmdbSource } from './source';
-import { heldElsewhere, holds, linkOf, readPayload, restorePending, superseded } from './state';
+import { heldElsewhere, holds, isEngineJob, linkOf, readPayload, restorePending, superseded } from './state';
 import { TmdbService } from './tmdb.service';
 
 const HOUR = 3_600_000;
@@ -260,6 +260,8 @@ export class TmdbProcessor implements OnModuleInit, OnModuleDestroy {
       take: 500,
     });
     for (const job of active) {
+      // Os do motor têm fila própria e são repostos pelo processador dele.
+      if (isEngineJob(job.payload)) continue;
       const queued = await this.queue.metadata.getJob(job.id);
       if (!queued) await publishJob(this.queue.metadata, job);
       else if (await queued.isFailed()) {
@@ -290,7 +292,7 @@ export class TmdbProcessor implements OnModuleInit, OnModuleDestroy {
         where: { type: 'METADATA', targetId: row.mediaItemId, status: { in: ['QUEUED', 'RUNNING'] } },
         select: { payload: true },
       });
-      if (!active.some((job) => providerOf(job.payload) === row.provider)) {
+      if (!active.some((job) => !isEngineJob(job.payload) && providerOf(job.payload) === row.provider)) {
         const provider = row.provider as MetadataProvider;
         await restorePending(this.prisma, row.mediaItemId, 'O pedido não foi processado.', provider);
       }

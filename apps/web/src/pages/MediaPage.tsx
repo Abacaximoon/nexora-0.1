@@ -1,4 +1,4 @@
-import { Bookmark, Heart, Pencil, Play } from 'lucide-react';
+import { Bookmark, Heart, Pencil, Play, ScanSearch } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Button, buttonClass } from '@/components/ui/button';
@@ -17,6 +17,9 @@ import { StaleNotice } from '@/features/media/StaleNotice';
 import { TechnicalSheet, versionLabel } from '@/features/media/TechnicalSheet';
 import { CastList } from '@/features/tmdb/CastList';
 import { ratingLabel } from '@/features/media/rating';
+import { EngineIdentifyDialog } from '@/features/metadata/engine/EngineIdentifyDialog';
+import { STATUS_LABEL } from '@/features/metadata/engine/itemShared';
+import { Attribution } from '@/features/metadata/engine/StatusSection';
 import { isLinked } from '@/features/metadata/linked';
 import { TmdbItemPanel } from '@/features/tmdb/TmdbItemPanel';
 import { SeriesCoverGuide } from '@/features/tvmaze/SeriesCoverGuide';
@@ -64,6 +67,7 @@ function Detail({ media }: { media: MediaDetail }) {
   const [editingEpisode, setEditingEpisode] = useState<Episode | null>(null);
   const [versionId, setVersionId] = useState<string | null>(null);
   const [searchingTvmaze, setSearchingTvmaze] = useState(false);
+  const [identifying, setIdentifying] = useState(false);
 
   const canWatch = can('playback.watch');
   const canEdit = can('media.edit_metadata');
@@ -279,6 +283,23 @@ function Detail({ media }: { media: MediaDetail }) {
           <TvmazeAttribution workUrl={media.attribution.url} licenseUrl={media.attribution.licenseUrl} />
         </div>
       )}
+      {media.engine && media.engine.attribution.length > 0 && (
+        <div className="mt-4">
+          <Attribution state={media.engine} />
+        </div>
+      )}
+      {canEdit && (
+        <section aria-label="Identificação da obra" className="mt-10 max-w-3xl">
+          <SectionTitle>Identificação</SectionTitle>
+          <p className="mb-3 text-sm text-muted">
+            {media.engine ? STATUS_LABEL[media.engine.status] : 'Confira de qual obra vêm os dados.'}
+          </p>
+          <Button onClick={() => setIdentifying(true)} icon={<ScanSearch aria-hidden className="size-4" />}>
+            Corrigir identificação
+          </Button>
+        </section>
+      )}
+      {identifying && <EngineIdentifyDialog mediaId={media.id} onClose={() => setIdentifying(false)} />}
       {canEdit && <TvmazeItemPanel media={media} searching={searchingTvmaze} onSearchingChange={setSearchingTvmaze} />}
       {canEdit && <TmdbItemPanel media={media} />}
 

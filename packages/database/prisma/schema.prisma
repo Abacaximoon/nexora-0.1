@@ -46,6 +46,14 @@ enum MediaType {
   OTHER
 }
 
+enum EpisodeSpecial {
+  OVA
+  ONA
+  SPECIAL
+  RECAP
+  MOVIE
+}
+
 enum Availability {
   AVAILABLE
   UNAVAILABLE
@@ -229,19 +237,19 @@ model Session {
 }
 
 model UserPreference {
-  userId       String  @id @db.Uuid
-  language     String  @default("pt-BR")
-  theme        String  @default("dark")
-  accentColor  String  @default("#397BFF")
-  reduceMotion Boolean @default(false)
-  coverSize    String  @default("medium")
+  userId                 String          @id @db.Uuid
+  language               String          @default("pt-BR")
+  theme                  String          @default("dark")
+  accentColor            String          @default("#397BFF")
+  reduceMotion           Boolean         @default(false)
+  coverSize              String          @default("medium")
   /// NULL = segue o padrão do servidor (ServerSetting "ui.defaultVariant").
-  uiVariant    UiVariant?
+  uiVariant              UiVariant?
   /// NULL = biblioteca de sistema ("Não classificados").
   defaultLibraryId       String?         @db.Uuid
   hideEmptySystemLibrary Boolean         @default(false)
   duplicatePolicy        DuplicatePolicy @default(REVIEW)
-  user         User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user                   User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   defaultLibrary         Library?        @relation(fields: [defaultLibraryId], references: [id], onDelete: SetNull)
 }
 
@@ -268,21 +276,21 @@ model StorageLocation {
 }
 
 model Library {
-  id               String          @id @default(uuid()) @db.Uuid
+  id               String           @id @default(uuid()) @db.Uuid
   name             String
-  slug             String          @unique
+  slug             String           @unique
   description      String?
   type             LibraryType
   icon             String?
-  layout           LibraryLayout   @default(POSTER)
-  coverAspect      String          @default("2:3")
-  metadataLanguage String          @default("pt-BR")
-  autoOrganize     Boolean         @default(false)
-  watchEnabled     Boolean         @default(true)
+  layout           LibraryLayout    @default(POSTER)
+  coverAspect      String           @default("2:3")
+  metadataLanguage String           @default("pt-BR")
+  autoOrganize     Boolean          @default(false)
+  watchEnabled     Boolean          @default(true)
   /// Só uma linha pode ser true (índice único parcial criado na migração).
-  isSystem         Boolean         @default(false)
-  createdAt        DateTime        @default(now())
-  updatedAt        DateTime        @updatedAt
+  isSystem         Boolean          @default(false)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
   folders          LibraryFolder[]
   access           LibraryAccess[]
   items            MediaItem[]
@@ -331,6 +339,8 @@ model MediaItem {
   runtimeMinutes Int?
   availability   Availability @default(AVAILABLE)
   lockedFields   String[]     @default([])
+  studios        String[]     @default([])
+  countries      String[]     @default([])
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 
@@ -349,6 +359,8 @@ model MediaItem {
   favorites        Favorite[]
   watchlist        Watchlist[]
   ratings          Rating[]
+  metadataFields   MetadataField[]
+  metadataHistory  MetadataHistory[]
 
   @@index([libraryId, sortTitle])
   @@index([libraryId, createdAt])
@@ -385,16 +397,23 @@ model Season {
 }
 
 model Episode {
-  id             String         @id @default(uuid()) @db.Uuid
-  seasonId       String         @db.Uuid
+  id             String          @id @default(uuid()) @db.Uuid
+  seasonId       String          @db.Uuid
   number         Int
   absoluteNumber Int?
   title          String?
   overview       String?
-  airDate        DateTime?      @db.Date
+  airDate        DateTime?       @db.Date
   runtimeMinutes Int?
-  createdAt      DateTime       @default(now())
-  season         Season         @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  originalTitle  String?
+  filler         Boolean?
+  recap          Boolean?
+  special        EpisodeSpecial?
+  /// Nota de 0 a 10; a origem fica em ratingSource (ex.: "anilist", "kitsu", "jikan").
+  rating         Float?
+  ratingSource   String?
+  createdAt      DateTime        @default(now())
+  season         Season          @relation(fields: [seasonId], references: [id], onDelete: Cascade)
   versions       MediaVersion[]
   artwork        Artwork[]
 
@@ -530,14 +549,59 @@ model ExternalMetadata {
   @@index([provider, externalId])
 }
 
+/// Origem do último valor aplicado pelo motor de metadados (0.2.8). Uma linha por campo da obra.
+model MetadataField {
+  id            String    @id @default(uuid()) @db.Uuid
+  mediaItemId   String    @db.Uuid
+  field         String
+  value         Json?
+  originalValue Json?
+  source        String
+  externalId    String?
+  confidence    Float?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  mediaItem     MediaItem @relation(fields: [mediaItemId], references: [id], onDelete: Cascade)
+
+  @@unique([mediaItemId, field])
+  @@index([source])
+}
+
+/// Histórico para "Restaurar informações anteriores". `snapshot` guarda os valores anteriores à ação.
+model MetadataHistory {
+  id          String    @id @default(uuid()) @db.Uuid
+  mediaItemId String    @db.Uuid
+  action      String
+  provider    String?
+  reason      String?
+  snapshot    Json
+  createdAt   DateTime  @default(now())
+  mediaItem   MediaItem @relation(fields: [mediaItemId], references: [id], onDelete: Cascade)
+
+  @@index([mediaItemId, createdAt])
+}
+
+/// Cache HTTP persistente por provedor (respostas JSON; offline usa entrada expirada).
+model MetadataCacheEntry {
+  key       String   @id
+  provider  String
+  body      String
+  bytes     Int
+  fetchedAt DateTime @default(now())
+  expiresAt DateTime
+
+  @@index([provider])
+  @@index([expiresAt])
+}
+
 model Person {
-  id      String    @id @default(uuid()) @db.Uuid
-  name    String
-  bio     String?
+  id         String    @id @default(uuid()) @db.Uuid
+  name       String
+  bio        String?
   /// Identidade no provedor de informações, ex.: "tmdb:287".
-  externalId String? @unique
-  credits Credit[]
-  artwork Artwork[]
+  externalId String?   @unique
+  credits    Credit[]
+  artwork    Artwork[]
 
   @@index([name])
 }

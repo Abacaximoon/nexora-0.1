@@ -114,7 +114,7 @@ function Wizard({ status }: { status: SetupStatus }) {
     mutationFn: () =>
       apiFetch<{ user: SessionUser }>('/api/setup', {
         method: 'POST',
-        body: buildPayload(data, status.hardware?.ffmpeg ?? false),
+        body: buildPayload(data, status.hardware?.ffmpeg ?? false, flow),
       }),
     onSuccess: clearDraft,
   });
@@ -330,7 +330,7 @@ function Wizard({ status }: { status: SetupStatus }) {
     directories: <DirectoriesStep {...props} />,
     libraries: <LibrariesStep {...props} />,
     organization: <OrganizationStep {...props} />,
-    metadata: <MetadataStep />,
+    metadata: <MetadataStep {...props} />,
     hardware: <HardwareStep {...props} />,
     transcode: <TranscodeStep {...props} />,
     appearance: <AppearanceStep {...props} />,
@@ -339,7 +339,8 @@ function Wizard({ status }: { status: SetupStatus }) {
         <ReviewStep {...props} steps={flow} onEdit={edit} />
         {mode === 'quick' && (
           <Notice>
-            Idioma, bibliotecas, organização e transcodificação usam os valores recomendados.
+            Idioma, bibliotecas, organização e transcodificação usam os valores recomendados. Identificação automática:
+            sem compartilhamento.
             <Button size="sm" className="mt-2 block" onClick={() => switchToAdvanced('libraries')}>
               Ajustar no modo avançado
             </Button>

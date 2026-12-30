@@ -1,6 +1,7 @@
 // Ferramentas portáteis, portas e canal de controle compartilhados pelo launcher e supervisor.
 import { existsSync } from 'node:fs';
 import net from 'node:net';
+import { networkInterfaces } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const NODE = join('node-v24.23.0-win-x64', 'node.exe');
@@ -32,9 +33,17 @@ export function toolPaths(base = toolsDir()) {
   return { ...tools, pg, dir: base };
 }
 
-/** No Windows, escutar em 127.0.0.1 funciona mesmo com outro processo em 0.0.0.0: testa conectando. */
-export async function portInUse(port, host = '127.0.0.1') {
-  const connects = await new Promise((done) => {
+const externalIPv4 = (interfaces) =>
+  Object.values(interfaces)
+    .flat()
+    .filter((item) => item.family === 'IPv4' && !item.internal && !item.address.startsWith('169.254.'))
+    .map((item) => item.address);
+
+/** Primeiro IPv4 da rede local (ignora loopback e autoconfiguração 169.254); null se não houver. */
+export const lanAddress = (interfaces = networkInterfaces()) => externalIPv4(interfaces)[0] ?? null;
+
+const accepts = (port, host) =>
+  new Promise((done) => {
     const socket = net.connect({ port, host });
     const end = (value) => {
       socket.destroy();
@@ -44,7 +53,14 @@ export async function portInUse(port, host = '127.0.0.1') {
     socket.once('error', () => end(false));
     socket.setTimeout(1000, () => end(false));
   });
-  if (connects) return true;
+
+/**
+ * No Windows, escutar em um endereço funciona mesmo com outro processo em outro (127.0.0.1 x 0.0.0.0):
+ * testa conectando. Para 0.0.0.0, que não aceita conexão, testa o loopback e cada IPv4 da máquina.
+ */
+export async function portInUse(port, host = '127.0.0.1') {
+  const targets = host === '0.0.0.0' ? ['127.0.0.1', ...externalIPv4(networkInterfaces())] : [host];
+  if ((await Promise.all(targets.map((target) => accepts(port, target)))).includes(true)) return true;
   return new Promise((done) => {
     const server = net.createServer();
     server.once('error', () => done(true));

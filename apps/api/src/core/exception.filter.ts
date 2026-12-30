@@ -4,6 +4,8 @@ import { Prisma } from '@nexora/database';
 import { MediaError } from '@nexora/media';
 import type { ApiErrorBody } from '@nexora/shared';
 import type { Response } from 'express';
+import { EngineError } from '../metadata/errors';
+import { ProviderError } from '../metadata/types';
 import { TmdbError } from '../tmdb/client';
 import { TvmazeError } from '../tvmaze/client';
 import { AppError } from './errors';
@@ -26,6 +28,11 @@ export function toErrorResponse(exception: unknown): { status: number; body: Api
 
   if (exception instanceof AppError) {
     return make(exception.getStatus(), exception.code, exception.message, exception.details);
+  }
+  if (exception instanceof EngineError) return make(exception.status, exception.code, exception.message);
+  // Mensagem fixa: o que foi procurado e onde não saem na resposta.
+  if (exception instanceof ProviderError) {
+    return make(503, 'METADATA_UNAVAILABLE', 'Não foi possível falar com o provedor de informações.');
   }
   if (exception instanceof TmdbError) {
     const [status, code] = (
@@ -105,7 +112,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
     const { status, body } = toErrorResponse(exception);
     // Fornecedor fora do ar não é erro interno: basta um aviso.
-    if (exception instanceof TvmazeError) this.providers.warn(exception.message);
+    if (exception instanceof TvmazeError || exception instanceof ProviderError) this.providers.warn(exception.message);
     else if (status >= 500) {
       this.logger.error(exception instanceof Error ? (exception.stack ?? exception.message) : String(exception));
     }

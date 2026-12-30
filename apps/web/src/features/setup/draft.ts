@@ -98,6 +98,7 @@ export function loadDraft(status: SetupStatus): SetupDraft | null {
         autoOrganize: flag(defaults.autoOrganize, base.defaults.autoOrganize),
         watchEnabled: flag(defaults.watchEnabled, base.defaults.watchEnabled),
       },
+      metadataConsent: tri(data.metadataConsent),
       transcode: {
         enabled: flag(transcode.enabled, base.transcode.enabled),
         hardwareAcceleration: oneOf(['auto', 'none'] as const, transcode.hardwareAcceleration, 'auto'),

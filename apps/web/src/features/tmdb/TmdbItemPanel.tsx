@@ -25,7 +25,7 @@ export function TmdbItemPanel({ media }: { media: MediaDetail }) {
         isLinked(media.tvmaze, media.tvmaze?.tvmazeId)
           ? otherProviderMessage('TVmaze')
           : ready === false
-            ? 'Busca e atualização indisponíveis: um administrador precisa salvar a credencial e autorizar o envio em Administração › Metadados.'
+            ? 'Busca e atualização indisponíveis: um administrador precisa salvar a credencial e autorizar o envio em Administração › Metadados e provedores.'
             : null
       }
       searching={searching}

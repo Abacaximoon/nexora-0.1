@@ -28,7 +28,7 @@ export function TvmazeItemPanel({ media, searching, onSearchingChange }: TvmazeI
         isLinked(media.tmdb, media.tmdb?.tmdbId)
           ? otherProviderMessage('TMDB')
           : ready === false
-            ? 'Busca e atualização indisponíveis: um administrador precisa autorizar o envio ao TVmaze em Administração › Metadados.'
+            ? 'Busca e atualização indisponíveis: um administrador precisa autorizar o envio ao TVmaze em Administração › Metadados e provedores.'
             : null
       }
       searching={searching}

@@ -11,7 +11,7 @@ export const STEPS = {
   directories: { label: 'Diretórios e armazenamento', optional: true },
   libraries: { label: 'Bibliotecas', optional: true },
   organization: { label: 'Organização automática', optional: true },
-  metadata: { label: 'Metadados', optional: true },
+  metadata: { label: 'Metadados e provedores', optional: false },
   hardware: { label: 'Hardware e aceleração', optional: true },
   transcode: { label: 'Transcodificação', optional: true },
   appearance: { label: 'Interface e personalização', optional: true },
@@ -60,6 +60,8 @@ export interface SetupData {
   storage: { name: string; path: string }[];
   libraries: DraftLibrary[];
   defaults: { autoOrganize: boolean; watchEnabled: boolean };
+  /** Autorização para consultar provedores sem chave. null = ainda não escolhido. */
+  metadataConsent: boolean | null;
   transcode: { enabled: boolean; hardwareAcceleration: 'auto' | 'none'; maxConcurrent: string };
   accentColor: string;
   uiVariant: UiVariant;
@@ -97,6 +99,7 @@ export function recommendedData(status: SetupStatus, language: Language = 'pt-BR
     storage: recommendedStorage(status.availableRoots),
     libraries: [],
     defaults: { autoOrganize: false, watchEnabled: true },
+    metadataConsent: null,
     transcode: {
       enabled: hardware?.ffmpeg ?? false,
       hardwareAcceleration: 'auto',
@@ -180,6 +183,9 @@ export function validateStep(step: StepId, data: SetupData): Errors {
       }
       break;
     }
+    case 'metadata':
+      if (data.metadataConsent === null) errors.metadataConsent = 'Escolha uma das duas opções para continuar.';
+      break;
     case 'transcode': {
       const value = Number(data.transcode.maxConcurrent);
       if (data.transcode.enabled && (!Number.isInteger(value) || value < 1 || value > MAX_TRANSCODE_SESSIONS)) {
@@ -210,7 +216,7 @@ export function progressOf(flow: readonly StepId[], completed: readonly StepId[]
   return { done, percent: Math.round((done.length / flow.length) * 100) };
 }
 
-export function buildPayload(data: SetupData, ffmpegAvailable: boolean) {
+export function buildPayload(data: SetupData, ffmpegAvailable: boolean, flow: readonly StepId[] = FLOWS.advanced) {
   const concurrent = Number(data.transcode.maxConcurrent);
   return {
     language: data.language,
@@ -237,6 +243,8 @@ export function buildPayload(data: SetupData, ffmpegAvailable: boolean) {
       hardwareAcceleration: data.transcode.hardwareAcceleration,
       maxConcurrent: Number.isInteger(concurrent) && concurrent >= 1 ? Math.min(concurrent, MAX_TRANSCODE_SESSIONS) : 1,
     },
+    // Só vale a escolha feita no fluxo que mostra a tela de autorização.
+    metadataConsent: flow.includes('metadata') && data.metadataConsent === true,
     appearance: { accentColor: data.accentColor },
     uiVariant: data.uiVariant,
   };

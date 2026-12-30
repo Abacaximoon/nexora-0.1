@@ -29,7 +29,9 @@ function summary(step: StepId, data: SetupData, ffmpeg: boolean): string[] {
         `Monitoramento: ${data.defaults.watchEnabled ? 'ligado' : 'desligado'}`,
       ];
     case 'metadata':
-      return ['Identificação local pelos nomes dos arquivos'];
+      return [
+        `Identificação automática: ${data.metadataConsent === true ? 'Permitida' : data.metadataConsent === false ? 'Sem compartilhamento' : 'Não escolhida'}`,
+      ];
     case 'hardware':
       return [`Aceleração ${data.transcode.hardwareAcceleration === 'auto' ? 'automática' : 'desativada'}`];
     case 'transcode':

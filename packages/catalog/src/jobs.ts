@@ -5,6 +5,8 @@ import Redis from 'ioredis';
 export const QUEUE_NAME = 'nexora';
 /** Informações externas: processada só pela API, que é quem tem acesso à internet. */
 export const METADATA_QUEUE_NAME = 'nexora-metadata';
+/** Motor de metadados: também consumida só pela API. */
+export const METADATA_ENGINE_QUEUE_NAME = 'nexora-metadata-engine';
 export const MAX_ATTEMPTS = 3;
 
 export const JOB_NAMES = {
@@ -80,7 +82,9 @@ export interface JobRequest {
 
 /** Cada fornecedor de informações tem os próprios jobs: um pedido não é absorvido pelo do outro. */
 export function dedupeKeyOf({ type, targetId, payload }: JobRequest): string {
-  const provider = (payload as { provider?: unknown } | null)?.provider;
+  const { provider, engine } = (payload ?? {}) as { provider?: unknown; engine?: unknown };
+  // No motor, `provider` é o provedor escolhido: o que separa os pedidos é a própria obra.
+  if (engine === 'v2') return `${type}:engine:${targetId}`;
   return `${type}:${provider === 'tvmaze' ? 'tvmaze:' : ''}${targetId}`;
 }
 

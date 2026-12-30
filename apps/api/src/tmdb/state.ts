@@ -138,8 +138,11 @@ export async function superseded(
     where: { type: 'METADATA', targetId: job.targetId, id: { not: job.id }, createdAt: { gt: job.createdAt } },
     select: { payload: true },
   });
-  return newer.some((other) => providerOf(other.payload) === providerOf(job.payload));
+  // Os jobs do motor (`engine: 'v2'`) têm fila própria: não substituem um pedido do TMDB ou do TVmaze.
+  return newer.some((other) => !isEngineJob(other.payload) && providerOf(other.payload) === providerOf(job.payload));
 }
+
+export const isEngineJob = (payload: unknown) => (payload as { engine?: unknown } | null | undefined)?.engine === 'v2';
 
 /** O pedido pendente não vai acontecer: volta ao estado anterior, guardando o motivo. */
 export async function restorePending(

@@ -9,7 +9,8 @@ const OWNER_FILE = '.nexora-owner.json';
 /** 8585 (Beta 1), PostgreSQL e Redis do desenvolvimento. */
 const RESERVED_PORTS = [8585, 5432, 6379];
 export const USAGE = `Uso: node scripts/local-beta.mjs start|stop|restart|status --name <perfil>
-  [--port 8586] [--pg-port N] [--redis-port N] [--host 127.0.0.2] [--media-dir <...\\nexora-e2e-beta2*\\media | ...\\nexora-e2e-beta3-*\\media>]`;
+  [--port 8586] [--pg-port N] [--redis-port N] [--host 127.0.0.2] [--media-dir <...\\nexora-e2e-beta2*\\media | ...\\nexora-e2e-beta3-*\\media>]
+  [--lan]  (sem valor: a API escuta em 0.0.0.0, acessível na rede local, sem TLS; o padrão é só esta máquina)`;
 
 export function checkName(name) {
   if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(name ?? '') || /^(con|prn|aux|nul|com\d|lpt\d)$/.test(name)) {
@@ -28,11 +29,20 @@ export function checkPorts(ports) {
   if (new Set(values).size !== values.length) throw new Error('As portas da API, do PostgreSQL e do Redis devem diferir.');
 }
 
-/** Só endereços 127.x.x.x. Cookies separam por host (não por porta): outro IP isola a sessão. */
-export function checkHost(host) {
-  if (!isIPv4(host) || !host.startsWith('127.')) throw new Error('--host aceita só endereços de loopback 127.x.x.x.');
+/**
+ * Endereços 127.x.x.x; com `lan`, também 0.0.0.0. Cookies separam por host (não por porta): outro IP
+ * isola a sessão.
+ */
+export function checkHost(host, { lan = false } = {}) {
+  if (lan && host === '0.0.0.0') return host;
+  if (!isIPv4(host) || !host.startsWith('127.')) {
+    throw new Error('--host aceita só endereços de loopback 127.x.x.x (0.0.0.0 apenas junto com --lan).');
+  }
   return host;
 }
+
+/** Endereço para falar com a API a partir desta máquina: 0.0.0.0 serve para escutar, não para conectar. */
+export const localHost = (profile) => (profile.lan ? '127.0.0.1' : profile.host);
 
 export function parseArgs(argv) {
   const [command, ...rest] = argv;
@@ -40,6 +50,11 @@ export function parseArgs(argv) {
   const flags = { '--name': 'name', '--media-dir': 'mediaDir', '--host': 'host', '--port': 'api', '--pg-port': 'pg', '--redis-port': 'redis' };
   const result = { command, name: undefined, ports: {}, mediaDir: undefined, host: undefined };
   for (let i = 0; i < rest.length; i += 2) {
+    if (rest[i] === '--lan') {
+      result.lan = true;
+      i -= 1; // não consome valor
+      continue;
+    }
     const key = flags[rest[i]];
     const value = rest[i + 1];
     if (!key || value === undefined) throw new Error(USAGE);
@@ -87,7 +102,7 @@ export function loadProfile(profiles, name) {
 }
 
 /** Cria um perfil novo ou reabre o existente, sem nunca reaproveitar dados de outra origem. */
-export function openProfile({ profiles, name, version, ports = {}, mediaDir, host }) {
+export function openProfile({ profiles, name, version, ports = {}, mediaDir, host, lan = false }) {
   const existing = loadProfile(profiles, name);
   if (existing) {
     if (existing.version !== version) {
@@ -96,6 +111,11 @@ export function openProfile({ profiles, name, version, ports = {}, mediaDir, hos
     for (const [key, value] of Object.entries(ports)) {
       if (value !== existing.ports[key]) throw new Error(`O perfil já usa a porta ${existing.ports[key]} (${key}).`);
     }
+    if (lan && !existing.lan) {
+      throw new Error(`O perfil é só local (${existing.host}) e não passa a usar --lan; crie outro --name.`);
+    }
+    // Perfil de rede local: --host 0.0.0.0 só vale junto de --lan, como na criação.
+    if (host === '0.0.0.0') checkHost(host, { lan });
     if (host && host !== existing.host) throw new Error(`O perfil já usa o host ${existing.host}.`);
     if (mediaDir && !samePath(mediaDir, existing.mediaDir)) throw new Error('O perfil já usa outra pasta de mídia.');
     const owner = join(dirname(existing.mediaDir), OWNER_FILE);
@@ -106,7 +126,8 @@ export function openProfile({ profiles, name, version, ports = {}, mediaDir, hos
   }
 
   checkPorts(ports);
-  const address = checkHost(host ?? '127.0.0.1');
+  const address = checkHost(host ?? (lan ? '0.0.0.0' : '127.0.0.1'), { lan });
+  if (lan && address !== '0.0.0.0') throw new Error('--lan escuta em 0.0.0.0; não combine com outro --host.');
   const external = mediaDir ? checkMediaDir(mediaDir) : null;
   const dir = join(profiles, name);
   const id = randomUUID();
@@ -125,6 +146,7 @@ export function openProfile({ profiles, name, version, ports = {}, mediaDir, hos
     name,
     version,
     host: address,
+    ...(lan && { lan: true }),
     ports,
     mediaDir: media,
     externalMedia: Boolean(external),
@@ -191,7 +213,7 @@ export function appEnv(profile, { ffmpeg, ffprobe, system = process.env }) {
     NEXORA_REQUEST_TIMEOUT_SECONDS: '21600',
     NEXORA_JOB_RETENTION_DAYS: '30',
     ARGON2_CONCURRENCY: '2',
-    // O launcher é só para uso local e testes (perfis em loopback): oferece "Pular configuração".
+    // O launcher é para avaliação e testes: oferece "Pular configuração" (com --lan, também à rede local).
     NEXORA_SETUP_SKIP: 'true',
   };
 }

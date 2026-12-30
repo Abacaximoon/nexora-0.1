@@ -31,6 +31,9 @@ import { ArtworkService } from './media/artwork.service';
 import { LooseEpisodesController, LooseEpisodesService } from './media/loose-episodes';
 import { MediaController } from './media/media.controller';
 import { MediaService } from './media/media.service';
+import { MetadataAdminController, MetadataItemController } from './metadata/controllers';
+import { MetadataEngineProcessor } from './metadata/processor';
+import { MetadataService } from './metadata/service';
 import { PlayableService } from './media/playable.service';
 import { ProgressController, ProgressService } from './playback/progress';
 import { SetupController } from './setup/setup.controller';
@@ -78,6 +81,8 @@ export class AppModule {
         TmdbItemController,
         TvmazeAdminController,
         TvmazeItemController,
+        MetadataAdminController,
+        MetadataItemController,
       ],
       providers: [
         { provide: ENV, useValue: env },
@@ -113,6 +118,8 @@ export class AppModule {
         TmdbProcessor,
         TvmazeService,
         TvmazeItemService,
+        MetadataService,
+        MetadataEngineProcessor,
       ],
     };
   }

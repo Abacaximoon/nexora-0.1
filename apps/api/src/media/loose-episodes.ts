@@ -9,13 +9,14 @@ import {
   externalAliases,
   lockCatalog,
   PROVIDERS,
+  readEnginePreferences,
   readTmdbPreferences,
   recalculateAvailability,
   refreshPreferred,
 } from '@nexora/catalog';
 import type { Prisma } from '@nexora/database';
 import { extractEpisodeTitle, identify } from '@nexora/media';
-import type { LooseEpisode, SessionUser } from '@nexora/shared';
+import { ENGINE_PROVIDERS, type LooseEpisode, type SessionUser } from '@nexora/shared';
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsInt, IsUUID, Max, Min, ValidateNested } from 'class-validator';
 import type { Request } from 'express';
@@ -345,8 +346,14 @@ export class LooseEpisodesService {
     try {
       const rows = await this.prisma.externalMetadata.findMany({ where: { mediaItemId: seriesId } });
       const held = rows.find(holds)?.provider;
-      if (!held) await enqueueAutoMetadata(this.prisma, this.queue.metadata, seriesId);
-      else if ((await readTmdbPreferences(this.prisma, held)).consent) {
+      if (!held) await enqueueAutoMetadata(this.prisma, this.queue.metadata, seriesId, this.queue.metadataEngine);
+      else if ((ENGINE_PROVIDERS as readonly string[]).includes(held)) {
+        if ((await readEnginePreferences(this.prisma)).autoIdentify) {
+          // Já vinculada: a atualização preenche os episódios que chegaram.
+          const payload = { engine: 'v2', mode: 'refresh', automatic: true, itemId: seriesId };
+          await this.queue.enqueue({ type: 'METADATA', targetId: seriesId, payload });
+        }
+      } else if ((await readTmdbPreferences(this.prisma, held)).consent) {
         const payload = { itemId: seriesId, ...(held === 'tvmaze' ? { provider: held } : {}) };
         await this.queue.enqueue({ type: 'METADATA', targetId: seriesId, payload });
       }

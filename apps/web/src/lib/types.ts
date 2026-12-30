@@ -96,7 +96,7 @@ export interface Job {
   attempts: number;
   result: unknown;
   targetId: string | null;
-  provider?: 'tmdb' | 'tvmaze' | null;
+  provider?: string | null;
   createdAt: string;
   startedAt: string | null;
   finishedAt: string | null;
@@ -657,6 +657,8 @@ export interface MediaDetail {
   tmdb?: TmdbItemState;
   /** `null` quando não é série; ausente em servidores anteriores à 0.2.7. */
   tvmaze?: TvmazeItemState | null;
+  /** Motor de metadados; ausente em servidores anteriores à 0.2.8. */
+  engine?: EngineItemState | null;
   attribution?: MetadataAttribution | null;
   rating?: CommunityRating | null;
   cast?: CastMember[];
@@ -704,4 +706,292 @@ export interface HistoryItem {
   playableType: PlayableType;
   playableId: string;
   media: MediaCardData;
+}
+
+// ---------- Motor de metadados (0.2.8) ----------
+
+export const ENGINE_PROVIDERS = ['anilist', 'jikan', 'kitsu', 'wikidata'] as const;
+export type EngineProviderId = (typeof ENGINE_PROVIDERS)[number];
+export type EngineMediaKind = 'movie' | 'series' | 'anime';
+export type EngineGrouping = 'group' | 'separate';
+export type EngineMatchStatus = 'NONE' | 'PENDING' | 'MATCHED' | 'AMBIGUOUS' | 'NOT_FOUND' | 'UNLINKED';
+
+/** O que cada provedor sem chave recebe e oferece (texto para a tela de autorização). */
+export interface EngineProviderInfo {
+  id: EngineProviderId;
+  name: string;
+  kinds: readonly EngineMediaKind[];
+  /** Dados enviados na consulta (ex.: "título, ano, temporada e número do episódio"). */
+  sends: string;
+  url: string;
+  license: string;
+  licenseUrl: string | null;
+}
+
+export const ENGINE_PROVIDER_INFO: Record<EngineProviderId, EngineProviderInfo> = {
+  anilist: {
+    id: 'anilist',
+    name: 'AniList',
+    kinds: ['anime'],
+    sends: 'título, ano, temporada, número do episódio e identificadores da obra no AniList',
+    url: 'https://anilist.co',
+    license: 'Termos de uso da API do AniList (uso não comercial)',
+    licenseUrl: 'https://docs.anilist.co/guide/terms-of-use',
+  },
+  jikan: {
+    id: 'jikan',
+    name: 'Jikan (MyAnimeList)',
+    kinds: ['anime'],
+    sends: 'título, ano, temporada, número do episódio e identificadores da obra no MyAnimeList',
+    url: 'https://jikan.moe',
+    license: 'Jikan sob licença MIT; dados do MyAnimeList',
+    licenseUrl: 'https://github.com/jikan-me/jikan-rest/blob/master/LICENSE',
+  },
+  kitsu: {
+    id: 'kitsu',
+    name: 'Kitsu',
+    kinds: ['anime'],
+    sends: 'título, ano, temporada, número do episódio e identificadores da obra no Kitsu',
+    url: 'https://kitsu.app',
+    license: 'API pública do Kitsu (JSON:API)',
+    licenseUrl: null,
+  },
+  wikidata: {
+    id: 'wikidata',
+    name: 'Wikidata e Wikipédia',
+    kinds: ['movie', 'series', 'anime'],
+    sends: 'título, ano, idioma preferido e identificadores da obra no Wikidata e na Wikipédia',
+    url: 'https://www.wikidata.org',
+    license: 'Wikidata: CC0; textos da Wikipédia: CC BY-SA 4.0',
+    licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
+  },
+};
+
+export interface EngineProviderSettings {
+  enabled: boolean;
+}
+
+export interface EnginePriority {
+  anime: EngineProviderId[];
+  series: EngineProviderId[];
+  movie: EngineProviderId[];
+}
+
+export interface EngineSettings {
+  consent: boolean;
+  consentedAt: string | null;
+  autoIdentify: boolean;
+  language: string;
+  fallbackLanguage: string;
+  fetchEpisodeImages: boolean;
+  generateLocalThumbnails: boolean;
+  fetchPosters: boolean;
+  fetchBanners: boolean;
+  autoUpdate: boolean;
+  preserveManual: boolean;
+  persistentCache: boolean;
+  concurrency: number | 'auto';
+  animeGrouping: EngineGrouping;
+  priority: EnginePriority;
+  providers: Record<EngineProviderId, EngineProviderSettings>;
+  /** consent === true */
+  ready: boolean;
+  updatedAt: string | null;
+}
+
+export interface EngineSettingsUpdate {
+  consent?: boolean;
+  autoIdentify?: boolean;
+  language?: string;
+  fallbackLanguage?: string;
+  fetchEpisodeImages?: boolean;
+  generateLocalThumbnails?: boolean;
+  fetchPosters?: boolean;
+  fetchBanners?: boolean;
+  autoUpdate?: boolean;
+  preserveManual?: boolean;
+  persistentCache?: boolean;
+  concurrency?: number | 'auto';
+  animeGrouping?: EngineGrouping;
+  priority?: Partial<EnginePriority>;
+  providers?: Partial<Record<EngineProviderId, Partial<EngineProviderSettings>>>;
+}
+
+export interface EngineProviderHealth {
+  provider: EngineProviderId;
+  state: 'ok' | 'degraded' | 'unavailable' | 'disabled' | 'unknown';
+  checkedAt: string | null;
+  lastSuccessAt: string | null;
+  lastError: string | null;
+  rateLimitedUntil: string | null;
+}
+
+export interface EngineDashboardStats {
+  total: number;
+  identified: number;
+  pending: number;
+  unmatched: number;
+  missingImages: number;
+}
+
+export interface EngineDashboard {
+  settings: EngineSettings;
+  providers: EngineProviderHealth[];
+  stats: EngineDashboardStats;
+  legacy: {
+    tvmaze: { consent: boolean; autoEnrich: boolean };
+    tmdb: { configured: boolean; consent: boolean; autoEnrich: boolean };
+  };
+  activeJob: { id: string; status: string; progress: number; result: unknown } | null;
+  cache: { entries: number; bytes: number; imagesBytes: number };
+  lastSyncAt: string | null;
+  errors: { at: string; provider: string | null; message: string }[];
+}
+
+export interface EngineSearchResult {
+  provider: EngineProviderId;
+  externalId: string;
+  title: string;
+  originalTitle: string | null;
+  year: number | null;
+  overview: string | null;
+  format: string | null;
+  imageUrl: string | null;
+  url: string | null;
+  confidence?: number;
+}
+
+export interface EngineSearchResponse {
+  results: EngineSearchResult[];
+  failed: EngineProviderId[];
+}
+
+export interface EngineBindingEntry {
+  externalId: string;
+  seasonNumber: number | null;
+  title: string | null;
+  format: string | null;
+  episodesCount: number | null;
+  startDate: string | null;
+  primary: boolean;
+}
+
+export interface EngineAttribution {
+  provider: EngineProviderId;
+  name: string;
+  text: string;
+  url: string;
+  license: string;
+  licenseUrl: string | null;
+}
+
+export interface EngineCandidateSuggestion {
+  provider: EngineProviderId;
+  externalId: string;
+  title: string;
+  year: number | null;
+  imageUrl: string | null;
+}
+
+export interface EngineFieldSource {
+  field: string;
+  source: string;
+  externalId: string | null;
+  confidence: number | null;
+  updatedAt: string;
+}
+
+export interface EngineRating {
+  source: string;
+  value: number;
+  scale: number;
+  votes: number | null;
+  url: string | null;
+}
+
+export interface EngineTrailer {
+  site: string;
+  id: string;
+  url: string | null;
+  thumbnail: string | null;
+}
+
+export interface EngineRelated {
+  relation: string;
+  provider: EngineProviderId;
+  externalId: string;
+  title: string | null;
+  format: string | null;
+  year: number | null;
+  url: string | null;
+}
+
+export interface EngineProviderLink {
+  provider: EngineProviderId;
+  status: EngineMatchStatus;
+  externalId: string | null;
+  role: 'primary' | 'support';
+  fetchedAt?: string | null;
+}
+
+export interface EngineItemState {
+  status: EngineMatchStatus;
+  primary: EngineProviderId | null;
+  externalId: string | null;
+  title: string | null;
+  url: string | null;
+  manual: boolean;
+  confidence: number | null;
+  error: string | null;
+  fetchedAt: string | null;
+  grouping: EngineGrouping | null;
+  entries: EngineBindingEntry[];
+  providers: EngineProviderLink[];
+  candidates: EngineCandidateSuggestion[];
+  attribution: EngineAttribution[];
+  fields: EngineFieldSource[];
+  ratings: EngineRating[];
+  studios: string[];
+  countries: string[];
+  trailers: EngineTrailer[];
+  related: EngineRelated[];
+  nextEpisode: { number: number; airDate: string | null } | null;
+  lastSyncAt: string | null;
+}
+
+export interface EngineHistoryEntry {
+  id: string;
+  action: string;
+  provider: string | null;
+  reason: string | null;
+  createdAt: string;
+}
+
+/** Resposta de `GET /api/media/:id/metadata`. */
+export interface EngineItemMetadata {
+  state: EngineItemState | null;
+  history: EngineHistoryEntry[];
+}
+
+export interface EngineItemMetadata {
+  state: EngineItemState | null;
+  history: EngineHistoryEntry[];
+}
+
+export interface EngineJobRef {
+  jobId: string;
+  status: string;
+}
+
+export interface EngineIdentifyInput {
+  provider?: EngineProviderId;
+  externalId?: string;
+  year?: number | null;
+  grouping?: EngineGrouping;
+}
+
+export interface EngineTestResult {
+  ok: boolean;
+  message: string;
+  providers?: Partial<Record<EngineProviderId, boolean>>;
 }

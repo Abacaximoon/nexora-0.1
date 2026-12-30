@@ -6,6 +6,7 @@ import { SetupService } from '../src/setup/setup.service';
 function fakeDatabase() {
   const state = { settings: new Set<string>(), users: 0, systemLibraries: 0 };
   const order: string[] = [];
+  const saved = new Map<string, object>();
   let lock: Promise<unknown> = Promise.resolve();
 
   const client = (draft: { settings: Set<string>; users: number; systemLibraries: number }) => ({
@@ -28,6 +29,10 @@ function fakeDatabase() {
         }
       },
       findMany: async () => [],
+      upsert: async ({ create }: { create: { key: string; value: object } }) => {
+        draft.settings.add(create.key);
+        saved.set(create.key, create.value);
+      },
     },
     user: {
       count: async () => draft.users,
@@ -64,7 +69,7 @@ function fakeDatabase() {
       return next;
     },
   };
-  return { prisma, state, order };
+  return { prisma, state, order, saved };
 }
 
 const input = {
@@ -101,6 +106,16 @@ describe('setup atômico', () => {
     await expect(service(db.prisma).run(input, meta)).rejects.toMatchObject({
       code: 'SETUP_ALREADY_COMPLETED',
     });
+  });
+
+  it('o motor de metadados só é autorizado com o aceite explícito', async () => {
+    const denied = fakeDatabase();
+    await service(denied.prisma).run({ ...input, metadataConsent: false }, meta);
+    expect(denied.saved.size).toBe(0);
+
+    const accepted = fakeDatabase();
+    await service(accepted.prisma).run({ ...input, metadataConsent: true }, meta);
+    expect(accepted.saved.get('metadata.engine')).toMatchObject({ consent: true, autoIdentify: true, consentedBy: 'u' });
   });
 
   it('recusa senha fraca antes de gravar', async () => {

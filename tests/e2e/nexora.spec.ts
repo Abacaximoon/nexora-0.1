@@ -103,6 +103,9 @@ async function expectNoHorizontalScroll(page: Page, route: string) {
   ).toBeLessThanOrEqual(1);
 }
 
+/** O fade de entrada dos diálogos fica fora de <main>, que é o que `shot` espera. */
+const expectOpaque = (dialog: Locator) => expect(dialog.locator('.ui-dialog')).toHaveCSS('opacity', '1');
+
 const videoTime = (page: Page) => page.locator('video').evaluate((video: HTMLVideoElement) => video.currentTime);
 
 async function pauseVideo(page: Page) {
@@ -203,7 +206,24 @@ test.describe.serial('Nexora de ponta a ponta', () => {
     }
     await next.click();
 
-    for (const name of ['Organização automática', 'Metadados', 'Hardware e aceleração', 'Transcodificação']) {
+    await step('Organização automática');
+    await next.click();
+
+    // A autorização de identificação é obrigatória: sem escolha nenhum rádio vem marcado e não avança.
+    await step('Metadados e provedores');
+    const allow = page.getByRole('radio', { name: 'Permitir identificação automática' });
+    const deny = page.getByRole('radio', { name: 'Continuar sem compartilhar' });
+    await expect(allow).not.toBeChecked();
+    await expect(deny).not.toBeChecked();
+    await next.click();
+    await expect(page.getByText('Escolha uma das duas opções para continuar.')).toBeVisible();
+    await step('Metadados e provedores');
+    // O E2E nunca autoriza: nenhuma consulta externa sai deste servidor.
+    await deny.check();
+    await shot(page, '00b-setup-metadados');
+    await next.click();
+
+    for (const name of ['Hardware e aceleração', 'Transcodificação']) {
       await step(name);
       await next.click();
     }
@@ -218,6 +238,7 @@ test.describe.serial('Nexora de ponta a ponta', () => {
     await step('Revisão e conclusão');
     await expect(page.locator('form')).toContainText('Filmes (Filmes)');
     await expect(page.locator('form')).toContainText('Séries (Séries)');
+    await expect(page.locator('form')).toContainText('Identificação automática: Sem compartilhamento');
     await shot(page, '01-setup-revisao');
     await page.getByRole('button', { name: 'Concluir' }).click();
     await expect(title).toHaveText('Tudo pronto');
@@ -942,5 +963,82 @@ test.describe('celular', () => {
     expect((await preferences(page)).defaultLibraryId).toBeNull();
     await expect(libraryCard(page, system.id)).toContainText('1 item');
     await shot(page, '24-transferidos-para-sistema');
+  });
+
+  test('20. metadados e provedores sem autorização: nada é consultado', async ({ page }) => {
+    await asAdmin(page);
+    await page.goto('/admin/metadata');
+    const main = page.getByRole('main');
+    await expect(main.getByRole('heading', { level: 1 })).toHaveText('Metadados e provedores');
+    await expect(main.getByRole('heading', { level: 2, name: 'Identificação automática: Sem compartilhamento' })).toBeVisible();
+    await expect(main.getByRole('button', { name: 'Permitir identificação automática' })).toBeEnabled();
+
+    await expect(main.getByRole('heading', { level: 2, name: 'Configurações' })).toBeVisible();
+    for (const name of [/^Identificação automática/, /^Buscar imagens de episódios/, /^Buscar pôsteres/]) {
+      const toggle = main.getByRole('switch', { name });
+      await expect(toggle).toBeDisabled();
+      await expect(toggle).not.toBeChecked();
+    }
+    await expect(main.getByRole('switch', { name: /^Gerar miniaturas locais/ })).toBeEnabled();
+    await expect(main).toContainText('Ativado após autorização');
+
+    // O painel do TMDB tem um "Testar conexão" próprio: vale o card de ações do motor.
+    const actions = main.getByRole('heading', { level: 2, name: 'Ações', exact: true }).locator('..');
+    for (const name of ['Testar conexão', 'Identificar acervo novamente', 'Atualizar vinculados']) {
+      await expect(actions.getByRole('button', { name, exact: true })).toBeDisabled();
+    }
+    await expect(main.getByRole('heading', { level: 2, name: 'Acompanhamento' })).toBeVisible();
+    for (const name of ['Mídias identificadas', 'Pendentes', 'Sem correspondência', 'Cache', 'Erros de sincronização']) {
+      await expect(main.getByRole('heading', { level: 3, name, exact: true })).toBeVisible();
+    }
+    await expectNoHorizontalScroll(page, '/admin/metadata');
+    await shot(page, '25-metadados-sem-autorizacao');
+
+    // O bloqueio vale no servidor, não só nos botões desabilitados.
+    for (const [route, data] of [
+      ['/api/admin/metadata/test', {}],
+      ['/api/admin/metadata/reprocess', { refresh: false }],
+    ] as const) {
+      const response = await page.request.post(route, { headers: originHeader(page), data });
+      expect(response.status(), route).toBe(409);
+      expect(await response.text()).toContain('METADATA_CONSENT_REQUIRED');
+    }
+
+    await page.setViewportSize({ width: 360, height: 800 });
+    await expectNoHorizontalScroll(page, '/admin/metadata (360px)');
+    await shot(page, '25b-metadados-360');
+  });
+
+  test('21. corrigir identificação pelo menu da obra, sem autorização', async ({ page }) => {
+    await asAdmin(page);
+    const films = await library(page, 'Filmes');
+    const id = await mediaId(page, EDITED_TITLE);
+    await page.goto(`/libraries/${films.id}`);
+    await page.getByTestId(`media-${id}`).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Corrigir identificação' }).click();
+
+    const dialog = page.getByRole('dialog', { name: 'Corrigir identificação' });
+    await expect(dialog.getByRole('status').filter({ hasText: 'Não identificada' })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Pesquisar' })).toBeDisabled();
+    await expect(dialog).toContainText('Ativado após autorização: Administração → Metadados e provedores.');
+    await expectOpaque(dialog);
+    await shot(page, '26-corrigir-identificacao');
+
+    const search = await page.request.get(`/api/media/${id}/metadata/search`);
+    expect(search.status()).toBe(409);
+    expect(await search.text()).toContain('METADATA_CONSENT_REQUIRED');
+
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+
+    // A página da obra oferece o mesmo diálogo.
+    await page.goto(`/media/${id}`);
+    const section = page.getByRole('region', { name: 'Identificação da obra' });
+    await section.getByRole('button', { name: 'Corrigir identificação' }).click();
+    await expect(dialog.getByRole('status').filter({ hasText: 'Não identificada' })).toBeVisible();
+    await page.setViewportSize({ width: 360, height: 800 });
+    expect(await dialog.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+    await expectOpaque(dialog);
+    await shot(page, '26b-corrigir-identificacao-360');
   });
 });

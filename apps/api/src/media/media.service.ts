@@ -14,6 +14,7 @@ import { can, visibleItems } from '../core/access';
 import { AuditService } from '../core/audit.service';
 import { conflict, notFound } from '../core/errors';
 import { PrismaService } from '../core/prisma.service';
+import { MetadataService } from '../metadata/service';
 import { itemState, readPayload, tvmazeState, type MetadataRow } from '../tmdb/state';
 import { TmdbService } from '../tmdb/tmdb.service';
 import { TvmazeService } from '../tvmaze/tvmaze.service';
@@ -72,6 +73,7 @@ export class MediaService {
     private readonly audit: AuditService,
     private readonly tmdb: TmdbService,
     private readonly tvmaze: TvmazeService,
+    private readonly metadata?: MetadataService,
   ) {}
 
   async assertVisible(id: string, user: SessionUser): Promise<void> {
@@ -122,6 +124,7 @@ export class MediaService {
       lockedFields: item.lockedFields,
       tmdb: { ...itemState(tmdbRow), ...readiness },
       tvmaze,
+      engine: (await this.metadata?.engine.getState(item.id)) ?? undefined,
       ...provenance(tmdbRow, tvmazeRow),
       cast: item.credits.map((credit) => ({
         id: credit.personId,

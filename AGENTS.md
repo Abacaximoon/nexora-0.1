@@ -7,11 +7,11 @@ Este arquivo orienta agentes de IA e robôs que trabalham neste repositório. A 
 - Separe o ambiente de desenvolvimento, o de testes automatizados e o de avaliação. Cada versão deve ser entregue em **um ambiente de avaliação novo**, criado **depois** dos testes, com banco, fila Redis, sessões, caches, configuração, caminhos de mídia e uploads inéditos. Use nomes de projeto, volumes e diretórios exclusivos por versão e execução. Não reutilize `.env`, cookies, dados ou chaves de instalações anteriores; use uma origem local nova para isolar também o armazenamento do navegador.
 - Não apague nem redefina o ambiente anterior para obter uma instalação limpa. Nunca apague mídias originais, bancos ou volumes existentes. Não faça limpeza global do Docker. Se um caminho ou nome já estiver em uso, escolha outro. Valide migrações em uma cópia de teste separada.
 - No ambiente entregue, não rode seeds, integração ou E2E. Não crie administrador, sessão, biblioteca personalizada nem mídia e não conclua o assistente. Apenas **Não classificados** deve ser criada automaticamente no momento apropriado da configuração. Uma atualização de instalação existente é um fluxo separado: deve preservar todos os registros e arquivos.
-- Antes da entrega, confirme por leitura a versão, saúde, `needsSetup: true`, catálogo e contas vazios, e a tela inicial de `/setup`. Registre os resultados, o endereço de loopback e as limitações em `TASKS.md`. Escute somente na máquina local. Não faça publicação, push, túnel nem deploy externo.
+- Antes da entrega, confirme por leitura a versão, saúde, `needsSetup: true`, catálogo e contas vazios, e a tela inicial de `/setup`. Registre os resultados, o endereço de loopback e as limitações em `docs/TASKS.md`. Escute somente na máquina local. Não faça publicação, push, túnel nem deploy externo.
 
 ## Estado do projeto
 
-O Nexora está abaixo da 1.0. Versão atual: **`0.4.0`** no `package.json` raiz, workspaces, lockfile, `compose.yaml` e `compose.dockge.yaml`, publicada em 01/01/2027 (tag, release e imagem pública no GHCR). A anterior é a `0.3.0`. O que mudou em cada versão está em `CHANGELOG.md`; não repita esse histórico em outros documentos.
+O Nexora está abaixo da 1.0. Versão atual: **`0.4.0`** no `package.json` raiz, workspaces, lockfile, `compose.yaml` e `compose.dockge.yaml`, publicada em 01/01/2027 (tag, release e imagem pública no GHCR). A anterior é a `0.3.0`. O que mudou em cada versão está em `docs/CHANGELOG.md`; não repita esse histórico em outros documentos.
 
 ## Caminho até a 1.0 (definido pelo dono em 30/12/2026)
 
@@ -25,7 +25,7 @@ Seguir esta ordem. Problema achado nos testes da 0.3.0 entra na versão do tema 
 | 1.0-rc | Nada novo, só correções, por cerca de 4 semanas |
 | 1.0 | Somente se o período da rc passar sem perda de dados nem erro grave |
 
-Ficam para depois da 1.0: apps de TV, salas para assistir junto, chat, plugins e uso offline. Onde o `ROADMAP.md` divergir, vale esta ordem.
+Ficam para depois da 1.0: apps de TV, salas para assistir junto, chat, plugins e uso offline. Onde o `docs/ROADMAP.md` divergir, vale esta ordem.
 
 ## Estrutura
 
@@ -77,7 +77,8 @@ compose.dockge.yaml  O mesmo serviço com a imagem pronta do GHCR
 infrastructure/docker  Dockerfile, entrypoint.sh, unico.mjs (supervisor do contêiner único:
                    PostgreSQL, Redis, API e worker; "nexora-ctl pausar|retomar|saude"), pg_hba.conf, assemble-runtime.mjs, runtime-rules.mjs, smoke.cjs
 tests/e2e          Playwright (playwright.config.ts na raiz; exige app em execução e estado limpo)
-docs/              DOCKER.md, API.md, LICENSES.md
+docs/              DOCKER.md, API.md, LICENSES.md, ARCHITECTURE.md, DEVELOPMENT.md, ROADMAP.md, TASKS.md, CHANGELOG.md
+.github/           CONTRIBUTING.md, SECURITY.md e os workflows
 ```
 
 ## Comandos
@@ -88,7 +89,7 @@ npm run typecheck             # tsc --noEmit em tudo
 npm run lint / lint:fix       # ESLint 9 plano (eslint.config.mjs; foco em bugs, estilo fora)
 npm test                      # unitários (vitest por workspace)
 npm run test:integration      # integração REAL (exige PostgreSQL/Redis de teste e FFmpeg; apaga o banco de teste)
-npm run test:e2e              # Playwright contra app em execução e estado limpo (ver DEVELOPMENT.md)
+npm run test:e2e              # Playwright contra app em execução e estado limpo (ver docs/DEVELOPMENT.md)
 npm run prisma:migrate:dev    # gerar/aplicar migração em dev
 npm run dev:api / dev:worker  # desenvolvimento; web: npm run dev -w @nexora/web
 ```

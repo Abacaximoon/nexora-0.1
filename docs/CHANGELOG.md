@@ -12,7 +12,7 @@ Licença, Docker num contêiner só, cópia de segurança e HTTPS testados numa 
 
 ### Atenção ao atualizar
 
-- A instalação passa de quatro serviços para um contêiner: **pare a stack antiga antes** e faça uma cópia. Veja [docs/DOCKER.md](docs/DOCKER.md#vindo-da-instalação-com-4-serviços).
+- A instalação passa de quatro serviços para um contêiner: **pare a stack antiga antes** e faça uma cópia. Veja [docs/DOCKER.md](DOCKER.md#vindo-da-instalação-com-4-serviços).
 
 ### Limitação conhecida
 
@@ -39,8 +39,8 @@ Licença, Docker num contêiner só, cópia de segurança e HTTPS testados numa 
 ### Atenção ao atualizar
 
 - `NEXORA_MEMORY_LIMIT` agora vale para o contêiner inteiro, com o banco (padrão `4g`).
-- O `compose.dockge.yaml` usa pastas diferentes das do `compose.yaml`: veja [a tabela](docs/DOCKER.md#dockge-com-a-imagem-pronta) antes de trocar um pelo outro.
-- Sem migração de banco, e os mesmos volumes. **Pare a stack antiga antes** de trocar o compose: veja [docs/DOCKER.md](docs/DOCKER.md#vindo-da-instalação-com-4-serviços).
+- O `compose.dockge.yaml` usa pastas diferentes das do `compose.yaml`: veja [a tabela](DOCKER.md#dockge-com-a-imagem-pronta) antes de trocar um pelo outro.
+- Sem migração de banco, e os mesmos volumes. **Pare a stack antiga antes** de trocar o compose: veja [docs/DOCKER.md](DOCKER.md#vindo-da-instalação-com-4-serviços).
 
 ## [0.4.0-beta.1] - não publicada
 
@@ -192,7 +192,7 @@ Release: [v0.2.7](https://github.com/Abacaximoon/nexora-0.1/releases/tag/v0.2.7)
 
 ## [0.2.5] - 2026-12-29 — Miniaturas reais, interfaces unificadas (Beta = Minimalista) e "Pular configuração" para testes
 
-**Release pública** publicada em 29/12/2026 com autorização explícita do dono: [v0.2.5 no GitHub](https://github.com/Abacaximoon/nexora-0.1/releases/tag/v0.2.5) (tag = `ba0e9ac`, código-fonte) **e imagem no GHCR público do projeto** — `ghcr.io/abacaximoon/nexora:v0.2.5` e `:latest` com o mesmo digest `sha256:5a4334335eb550f46962c32b2894e3830e93c880be9ebc0fb455de95eb6b34df`, linux/amd64, versão `0.2.5` na imagem; publicação pelo workflow manual `publish-ghcr-current.yml` ([run 52443560893](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52443560893), `main` em `6518528`, Success), com inspeção de camadas, smoke e stack isolada (API/worker/SPA) validada no runner e **leitura anônima confirmada**. O `compose.yaml` da tag mantém o **build local** como via oficial; a imagem pronta está documentada em [docs/DOCKER.md](docs/DOCKER.md#atualização-pela-imagem-pública-do-ghcr-025-sem-login). **CI verde na árvore enviada** ([run 52439880882](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52439880882), commit `536486f`): lint/tipos/testes, integração **221/0 na CI**, E2E **19 na CI** (os 2 opt-in seguem locais), build da imagem Docker (a CI não publica) e auditoria. A validação local de 28/12/2026 abaixo é preservada (detalhe em `TASKS.md`). `versionName` **Nexora 0.2.5** sincronizado (raiz, workspaces, lockfile, `compose.yaml`). **Sem migração nova**: reusa a tabela `Artwork` e o enum `JobType.THUMBNAIL` (`prisma migrate diff` sem divergência). As seções `0.2.0-beta.1/2/3` abaixo permanecem como histórico datado.
+**Release pública** publicada em 29/12/2026 com autorização explícita do dono: [v0.2.5 no GitHub](https://github.com/Abacaximoon/nexora-0.1/releases/tag/v0.2.5) (tag = `ba0e9ac`, código-fonte) **e imagem no GHCR público do projeto** — `ghcr.io/abacaximoon/nexora:v0.2.5` e `:latest` com o mesmo digest `sha256:5a4334335eb550f46962c32b2894e3830e93c880be9ebc0fb455de95eb6b34df`, linux/amd64, versão `0.2.5` na imagem; publicação pelo workflow manual `publish-ghcr-current.yml` ([run 52443560893](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52443560893), `main` em `6518528`, Success), com inspeção de camadas, smoke e stack isolada (API/worker/SPA) validada no runner e **leitura anônima confirmada**. O `compose.yaml` da tag mantém o **build local** como via oficial; a imagem pronta está documentada em [docs/DOCKER.md](DOCKER.md#atualização-pela-imagem-pública-do-ghcr-025-sem-login). **CI verde na árvore enviada** ([run 52439880882](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52439880882), commit `536486f`): lint/tipos/testes, integração **221/0 na CI**, E2E **19 na CI** (os 2 opt-in seguem locais), build da imagem Docker (a CI não publica) e auditoria. A validação local de 28/12/2026 abaixo é preservada (detalhe em `TASKS.md`). `versionName` **Nexora 0.2.5** sincronizado (raiz, workspaces, lockfile, `compose.yaml`). **Sem migração nova**: reusa a tabela `Artwork` e o enum `JobType.THUMBNAIL` (`prisma migrate diff` sem divergência). As seções `0.2.0-beta.1/2/3` abaixo permanecem como histórico datado.
 
 ### Adicionado
 
@@ -221,7 +221,7 @@ Release: [v0.2.7](https://github.com/Abacaximoon/nexora-0.1/releases/tag/v0.2.7)
 
 ## [0.2.0-beta.3] - pré-release privada com código-fonte e imagem Docker privada
 
-Para atualizar, use o código completo da tag `v0.2.0-beta.3` e siga o [guia de atualização](docs/DOCKER.md). Não há instalação automática nem nova migração de banco em relação à Beta 2. A CI passou em todos os trabalhos — lint, tipos, testes/integração, E2E, build da imagem (sem publicar) e auditoria ([run 52357405215](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52357405215)); pré-release privada com código-fonte e imagem Docker privada em [v0.2.0-beta.3](https://github.com/Abacaximoon/nexora-0.1/releases/tag/v0.2.0-beta.3).
+Para atualizar, use o código completo da tag `v0.2.0-beta.3` e siga o [guia de atualização](DOCKER.md). Não há instalação automática nem nova migração de banco em relação à Beta 2. A CI passou em todos os trabalhos — lint, tipos, testes/integração, E2E, build da imagem (sem publicar) e auditoria ([run 52357405215](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52357405215)); pré-release privada com código-fonte e imagem Docker privada em [v0.2.0-beta.3](https://github.com/Abacaximoon/nexora-0.1/releases/tag/v0.2.0-beta.3).
 
 ### Publicado
 

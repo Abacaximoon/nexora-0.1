@@ -13,7 +13,7 @@
   <a href="#o-que-ele-faz">Recursos</a> ·
   <a href="#o-que-ele-ainda-não-faz">Limites</a> ·
   <a href="docs/DOCKER.md">Guia de Docker</a> ·
-  <a href="CHANGELOG.md">Novidades</a>
+  <a href="docs/CHANGELOG.md">Novidades</a>
 </p>
 
 Nexora é um servidor de filmes, séries e vídeos que roda no seu próprio equipamento. Os arquivos ficam com você, cada pessoa da casa tem a própria conta e continua de onde parou. Tudo vem em **um contêiner só**, sem senhas de banco para criar.
@@ -107,7 +107,7 @@ O [guia de Docker](docs/DOCKER.md) cobre HTTPS, atualização, cópia de seguran
 - **Fora de casa:** não abra a porta 8585 para a internet. Use uma VPN.
 - **Metadados:** nada é consultado sem a sua autorização, e os vídeos nunca são enviados. A busca manda dados da obra, como título, ano, temporada e episódio.
 
-Para relatar uma falha de segurança, veja [SECURITY.md](SECURITY.md).
+Para relatar uma falha de segurança, veja [SECURITY.md](.github/SECURITY.md).
 
 ## O que ele ainda não faz
 
@@ -140,7 +140,7 @@ npm run dev:worker              # em outro terminal
 npm run dev -w @nexora/web      # http://localhost:5173
 ```
 
-Leia também: [Desenvolvimento](DEVELOPMENT.md), [Arquitetura](ARCHITECTURE.md), [API](docs/API.md), [Como contribuir](CONTRIBUTING.md) e [Licenças de terceiros](docs/LICENSES.md).
+Leia também: [Desenvolvimento](docs/DEVELOPMENT.md), [Arquitetura](docs/ARCHITECTURE.md), [API](docs/API.md), [Como contribuir](.github/CONTRIBUTING.md) e [Licenças de terceiros](docs/LICENSES.md).
 
 ## Licença
 

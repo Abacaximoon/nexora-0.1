@@ -2,8 +2,8 @@
 
 ## Antes de começar
 
-- O Nexora é um repositório **público no GitHub desde 29/12/2026**, pré-1.0 e licenciado sob a [AGPL-3.0](LICENSE). Contribuições entram sob a mesma licença e seguem combinadas com o mantenedor; **nenhuma publicação adicional (imagens, pacotes npm, deploy) acontece sem autorização explícita**.
-- Leia [README.md](README.md) (estado real), [ARCHITECTURE.md](ARCHITECTURE.md), [AGENTS.md](AGENTS.md) (regras para agentes/automação) e [DEVELOPMENT.md](DEVELOPMENT.md) (ambiente e comandos).
+- O Nexora é um repositório **público no GitHub desde 29/12/2026**, pré-1.0 e licenciado sob a [AGPL-3.0](../LICENSE). Contribuições entram sob a mesma licença e seguem combinadas com o mantenedor; **nenhuma publicação adicional (imagens, pacotes npm, deploy) acontece sem autorização explícita**.
+- Leia [README.md](../README.md) (estado real), [ARCHITECTURE.md](../docs/ARCHITECTURE.md), [AGENTS.md](../AGENTS.md) (regras para agentes/automação) e [DEVELOPMENT.md](../docs/DEVELOPMENT.md) (ambiente e comandos).
 - Combina com o mantenedor antes de abrir issues/PRs grandes. A CI em `.github/workflows/` (quality/E2E/docker/audit + publicação gated) **rodou pela primeira vez em 28/12/2026 e passou** (run 52238077854) e está **verde na 0.2.5 publicada** (run 52439880882, commit `536486f`, 29/12/2026); mantenha os checks locais (`lint`, `typecheck`, testes) como barra de qualidade antes de cada push. O projeto preza **escopo pequeno e verificável**.
 
 ## Fluxo de contribuição
@@ -52,7 +52,7 @@
 
 ## Licença
 
-O Nexora usa a [GNU AGPL 3.0](LICENSE) (`AGPL-3.0-only`). Antes de adicionar ou atualizar dependências, confira em [docs/LICENSES.md](docs/LICENSES.md) se a licença é compatível.
+O Nexora usa a [GNU AGPL 3.0](../LICENSE) (`AGPL-3.0-only`). Antes de adicionar ou atualizar dependências, confira em [docs/LICENSES.md](../docs/LICENSES.md) se a licença é compatível.
 
 ## Código de conduta (resumo)
 

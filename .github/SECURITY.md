@@ -10,7 +10,7 @@ Correções saem na versão mais recente. Versões anteriores não recebem corre
 
 Rede local ou VPN. Ele não foi feito para ficar exposto à internet.
 
-- O acesso padrão é por HTTP, sem criptografia. Quem controla ou escuta a rede pode capturar senhas e sessões. O `compose.https.yaml` ativa HTTPS ([como usar](docs/DOCKER.md#https-na-rede-local)).
+- O acesso padrão é por HTTP, sem criptografia. Quem controla ou escuta a rede pode capturar senhas e sessões. O `compose.https.yaml` ativa HTTPS ([como usar](../docs/DOCKER.md#https-na-rede-local)).
 - No Docker, a porta 8585 atende a rede local. Para restringir à própria máquina, use `NEXORA_BIND_ADDRESS=127.0.0.1`. PostgreSQL e Redis não são publicados.
 
 ## Como o Nexora se protege
@@ -50,7 +50,7 @@ Rede local ou VPN. Ele não foi feito para ficar exposto à internet.
 
 ## Limitações conhecidas
 
-- Sem autenticação em dois fatores, controle parental, criptografia dos dados em disco e cópia de segurança agendada (há [scripts manuais](docs/DOCKER.md#backup-e-restauração)).
+- Sem autenticação em dois fatores, controle parental, criptografia dos dados em disco e cópia de segurança agendada (há [scripts manuais](../docs/DOCKER.md#backup-e-restauração)).
 - Os limites de tentativas ficam na memória: rode uma única instância da API.
 - `TRUST_PROXY` precisa ser o número real de proxies. Com um valor maior, dá para forjar o endereço; com `0` atrás de um proxy, todos dividem o mesmo limite.
 - No Docker Desktop, todos os aparelhos podem aparecer com o mesmo endereço e, assim, dividir o limite de tentativas.

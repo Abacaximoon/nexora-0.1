@@ -12,7 +12,8 @@
 - **Achado (2) corrigido e reproduzido no CT 103:** a marca de partida agora só sai quando o banco responde. Em banco descartável, com a recuperação falhando no meio, a imagem anterior recusou o próprio banco e a nova abriu com os dados. Roteiro 24/24, scripts 43/43, HTTPS e Dockge 17/17 repetidos; Codex revisou o ajuste (estático) sem bloqueio. A corrida (1), com um PostgreSQL externo, continua.
 - **Instalação principal atualizada** para `nexora:0.4.0-beta.2-r3` (cópia `data/backups/nexora-20270101-170908`; contagens e montagens iguais). Dono conferiu vídeo e botão da porta no Dockge antes desta atualização.
 - **Observação:** com o servidor carregado, a sincronização de recuperação de um banco quase vazio levou 60 s; o supervisor espera até 120 s pelo banco.
-- **Falta:** versão `0.4.0`, commit, CI, publicação da imagem e teste do `compose.dockge.yaml` com a imagem publicada. As mudanças desta rodada não passaram por nova revisão.
+- **Publicada em 01/01/2027:** commit `cb1c62d`, tag `v0.4.0`; CI verde (run 53191754001); imagem `ghcr.io/abacaximoon/nexora:v0.4.0` e `latest` (run 53192570979: inspeção, stack de teste e leitura anônima); release `v0.4.0`.
+- **Falta:** testar `compose.dockge.yaml` com a imagem publicada (o CT 103 estava fora do ar).
 
 ## 0.4.0-beta.2 - Contêiner único (não publicada, 31/12/2026)
 

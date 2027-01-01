@@ -66,7 +66,10 @@ describe('GET /api/artwork/:id', () => {
     const guard = (permissions: string[] | null) =>
       new AuthGuard(
         new Reflector(),
-        { resolve: async () => (permissions ? { user: { permissions } } : null) } as never,
+        {
+          tokenFrom: () => 't',
+          resolve: async () => (permissions ? { user: { permissions } } : null),
+        } as never,
         { corsOrigins: [] } as never,
       );
     const context = (cookies: object) =>

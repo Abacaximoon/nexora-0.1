@@ -19,7 +19,7 @@ nexora/
 │   ├── media/      PathGuard, walk, FFprobe, miniaturas FFmpeg, tus, legendas, Range, arquivos, progresso
 │   └── catalog/    regras de domínio: registro, importação, disponibilidade, artes, jobs, Inbox
 ├── scripts/        generate-env.mjs, integration.mjs, run-optional.mjs, version.mjs
-├── compose.yaml    arquivo único de instalação (4 serviços; build local, sem registro)
+├── compose.yaml    instalação (1 serviço; build local, sem registro)
 └── infrastructure/docker/  Dockerfile, entrypoint.sh, assemble-runtime.mjs,
                             runtime-rules.mjs, smoke.cjs (escritos; NÃO executados em Docker até agora)
 ```
@@ -171,9 +171,9 @@ Tema escuro neutro com tokens Tailwind 4 em `src/styles/index.css`; composição
 | Hardlink + rename para publicar cross-volume | atômico e barato quando no mesmo fs; em exFAT/SMB a publicação é por renomeação sob trava `.nexora-lock.tmp` |
 | `.incoming`/`.trash` nunca apagados automaticamente | recuperação manual; `.trash` exige limpeza humana |
 | SRT→VTT em memória ≤ 10 MiB | legendas reais raramente passam disso; evita streaming do parse |
-| PostgreSQL/Redis internos no Compose | autocontenção do host; rede `backend` é `internal: true`, nada esposto |
-| Um único `compose.yaml` com build local (via oficial da tag, fonte da verdade) | antes eram 4 arquivos de compose + `Dockerfile.download`; simplifica Dockge e dispensa registro na instalação padrão; worker reutiliza a mesma imagem. Desde a beta.3 há caminho alternativo documentado com a imagem pronta do **pacote privado** do GHCR do projeto (Compose sem `build:`, atualização via Update; ver docs/DOCKER.md) |
-| `NEXORA_DATA_PATH` único para media/uploads/cache/transcode/backups | um ponto de montagem para o usuário; subpastas criadas automaticamente; só `config`, `postgres-data` e `redis-data` seguem volumes nomeados |
+| Um contêiner com PostgreSQL, Redis, API e worker (`unico.mjs`) | instalação sem senhas nem rede interna; o banco só atende no socket e a fila em loopback. Custo: isolamento menor e reinício em conjunto |
+| `compose.yaml` com build local e `compose.dockge.yaml` com imagem pronta | um serviço em cada; a imagem também aceita os comandos `api` e `worker` da instalação antiga |
+| `NEXORA_DATA_PATH` único para media/uploads/cache | um ponto de montagem para o usuário; `config` e `postgres-data` seguem volumes nomeados |
 | Artes derivadas vivem só em `NEXORA_CACHE_DIR` (padrão `data/cache`; `/cache` no Docker), em `thumbnails/<uuid>.jpg` | são dados regeneráveis: apagou, o **Escanear** recria; o entrypoint faz `chown -R` de `/cache` na subida; a limpeza horária só apaga nomes gerados pelo Nexora órfãos há mais de 1 h; nada é gravado dentro de `/media` por causa de artes |
 | Duas opções de interface na mesma API (sem rotas/dados paralelos) | escolha é só de apresentação e **continua persistida** (`uiVariant` por conta + padrão do servidor); desde a rodada 07 ambas renderizam **o mesmo desenho** (Beta 3) e o `data-ui` é fixo em `minimal` — o catálogo editorial e o bundle sob demanda da Beta foram removidos. A diferenciação visual pode voltar em iterações futuras |
 | Erro padronizado + paginação `{items,page,limit,total,totalPages}` | contrato único (`core/errors.ts`, `core/pagination.ts`) |

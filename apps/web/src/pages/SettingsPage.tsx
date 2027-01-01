@@ -131,6 +131,17 @@ export function SettingsPage() {
         <Card className="flex flex-col gap-3">
           <VersionLabel className="text-base font-semibold text-fg" />
           <p className="text-sm text-muted">{DEV_NOTICE}</p>
+          <p className="text-sm text-muted">
+            Software livre sob a licença AGPL-3.0.{' '}
+            <a
+              href="https://github.com/Abacaximoon/nexora-0.1"
+              target="_blank"
+              rel="noreferrer"
+              className="text-fg underline underline-offset-2"
+            >
+              Código-fonte
+            </a>
+          </p>
           <section aria-labelledby="creditos" className="flex flex-col gap-2 border-t border-line pt-3">
             <h3 id="creditos" className="text-sm font-semibold">
               Créditos

@@ -34,6 +34,7 @@ export function plan(base = root) {
       .map((entry) => `${group}/${entry.name}`),
   );
   const compose = read('compose.yaml');
+  const dockge = read('compose.dockge.yaml');
   return [
     ...workspaces.map((dir) => json(`${dir}/package.json`, (data) => setVersion(data, version))),
     json('package-lock.json', (lock) => {
@@ -46,6 +47,11 @@ export function plan(base = root) {
       compose
         .replace(/(x-version: &version )\S+/, `$1${version}`)
         .replace(/(\$\{NEXORA_LOCAL_IMAGE:-nexora:)[^}]+/, `$1${version}`),
+    ],
+    [
+      'compose.dockge.yaml',
+      dockge,
+      dockge.replace(/(image: ghcr\.io\/abacaximoon\/nexora:)\S+/, `$1v${version}`),
     ],
   ];
 }

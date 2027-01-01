@@ -6,7 +6,7 @@ import { AppError, forbidden, unauthorized } from '../core/errors';
 import type { AuthRequest } from '../core/request';
 import { IS_PUBLIC, REQUIRED_ALL, REQUIRED_ANY } from './decorators';
 import { isAllowedOrigin } from './origin';
-import { SESSION_COOKIE, SessionService } from './session.service';
+import { SessionService } from './session.service';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -30,8 +30,8 @@ export class AuthGuard implements CanActivate {
     const targets = [context.getHandler(), context.getClass()];
     if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, targets)) return true;
 
-    const token: unknown = request.cookies?.[SESSION_COOKIE];
-    const auth = typeof token === 'string' && token ? await this.sessions.resolve(token) : null;
+    const token = this.sessions.tokenFrom(request.cookies);
+    const auth = token ? await this.sessions.resolve(token) : null;
     if (!auth) throw unauthorized();
     request.auth = auth;
 

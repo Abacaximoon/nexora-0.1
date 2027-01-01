@@ -1,0 +1,43 @@
+# Nexora no Dockge com a imagem pronta (0.4.0-beta.2 ou mais nova).
+# ATENÇÃO: as pastas não são as do compose.yaml. Aqui os vídeos ficam em ./media (NEXORA_MEDIA_PATH), e
+# uploads e cache em volumes do Docker; lá, tudo fica em ./data. Quem já tem dados deve manter as linhas
+# de "volumes" do compose que usa hoje, ou a biblioteca aparecerá vazia (docs/DOCKER.md).
+# Vindo da instalação com 4 serviços: PARE a stack antes de trocar este arquivo (docs/DOCKER.md).
+name: nexora
+services:
+  nexora:
+    image: ghcr.io/abacaximoon/nexora:v0.4.0
+    restart: unless-stopped
+    stop_grace_period: 90s
+    # O início roda como root só para ajustar donos de pastas e dar a cada processo o seu usuário.
+    # KILL: o supervisor repassa o sinal de parada a processos de outros usuários.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, KILL, SETGID, SETUID]
+    # O FFmpeg abre arquivos enviados por outras pessoas: um arquivo malicioso não pode travar a máquina.
+    mem_limit: ${NEXORA_MEMORY_LIMIT:-4g}
+    pids_limit: 1024
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      # Sem endereço aqui: o Dockge usaria "0.0.0.0" no link do botão da porta, que não abre no navegador.
+      # Para atender só esta máquina, troque a linha por "127.0.0.1:${NEXORA_PORT:-8585}:8585".
+      - ${NEXORA_PORT:-8585}:8585
+    volumes:
+      - config:/config
+      - postgres-data:/var/lib/postgresql/data
+      - cache:/cache
+      - uploads:/uploads
+      - ${NEXORA_MEDIA_PATH:-./media}:/media
+volumes:
+  config:
+  postgres-data:
+  cache:
+  uploads:

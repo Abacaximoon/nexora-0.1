@@ -7,7 +7,13 @@ import { PrismaService } from '../core/prisma.service';
 import type { AuthContext, ClientMeta } from '../core/request';
 import { loadSessionUser, userWithAccess } from './session-user';
 
-export const SESSION_COOKIE = 'nexora_session';
+// Um nome por protocolo: o navegador não deixa o HTTP substituir um cookie "Secure" de mesmo nome,
+// então quem usasse HTTPS e voltasse ao HTTP entraria e seria mandado de volta ao login.
+export const SESSION_COOKIE = 'nexora_session_http';
+export const SECURE_SESSION_COOKIE = 'nexora_session_https';
+/** Nome usado até a 0.4.0-beta.1: ainda é lido, para ninguém precisar entrar de novo. */
+const LEGACY_SESSION_COOKIE = 'nexora_session';
+const COOKIE_NAMES = [SESSION_COOKIE, SECURE_SESSION_COOKIE, LEGACY_SESSION_COOKIE];
 const TOUCH_INTERVAL_MS = 60_000;
 
 export const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
@@ -101,12 +107,25 @@ export class SessionService {
     return count;
   }
 
+  private cookieName(): string {
+    return this.env.cookieSecure ? SECURE_SESSION_COOKIE : SESSION_COOKIE;
+  }
+
+  /**
+   * Só o cookie do modo em que o servidor roda (e o nome antigo): o HTTP comum também chega por
+   * HTTPS e não pode valer no lugar de um login mais novo, talvez de outra conta.
+   */
+  tokenFrom(cookies: Record<string, unknown> | undefined): string | null {
+    const value = cookies?.[this.cookieName()] ?? cookies?.[LEGACY_SESSION_COOKIE];
+    return typeof value === 'string' && value !== '' ? value : null;
+  }
+
   setCookie(response: Response, token: string, expiresAt: Date): void {
-    response.cookie(SESSION_COOKIE, token, { ...this.cookieOptions(), expires: expiresAt });
+    response.cookie(this.cookieName(), token, { ...this.cookieOptions(), expires: expiresAt });
   }
 
   clearCookie(response: Response): void {
-    response.clearCookie(SESSION_COOKIE, this.cookieOptions());
+    for (const name of COOKIE_NAMES) response.clearCookie(name, this.cookieOptions());
   }
 
   private cookieOptions(): CookieOptions {

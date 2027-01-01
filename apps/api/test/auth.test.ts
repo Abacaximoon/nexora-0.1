@@ -29,6 +29,7 @@ function context(handler: keyof Routes, request: object): ExecutionContext {
 
 function guard(permissions: string[] | null) {
   const sessions = {
+    tokenFrom: (cookies: Record<string, unknown>) => new SessionService({} as never, env as never).tokenFrom(cookies),
     resolve: vi.fn(async () => (permissions ? { sessionId: 's', user: { permissions } } : null)),
   };
   return new AuthGuard(new Reflector(), sessions as never, env as never);
@@ -37,8 +38,26 @@ function guard(permissions: string[] | null) {
 const request = (extra: object = {}) => ({
   method: 'GET',
   headers: { host: 'nexora:8585' },
-  cookies: { nexora_session: 'token' },
+  cookies: { nexora_session: 'token' }, // nome antigo, que precisa continuar valendo
   ...extra,
+});
+
+describe('cookie de sessão', () => {
+  const read = (cookieSecure: boolean, cookies: Record<string, unknown>) =>
+    new SessionService({} as never, { cookieSecure } as never).tokenFrom(cookies);
+
+  it('cada modo lê o próprio cookie, nunca o do outro', () => {
+    const both = { nexora_session_http: 'a', nexora_session_https: 'b' };
+    expect(read(false, both)).toBe('a');
+    expect(read(true, both)).toBe('b');
+    expect(read(true, { nexora_session_http: 'a' })).toBeNull();
+  });
+
+  it('o nome antigo vale só quando falta o atual', () => {
+    expect(read(false, { nexora_session: 'velho' })).toBe('velho');
+    expect(read(false, { nexora_session: 'velho', nexora_session_http: 'novo' })).toBe('novo');
+    expect(read(false, {})).toBeNull();
+  });
 });
 
 describe('AuthGuard', () => {

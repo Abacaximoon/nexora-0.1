@@ -1,5 +1,18 @@
 # Roadmap Nexora (v0.1.0 → v1.0.0)
 
+
+## Ordem atual até a 1.0 (definida em 30/12/2026)
+
+| Versão | Foco |
+|---|---|
+| 0.4 | Licença, Docker e HTTPS testados numa máquina de verdade, backup e restauração |
+| 0.5 | Conversão de vídeo (MKV/HEVC), troca de áudio e legendas embutidas |
+| 0.6 | Correções do que os primeiros usuários encontrarem |
+| 1.0-rc | Só correções, por cerca de 4 semanas |
+| 1.0 | Somente se a rc passar sem perda de dados nem erro grave |
+
+As fases abaixo são o plano original e ficam como histórico. Onde divergirem desta tabela, vale a tabela.
+
 Fases conforme o briefing original do projeto (itens resumidos aqui). **Sem prazos prometidos.** Status reflete o código da árvore **`0.2.7`** (release de referência [v0.2.7](https://github.com/Abacaximoon/nexora-0.1/releases/tag/v0.2.7); imagem de referência `ghcr.io/abacaximoon/nexora:v0.2.7`/`:latest`, linux/amd64): **TVmaze para séries sem chave** (consentimento próprio), **episódios soltos** e painel unificado **Administração → Metadados**; **sem migração nova**; validação inicial (suítes + integração com provedores simulados + E2E com API local real) registrada em `TASKS.md`; provedores contra os serviços reais e servidor do usuário: não validados. Linhas anteriores — **`0.2.6`** (histórico; TMDB com credencial pessoal; publicada em 29/12/2026: release [v0.2.6](https://github.com/Abacaximoon/nexora-0.1/releases/tag/v0.2.6), tag `e322131`; imagens `ghcr.io/abacaximoon/nexora:v0.2.6`/`:latest` — publicação run [52453243396](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52453243396); CI verde — run [52452394806](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52452394806): integração 296/0 TMDB simulado, 19 E2E) e **`0.2.5`** (histórico; artes locais FFmpeg; publicada 29/12/2026, release [v0.2.5](https://github.com/Abacaximoon/nexora-0.1/releases/tag/v0.2.5), tag `ba0e9ac`; CI run [52439880882](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52439880882) verde; imagem `ghcr.io/abacaximoon/nexora:v0.2.5` — run 52443560893). Contexto histórico: a `0.2.0-beta.3` foi publicada como pré-release privada com código-fonte e imagem Docker privada (commit `395915a` na `main` do repositório, privado à época, tag `v0.2.0-beta.3`, [release](https://github.com/Abacaximoon/nexora-0.1/releases/tag/v0.2.0-beta.3) sem assets binários); a CI passou em todos os trabalhos ([run 52357405215](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52357405215)) e, com autorização, a imagem foi publicada no pacote privado do GHCR do projeto (run 52363117144; no mesmo dia, cópia no público — run 52367134349). A subida real da stack em Docker no host do usuário e o upgrade com dados da 0.1 seguem sem teste. Registros datados por versão em `TASKS.md`. Registros datados de 28/12/2026 pertencem às árvores 0.1/0.2.0-beta.1 e valem como histórico; a tag `v0.2.0-beta.2` ficou como histórico, sem pré-release — sua CI passou em testes/integração e auditoria, mas falhou no build da imagem (compilação web) e no cenário E2E 18 no Linux ([run 52348418190](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52348418190)). A tag `v0.1.0` e sua imagem GHCR privada são registros históricos da linha 0.1.
 
 Legenda: **Entregue** · **Parcial** · **Pendente**

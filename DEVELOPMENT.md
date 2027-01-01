@@ -113,7 +113,7 @@ Toda a lista comentada está em `.env.example`; a leitura/validação (com erros
 | `CORS_ORIGINS` | vazio | só para origens externas reais |
 | `TRUST_PROXY` | 0 | nº de proxies confiáveis; ver SECURITY.md |
 | `FFMPEG_PATH` / `FFPROBE_PATH` | PATH | |
-| Docker: `NEXORA_DATA_PATH`, `PUID`, `PGID`, `TZ`, `POSTGRES_PASSWORD`, `REDIS_PASSWORD` | ver `.env.example`/`compose.yaml` | só as senhas são obrigatórias |
+| Docker: `NEXORA_DATA_PATH`, `PUID`, `PGID`, `TZ` | ver `.env.example`/`compose.yaml` | todas opcionais; o contêiner não usa senhas |
 
 ## Depuração
 

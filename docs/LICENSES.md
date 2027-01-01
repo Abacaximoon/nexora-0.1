@@ -2,13 +2,13 @@
 
 **Resumo informativo, não parecer jurídico.**
 
-- O **Nexora ainda não tem licença própria definida** — o repositório tornou-se público em 29/12/2026, mas **não há arquivo `LICENSE` na raiz** e a publicação **não alterou a licença** (a escolha cabe ao mantenedor e não deve ser improvisada). Enquanto isso, não há base formal para redistribuir o código do projeto a terceiros.
+- O Nexora é licenciado sob a **GNU AGPL 3.0** (`AGPL-3.0-only`, arquivo [`LICENSE`](../LICENSE), também copiado para `/app/LICENSE` na imagem). As dependências mantêm as próprias licenças.
 - As licenças abaixo foram conferidas em 28/12/2026 **lendo o campo `license` dos `package.json` instalados** em `node_modules/` deste repositório (nem todas as versões do lockfile podem valer em outra data — reaudite antes de distribuir).
 - Antes de qualquer distribuição (pública ou privada a terceiros), **leia os textos completos** de cada licença envolvida e cumpra as obrigações; na dúvida, consulte um profissional legal.
 
 ## Como este projeto distribui código
 
-- A imagem Docker (`infrastructure/docker/Dockerfile`) instala dependências de **produção** (`npm ci --omit=dev`) e empacota `ffmpeg` binário do Debian; o frontend compilado embute bibliotecas JS (inclui as fontes OFL). Histórico (28/12/2026, linha 0.1): uma imagem foi buildada na CI e **publicada como pacote privado** no GHCR; registro histórico posterior (beta.3): imagem no pacote privado do GHCR do projeto (e, no mesmo dia, cópia no público — run 52367134349). A imagem atual (`nexora:0.2.5`) está **disponível localmente via build pelo `compose.yaml`** (via oficial da tag) **e publicada no GHCR público** (`ghcr.io/abacaximoon/nexora:v0.2.5`/`:latest`, digest `sha256:5a4334…b34df`, linux/amd64; run 52443560893, 29/12/2026, autorizada pelo dono; a CI a constrói sem publicar — a publicação é pelo workflow manual). A stack **nunca foi executada** neste ambiente de desenvolvimento (sem Docker no host) — antes de qualquer distribuição, inspecione o container que você construir (ou puxe a imagem pública) e confira as obrigações abaixo.
+- A imagem Docker (`infrastructure/docker/Dockerfile`) instala dependências de **produção** (`npm ci --omit=dev`) e empacota `ffmpeg` binário do Debian; o frontend compilado embute bibliotecas JS (inclui as fontes OFL). Histórico (28/12/2026, linha 0.1): uma imagem foi buildada na CI e **publicada como pacote privado** no GHCR; registro histórico posterior (beta.3): imagem no pacote privado do GHCR do projeto (e, no mesmo dia, cópia no público — run 52367134349). Registro da 0.2.5: a imagem (`nexora:0.2.5`) está **disponível localmente via build pelo `compose.yaml`** (via oficial da tag) **e publicada no GHCR público** (`ghcr.io/abacaximoon/nexora:v0.2.5`/`:latest`, digest `sha256:5a4334…b34df`, linux/amd64; run 52443560893, 29/12/2026, autorizada pelo dono; a CI a constrói sem publicar — a publicação é pelo workflow manual). A stack **nunca foi executada** neste ambiente de desenvolvimento (sem Docker no host) — antes de qualquer distribuição, inspecione o container que você construir (ou puxe a imagem pública) e confira as obrigações abaixo.
 - Sem a imagem, a aplicação roda a partir do `node_modules` do próprio host.
 
 ## Dependências de runtime (diretas, por workspace)
@@ -44,12 +44,14 @@ O `Dockerfile` roda `npm ci --omit=dev`, então, em princípio, estas não são 
 - **Não afirmamos aqui que a imagem "é LGPL".** Para a build real usada, inspecione `ffmpeg -version` (linha `--enable-*`), `ffmpeg -legal` e a documentação do pacote Debian; ao distribuir a imagem, cumpra as obrigações correspondentes (oferta do código-fonte/contribuições quando GPL/LGPL aplicáveis, textos de licença, renomeação de binários se a LGPL exigir relinking).
 - Fora do Docker, o FFmpeg do host do usuário é responsabilidade do usuário. **Nada disto foi validado neste ambiente (Docker não executado).**
 
-## Imagens de contêiner de terceiros (compose.yaml)
+## Imagens e servidores de terceiros
+
+Desde a 0.4.0-beta.2, a imagem do Nexora inclui o PostgreSQL 17 (pacote do apt.postgresql.org, PostgreSQL License) e o Redis do Debian bookworm (série 7.0, BSD de 3 cláusulas). Os textos ficam em `/usr/share/doc/` dentro da imagem.
 
 | Imagem | O que é | Licença — o que verificar |
 |---|---|---|
 | `postgres:17-bookworm` | PostgreSQL | O servidor PostgreSQL é distribuído sob a **PostgreSQL License** (estilo BSD, permissiva). Confirme os termos vigentes da tag específica e das bibliotecas do sistema Debian. |
-| `redis:7-bookworm` | Redis | **Não declare uma licença única sem conferir a tag exata**: versões antigas do Redis são BSD-3-Clause; a partir de mudanças de 2024 o Redis passou a dual `RSALv2`/`SSPLv1` (e há trilha AGPLv3 para versões posteriores). A licença aplicável é a do `LICENSE.txt` da imagem concreta; **antes de distribuir a imagem composta, verifique os termos vigentes** (incl. restrições de serviço gerenciado de certas licenças). |
+| `redis:7-bookworm` | Redis da instalação antiga e da CI | A licença depende da tag exata (BSD nas versões antigas; RSALv2/SSPLv1 a partir de 2024). |
 | `node:24-bookworm-slim` | Runtime Node.js | Node.js é **MIT**; o sistema base Debian empacota centenas de componentes com licenças diversas (MIT/BSD/GPL...) — a build da imagem deve ser auditada, não presumida. |
 | `ubuntu-latest` (runners GitHub) | Apenas execução de CI | Serviço hospedado; rege-se pelos termos do GitHub, sem redistribuição pelo projeto. |
 
@@ -72,4 +74,4 @@ O `Dockerfile` roda `npm ci --omit=dev`, então, em princípio, estas não são 
 - Os textos completos das licenças de **todas as dependências transitivas** dos pacotes npm (inventário acima = diretas + transitivas notáveis verificadas no arquivo).
 - A configuração de licença do binário FFmpeg que a imagem produziria (exige `docker build`, não executado neste ambiente).
 - A licença exata embarcada nas imagens `postgres`/`redis`/`node` do Docker Hub (varia por digest da tag; exige inspecionar a imagem).
-- Termos finais de distribuição do Redis para a versão exata do compose (consulte os termos vigentes da tag usada).
+- A versão do Redis que o Debian entrega muda com o tempo; confira a licença ao trocar a base da imagem.

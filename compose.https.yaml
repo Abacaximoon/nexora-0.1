@@ -6,13 +6,10 @@
 services:
   nexora:
     ports: !reset []
-    environment: &https
+    environment:
       NEXORA_PUBLIC_URL: https://${NEXORA_HTTPS_HOST:?defina no .env}
       COOKIE_SECURE: "true"
       TRUST_PROXY: 1
-
-  nexora-worker:
-    environment: *https
 
   caddy:
     image: caddy:2
@@ -27,7 +24,6 @@ services:
     volumes:
       - ./infrastructure/docker/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
-    networks: [frontend]
     depends_on:
       nexora:
         condition: service_healthy

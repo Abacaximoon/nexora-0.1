@@ -8,7 +8,12 @@ import { appendFileSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmS
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-export const VERSION_NAME = 'Nexora 0.3.0';
+// Mesma regra de displayVersion: "0.4.0-beta.1" -> "Nexora 0.4.0 Beta". O Playwright roda na raiz.
+const [core, pre] = (JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }).version.split('-', 2);
+const label = pre?.split('.')[0];
+export const VERSION_NAME = ['Nexora', core, label && label.charAt(0).toUpperCase() + label.slice(1)]
+  .filter(Boolean)
+  .join(' ');
 export const SYSTEM_NAME = 'Não classificados';
 export const MOVIE_FILE = 'Filme.Teste.2025.1080p.mp4';
 export const EPISODE_1 = 'Serie.Teste.S01E01.1080p.mkv';

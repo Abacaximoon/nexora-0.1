@@ -5,6 +5,20 @@ set -eu
 PUID="${PUID:-1000}"
 PGID="${PGID:-1000}"
 
+if [ "${1:-tudo}" = tudo ]; then
+  if [ "$PUID" = 999 ]; then
+    echo "PUID 999 é o do banco de dados dentro do contêiner. Use outro." >&2
+    exit 1
+  fi
+  # Trava no próprio volume do banco, mantida enquanto o contêiner viver: dois contêineres no mesmo
+  # volume corromperiam o banco.
+  exec 9< /var/lib/postgresql/data
+  if ! flock -n 9; then
+    echo "Outro contêiner do Nexora já usa este banco de dados. Pare-o antes de subir este." >&2
+    exit 1
+  fi
+fi
+
 if [ "$(id -u)" = "0" ]; then
   if [ "$PUID" = "0" ] || [ "$PGID" = "0" ]; then
     echo "PUID/PGID 0 (root) não é permitido." >&2
@@ -41,7 +55,11 @@ else
   run_as=""
 fi
 
-case "${1:-api}" in
+case "${1:-tudo}" in
+  tudo)
+    # Contêiner único: o supervisor fica como root para dar a cada processo o seu usuário.
+    exec node /usr/local/lib/nexora/unico.mjs
+    ;;
   api)
     $run_as node /app/node_modules/prisma/build/index.js migrate deploy \
       --schema /app/packages/database/prisma/schema.prisma

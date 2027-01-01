@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRef } from 'react';
 import { ApiError, apiFetch } from '@/lib/api';
 import type { SessionUser, SetupStatus } from '@/lib/types';
 
@@ -40,8 +41,12 @@ export function useSession() {
 /** Usuário garantido: só usar dentro das rotas autenticadas. */
 export function useCurrentUser(): SessionUser {
   const { data } = useSession();
-  if (!data) throw new Error('Sessão ausente');
-  return data;
+  // Quando a sessão cai, a tela pode redesenhar um instante antes de o AuthGate levar ao login: até
+  // lá vale o último usuário, em vez de derrubar a tela com erro.
+  const last = useRef(data);
+  if (data) last.current = data;
+  if (!last.current) throw new Error('Sessão ausente');
+  return last.current;
 }
 
 export function useCan() {
@@ -52,8 +57,19 @@ export function useCan() {
 export function useLogin() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: { email: string; password: string; deviceName?: string }) =>
-      apiFetch<{ user: SessionUser }>('/api/auth/login', { method: 'POST', body }),
+    mutationFn: async (body: { email: string; password: string; deviceName?: string }) => {
+      await apiFetch<{ user: SessionUser }>('/api/auth/login', { method: 'POST', body });
+      // Senha aceita não basta: se o navegador recusou o cookie, dizer isso em vez de voltar ao login.
+      // Quem vale é a conta que o servidor enxerga com o cookie que o navegador de fato enviou.
+      try {
+        return await apiFetch<{ user: SessionUser }>('/api/auth/me');
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 401) throw error;
+        throw new Error(
+          'A senha está certa, mas o navegador não guardou a sessão. Permita cookies para este endereço ou apague os cookies dele e tente de novo.',
+        );
+      }
+    },
     onSuccess: ({ user }) => {
       queryClient.setQueryData(signedOutKey, false);
       queryClient.setQueryData(sessionKey, user);

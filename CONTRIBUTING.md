@@ -2,7 +2,7 @@
 
 ## Antes de começar
 
-- O Nexora é um repositório **público no GitHub desde 29/12/2026**, pré-1.0 e **sem licença definida** — a publicação não abriu direitos de uso/redistribuição formais (a escolha da licença cabe ao mantenedor). Contribuições seguem combinadas com o mantenedor; **nenhuma publicação adicional (imagens, pacotes npm, deploy) acontece sem autorização explícita**.
+- O Nexora é um repositório **público no GitHub desde 29/12/2026**, pré-1.0 e licenciado sob a [AGPL-3.0](LICENSE). Contribuições entram sob a mesma licença e seguem combinadas com o mantenedor; **nenhuma publicação adicional (imagens, pacotes npm, deploy) acontece sem autorização explícita**.
 - Leia [README.md](README.md) (estado real), [ARCHITECTURE.md](ARCHITECTURE.md), [AGENTS.md](AGENTS.md) (regras para agentes/automação) e [DEVELOPMENT.md](DEVELOPMENT.md) (ambiente e comandos).
 - Combina com o mantenedor antes de abrir issues/PRs grandes. A CI em `.github/workflows/` (quality/E2E/docker/audit + publicação gated) **rodou pela primeira vez em 28/12/2026 e passou** (run 52238077854) e está **verde na 0.2.5 publicada** (run 52439880882, commit `536486f`, 29/12/2026); mantenha os checks locais (`lint`, `typecheck`, testes) como barra de qualidade antes de cada push. O projeto preza **escopo pequeno e verificável**.
 
@@ -46,13 +46,13 @@
 
 ## Privacidade e publicação
 
-- O repositório é público, mas o código **não tem licença**: **não faça publish** de pacotes npm, imagens em registry, novas releases, páginas ou conteúdo em serviços externos sem autorização do mantenedor.
+- **Não faça publish** de pacotes npm, imagens em registry, novas releases, páginas ou conteúdo em serviços externos sem autorização do mantenedor.
 - Não envie trechos do código para serviços externos de IA/análise além do fluxo já acordado com o mantenedor.
 - Dados de exemplo em testes são sintéticos e declarados como tal (nada de mídia/catálogo real).
 
 ## Licença
 
-A licença do projeto **ainda não foi definida**. Até lá, não adicione arquivos `LICENSE`, cabeçalhos de copyright nem declarações de direitos sobre o seu change — a escolha é do mantenedor. Antes de adicionar ou atualizar dependências, confira [docs/LICENSES.md](docs/LICENSES.md) (resumo das licenças atuais e como auditar) e evite introduzir licenças copyleft sem aprovação explícita.
+O Nexora usa a [GNU AGPL 3.0](LICENSE) (`AGPL-3.0-only`). Antes de adicionar ou atualizar dependências, confira em [docs/LICENSES.md](docs/LICENSES.md) se a licença é compatível.
 
 ## Código de conduta (resumo)
 

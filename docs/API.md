@@ -5,7 +5,7 @@ Referência resumida dos endpoints **reais** implementados em `apps/api/src/**`.
 ## Convenções
 
 - **Prefixo**: tudo sob `/api`. Em dev: `http://localhost:8585/api`; no Docker, porta 8585 (única publicada).
-- **Autenticação**: cookie de sessão `nexora_session` (HttpOnly, SameSite=Lax, Secure condicional). Login/logout/setup abaixo. Não há tokens de API nesta fase.
+- **Autenticação**: cookie de sessão `nexora_session_http` ou, com cookie Secure, `nexora_session_https` (HttpOnly, SameSite=Lax); o servidor lê só o do modo em que roda, além do antigo `nexora_session`. Login/logout/setup abaixo. Não há tokens de API nesta fase.
 - **Origem**: requisições não seguras (POST/PATCH/PUT/DELETE) com header `Origin` precisam bater com o `Host`, `NEXORA_PUBLIC_URL` ou `CORS_ORIGINS` — caso contrário `403 ORIGIN_NOT_ALLOWED`.
 - **Erros** (filtro global): envelope único
 

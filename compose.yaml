@@ -1,165 +1,49 @@
-# Instalação local (Dockge ou "docker compose up -d --build") a partir do código-fonte.
-# A imagem é compilada na própria máquina; nada é baixado de registro privado.
-# Obrigatório no .env: POSTGRES_PASSWORD e REDIS_PASSWORD (somente letras e números: entram em URLs).
-# Depois de subir, o código para a configuração inicial aparece em: docker compose logs nexora
-# HTTPS (opcional): docker compose -f compose.yaml -f compose.https.yaml up -d --build
+# Um contêiner só: app, processamento, PostgreSQL e Redis. Nenhuma senha para definir.
+#   docker compose up -d --build
+# O código da configuração inicial aparece em: docker compose logs nexora
+# Ajustes (opcionais) vão no .env: veja docs/DOCKER.md, que também explica como vir da instalação antiga.
 name: nexora
 
 # Atualizada por "npm run version:sync" a partir do package.json.
-x-version: &version 0.3.0
-
-x-logging: &logging
-  driver: json-file
-  options:
-    max-size: "10m"
-    max-file: "3"
-
-x-app: &app
-  image: ${NEXORA_LOCAL_IMAGE:-nexora:0.3.0}
-  restart: unless-stopped
-  logging: *logging
-  security_opt:
-    - no-new-privileges:true
-  # O entrypoint começa como root só para ajustar donos de pastas e trocar de usuário; o processo
-  # final não fica com nenhuma destas permissões. KILL: o tini repassa o sinal de parada a outro UID.
-  cap_drop: [ALL]
-  cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, KILL, SETGID, SETUID]
-  # O FFmpeg abre arquivos enviados por outras pessoas: um arquivo malicioso não pode travar a máquina.
-  mem_limit: ${NEXORA_MEMORY_LIMIT:-2g}
-  pids_limit: 512
-  environment:
-    TZ: ${TZ:-Etc/UTC}
-    PUID: ${PUID:-1000}
-    PGID: ${PGID:-1000}
-    NEXORA_PORT: 8585
-    # Dentro do contêiner a API escuta em todas as interfaces; o acesso externo depende de "ports".
-    NEXORA_HOST: 0.0.0.0
-    NEXORA_PUBLIC_URL: ${NEXORA_PUBLIC_URL:-}
-    COOKIE_SECURE: ${COOKIE_SECURE:-false}
-    SESSION_TTL_DAYS: ${SESSION_TTL_DAYS:-30}
-    CORS_ORIGINS: ${CORS_ORIGINS:-}
-    TRUST_PROXY: ${TRUST_PROXY:-0}
-    NEXORA_MEDIA_ROOTS: /media
-    NEXORA_UPLOADS_DIR: /uploads
-    NEXORA_CACHE_DIR: /cache
-    # Guarda a chave que cifra a credencial do TMDB salva no painel.
-    NEXORA_CONFIG_DIR: /config
-    # Opcional: também pode ser informada no painel. Nada é enviado sem consentimento dado lá.
-    NEXORA_TMDB_CREDENTIAL: ${NEXORA_TMDB_CREDENTIAL:-}
-    NEXORA_MAX_UPLOAD_BYTES: ${NEXORA_MAX_UPLOAD_BYTES:-214748364800}
-    NEXORA_UPLOAD_EXPIRY_DAYS: ${NEXORA_UPLOAD_EXPIRY_DAYS:-7}
-    WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-2}
-    NEXORA_UPLOAD_RESERVE_BYTES: ${NEXORA_UPLOAD_RESERVE_BYTES:-536870912}
-    NEXORA_REQUEST_TIMEOUT_SECONDS: ${NEXORA_REQUEST_TIMEOUT_SECONDS:-21600}
-    NEXORA_JOB_RETENTION_DAYS: ${NEXORA_JOB_RETENTION_DAYS:-30}
-    ARGON2_CONCURRENCY: ${ARGON2_CONCURRENCY:-2}
-    # "Pular configuração" (só para testes): desligado, salvo pedido explícito no .env.
-    NEXORA_SETUP_SKIP: ${NEXORA_SETUP_SKIP:-false}
-    # Vazio: gera um código e o mostra no log enquanto o servidor não for configurado.
-    NEXORA_SETUP_CODE: ${NEXORA_SETUP_CODE:-}
-    # Swagger em /api/docs, sem login.
-    NEXORA_API_DOCS: ${NEXORA_API_DOCS:-false}
-    # Limite de envio por pessoa em 24 h, em bytes (0 = sem limite; administradores não têm limite).
-    NEXORA_USER_DAILY_UPLOAD_BYTES: ${NEXORA_USER_DAILY_UPLOAD_BYTES:-536870912000}
-    DATABASE_URL: postgresql://nexora:${POSTGRES_PASSWORD:?defina no .env}@postgres:5432/nexora?schema=public
-    REDIS_URL: redis://:${REDIS_PASSWORD:?defina no .env}@redis:6379
-  volumes:
-    - config:/config
-    # Um único diretório no host; as subpastas são criadas automaticamente.
-    - ${NEXORA_DATA_PATH:-./data}/media:/media
-    - ${NEXORA_DATA_PATH:-./data}/uploads:/uploads
-    - ${NEXORA_DATA_PATH:-./data}/cache:/cache
-    - ${NEXORA_DATA_PATH:-./data}/transcode:/transcode
-    - ${NEXORA_DATA_PATH:-./data}/backups:/backups
+x-version: &version 0.4.0
 
 services:
   nexora:
-    <<: *app
+    image: ${NEXORA_LOCAL_IMAGE:-nexora:0.4.0}
     build:
       context: .
       dockerfile: infrastructure/docker/Dockerfile
       args:
         NEXORA_VERSION: *version
-    # "build": recompila quando o código muda e nunca procura a imagem em um registro.
     pull_policy: ${NEXORA_PULL_POLICY:-build}
-    command: ["api"]
+    restart: unless-stopped
+    stop_grace_period: 90s
+    # O início roda como root só para ajustar donos de pastas e dar a cada processo o seu usuário.
+    # KILL: o supervisor repassa o sinal de parada a processos de outros usuários.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, KILL, SETGID, SETUID]
+    # O FFmpeg abre arquivos enviados por outras pessoas: um arquivo malicioso não pode travar a máquina.
+    mem_limit: ${NEXORA_MEMORY_LIMIT:-4g}
+    pids_limit: 1024
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    env_file:
+      - path: ${NEXORA_ENV_FILE:-.env}
+        required: false
     ports:
-      # Toda a rede local por padrão. Para usar só nesta máquina, defina NEXORA_BIND_ADDRESS=127.0.0.1.
       - "${NEXORA_BIND_ADDRESS:-0.0.0.0}:${NEXORA_PORT:-8585}:8585"
-    networks: [frontend, backend]
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8585/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
-      interval: 30s
-      timeout: 5s
-      retries: 5
-      start_period: 60s
-
-  # Mesma imagem (compilada pelo serviço "nexora"). Só a API aplica migrações.
-  nexora-worker:
-    <<: *app
-    pull_policy: never
-    command: ["worker"]
-    networks: [backend]
-    stop_grace_period: 60s
-    depends_on:
-      nexora:
-        condition: service_healthy
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD-SHELL", "cat /proc/[0-9]*/cmdline 2>/dev/null | tr '\\0' ' ' | grep -q 'apps/worker/dist/main[.]js'"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-
-  postgres:
-    image: postgres:17-bookworm
-    restart: unless-stopped
-    logging: *logging
-    environment:
-      POSTGRES_USER: nexora
-      POSTGRES_DB: nexora
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina no .env}
-      TZ: ${TZ:-Etc/UTC}
     volumes:
+      - config:/config
       - postgres-data:/var/lib/postgresql/data
-    networks: [backend]
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U nexora -d nexora"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-
-  redis:
-    image: redis:7-bookworm
-    restart: unless-stopped
-    logging: *logging
-    command: ["sh", "-c", "exec redis-server --appendonly yes --maxmemory-policy noeviction --requirepass \"$$REDIS_PASSWORD\""]
-    environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD:?defina no .env}
-      TZ: ${TZ:-Etc/UTC}
-    volumes:
-      - redis-data:/data
-    networks: [backend]
-    healthcheck:
-      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-
-networks:
-  frontend:
-  backend:
-    internal: true
+      - ${NEXORA_DATA_PATH:-./data}/media:/media
+      - ${NEXORA_DATA_PATH:-./data}/uploads:/uploads
+      - ${NEXORA_DATA_PATH:-./data}/cache:/cache
 
 volumes:
   config:
   postgres-data:
-  redis-data:

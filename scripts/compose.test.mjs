@@ -8,32 +8,37 @@ import { composeArgs, composeEnv, prepareComposeProfile, projectName } from './c
 const root = resolve(import.meta.dirname, '..');
 const compose = readFileSync(join(root, 'compose.yaml'), 'utf8').replaceAll('\r\n', '\n');
 
-test('compose atende a rede local por padrão, com código de configuração e sem Swagger', () => {
+test('compose atende a rede local por padrão e não exige senha nenhuma', () => {
   assert.match(compose, /"\$\{NEXORA_BIND_ADDRESS:-0\.0\.0\.0\}:\$\{NEXORA_PORT:-8585\}:8585"/);
-  assert.match(compose, /NEXORA_HOST: 0\.0\.0\.0/);
-  assert.match(compose, /^ {4}NEXORA_SETUP_CODE: \$\{NEXORA_SETUP_CODE:-\}$/m);
-  assert.match(compose, /^ {4}NEXORA_API_DOCS: \$\{NEXORA_API_DOCS:-false\}$/m);
+  assert.doesNotMatch(compose, /PASSWORD|SETUP_SKIP|API_DOCS/);
 });
 
-test('contêineres do Nexora só têm as permissões que o entrypoint usa', () => {
-  assert.match(compose, /^ {2}cap_drop: \[ALL\]$/m);
-  assert.match(compose, /^ {2}cap_add: \[CHOWN, DAC_OVERRIDE, FOWNER, KILL, SETGID, SETUID\]$/m);
-  assert.match(compose, /^ {2}mem_limit: /m);
-});
-
-test('compose não oferece "Pular configuração" sem pedido explícito', () => {
-  assert.match(compose, /^ {4}NEXORA_SETUP_SKIP: \$\{NEXORA_SETUP_SKIP:-false\}$/m);
-});
-
-test('compose preserva os 4 serviços e os volumes usados em upgrades', () => {
-  const services = compose.split('\nservices:\n')[1].split('\nnetworks:\n')[0];
+test('compose é um serviço só, com os volumes da instalação antiga', () => {
+  const services = compose.split('\nservices:\n')[1].split('\nvolumes:\n')[0];
   assert.deepEqual(
     [...services.matchAll(/^ {2}([a-z-]+):$/gm)].map((match) => match[1]),
-    ['nexora', 'nexora-worker', 'postgres', 'redis'],
+    ['nexora'],
   );
   assert.match(compose, /^name: nexora$/m);
-  assert.match(compose, /\nvolumes:\n {2}config:\n {2}postgres-data:\n {2}redis-data:\n?$/);
-  assert.match(compose, /\$\{NEXORA_DATA_PATH:-\.\/data\}\/media:\/media/);
+  assert.match(compose, /\nvolumes:\n {2}config:\n {2}postgres-data:\n?$/);
+  assert.match(compose, /- postgres-data:\/var\/lib\/postgresql\/data$/m);
+  for (const dir of ['media', 'uploads', 'cache']) {
+    assert.ok(compose.includes(`\${NEXORA_DATA_PATH:-./data}/${dir}:/${dir}`), dir);
+  }
+});
+
+test('os dois composes limitam permissões, memória, processos e log', () => {
+  const dockge = readFileSync(join(root, 'compose.dockge.yaml'), 'utf8').replaceAll('\r\n', '\n');
+  for (const text of [compose, dockge]) {
+    assert.match(text, /^ {4}security_opt:\n {6}- no-new-privileges:true$/m);
+    assert.match(text, /^ {4}cap_drop: \[ALL\]$/m);
+    assert.match(text, /^ {4}cap_add: \[CHOWN, DAC_OVERRIDE, FOWNER, KILL, SETGID, SETUID\]$/m);
+    assert.match(text, /^ {4}mem_limit: \$\{NEXORA_MEMORY_LIMIT:-4g\}$/m);
+    assert.match(text, /^ {4}pids_limit: \d+$/m);
+    assert.match(text, /^ {8}max-size: "10m"$/m);
+  }
+  // Uma tag fixa: "latest" não acompanha as betas.
+  assert.match(dockge, /^ {4}image: ghcr\.io\/abacaximoon\/nexora:v\d/m);
 });
 
 test('cada versão e nome formam um projeto Compose próprio', () => {
@@ -62,6 +67,6 @@ test('instalação nova usa dados e segredos próprios, e recusa reaproveitar re
 });
 
 test('variáveis do shell não vazam para o Compose isolado', () => {
-  const env = composeEnv({ PATH: 'p', POSTGRES_PASSWORD: 'x', NEXORA_DATA_PATH: 'y', COMPOSE_FILE: 'z', TZ: 't' });
+  const env = composeEnv({ PATH: 'p', NEXORA_ENV_FILE: 'x', NEXORA_DATA_PATH: 'y', COMPOSE_FILE: 'z' });
   assert.deepEqual(env, { PATH: 'p' });
 });

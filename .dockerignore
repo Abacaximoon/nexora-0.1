@@ -27,3 +27,4 @@ docs
 playwright.config.ts
 compose.yaml
 compose.https.yaml
+.nexora-trava

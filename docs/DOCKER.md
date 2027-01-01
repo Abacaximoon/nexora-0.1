@@ -1,8 +1,6 @@
 # Docker
 
-Guia de instalação e operação da **0.3.0**. A imagem é compilada na sua máquina a partir do código, com o `compose.yaml` da raiz. Quem prefere a imagem pronta pode usar `ghcr.io/abacaximoon/nexora:v0.3.0` (Linux amd64).
-
-São 4 serviços: `nexora` (API e interface), `nexora-worker` (processamento), `postgres` e `redis`. Só a porta 8585 é publicada.
+Guia de instalação e operação da **0.4.0**. O Nexora roda em **um contêiner só**, com o banco (PostgreSQL), a fila (Redis), a API e o processamento dentro. Não há senhas para criar: o banco e a fila não saem do contêiner, e só a porta 8585 é publicada.
 
 ## Requisitos
 
@@ -12,26 +10,49 @@ São 4 serviços: `nexora` (API e interface), `nexora-worker` (processamento), `
 ## Passo a passo
 
 1. Coloque o código no servidor. No Dockge, ele vai na pasta da stack: a compilação precisa do código, não só do `compose.yaml`.
-2. Crie o `.env` ao lado do `compose.yaml`, com `node scripts/generate-env.mjs` ou, sem Node.js:
+2. Suba com `docker compose up -d --build`.
+3. Rode `docker compose logs nexora` e copie o código da linha `Código para configurar este servidor`. Ele muda se o contêiner reiniciar; vale sempre o último.
+4. Abra `http://IP-DO-SERVIDOR:8585`, digite o código e siga o assistente.
 
-   ```sh
-   # Linux e macOS
-   docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/app" -w /app node:24-bookworm-slim node scripts/generate-env.mjs
-
-   # Windows (PowerShell)
-   docker run --rm -v "${PWD}:/app" -w /app node:24-bookworm-slim node scripts/generate-env.mjs
-   ```
-
-   À mão, bastam `POSTGRES_PASSWORD` e `REDIS_PASSWORD`, diferentes, longas e só com letras e números. Nunca publique o `.env`.
-3. Suba com `docker compose up -d --build`.
-4. Rode `docker compose logs nexora` e copie o código da linha `Código para configurar este servidor`. Ele muda se o contêiner reiniciar; vale sempre o último. No Dockge, o log aparece na própria stack.
-5. Abra `http://IP-DO-SERVIDOR:8585`, digite o código e siga o assistente.
-
-Para usar só na própria máquina, defina `NEXORA_BIND_ADDRESS=127.0.0.1`. Se outros aparelhos não abrirem a página, libere a porta no firewall do servidor.
+O `.env` é opcional e serve só para ajustes (veja `.env.example`). Para usar só na própria máquina, defina `NEXORA_BIND_ADDRESS=127.0.0.1`. Se outros aparelhos não abrirem a página, libere a porta no firewall do servidor.
 
 "Pular configuração", para testes, vem desligado (`NEXORA_SETUP_SKIP`). Ligado, também pede o código.
 
-Para parar sem perder dados, use `docker compose down`. Com `-v`, o comando apaga os volumes, inclusive o banco (não apaga `NEXORA_DATA_PATH`).
+Para parar sem perder dados, use `docker compose down`. Com `-v`, o comando apaga os volumes, inclusive o banco.
+
+### Dockge com a imagem pronta
+
+O `compose.dockge.yaml` tem a stack inteira em poucas linhas e não precisa do código no servidor. Ele só funciona com uma imagem 0.4.0 ou mais nova no registro. A tag é fixa: para atualizar, troque a versão na linha `image:`. A `latest` só acompanha versões finais, nunca betas.
+
+O `compose.dockge.yaml` publica a porta em todos os endereços e ignora `NEXORA_BIND_ADDRESS`, para o link do botão da porta no Dockge abrir. Para atender só a própria máquina, troque a linha em `ports:` por `127.0.0.1:${NEXORA_PORT:-8585}:8585`.
+
+**As pastas são diferentes das do `compose.yaml`.** Trocar um arquivo pelo outro sem ajustar `volumes` faz o Nexora abrir pastas vazias: os dados antigos continuam no disco, mas a biblioteca aparece sem vídeos.
+
+| No contêiner | `compose.yaml` | `compose.dockge.yaml` |
+|---|---|---|
+| `/media` | `./data/media` | `./media` (ou `NEXORA_MEDIA_PATH`) |
+| `/uploads` | `./data/uploads` | volume `uploads` |
+| `/cache` | `./data/cache` | volume `cache` |
+| `/config` e banco | volumes `config` e `postgres-data` | os mesmos |
+
+Se você já tem dados, copie para o arquivo novo as linhas de `/media`, `/uploads` e `/cache` do compose que usa hoje. Se a biblioteca aparecer vazia, pare a stack e corrija essas linhas antes de escanear ou enviar qualquer coisa.
+
+## Vindo da instalação com 4 serviços
+
+Os dados continuam nos mesmos volumes (`postgres-data`, `config`) e nas mesmas pastas ou volumes de `uploads`, `cache` e `media`. Contas, bibliotecas e sessões são mantidas.
+
+1. Faça a cópia com `sh scripts/backup.sh` (copie os três scripts `backup.sh`, `restore.sh` e `instalacao.sh` se a pasta não os tiver).
+2. **Pare a stack antiga**: `docker compose down` (no Dockge, Stop & Down). Nunca use `-v`.
+3. Troque o `compose.yaml`. Mantenha o mesmo nome de projeto (`nexora`) e as mesmas montagens de dados; o `compose.dockge.yaml` [usa pastas diferentes](#dockge-com-a-imagem-pronta). O `.env` pode ficar como está: as senhas antigas são ignoradas.
+4. Suba de novo e confira `/api/health`.
+
+`PUID=999` não é aceito: é o usuário do banco dentro do contêiner. Nunca ligue dois contêineres do Nexora sobre os mesmos volumes.
+
+Se o PostgreSQL antigo ainda estiver ligado, ou tiver sido desligado à força, o contêiner novo **se recusa a abrir o banco** e explica no log: dois PostgreSQL nos mesmos arquivos os corrompem. Pare a instalação antiga e suba de novo. `NEXORA_ASSUMIR_BANCO=sim` ignora a proteção e só serve quando você tem certeza de que nenhum outro PostgreSQL usa o volume.
+
+Depois de tudo conferido, os volumes `redis-data`, `transcode` e `backups` deixam de ser usados.
+
+A imagem nova também funciona com o compose antigo de 4 serviços, então atualizar só a imagem não quebra a stack.
 
 ## HTTPS na rede local
 
@@ -47,9 +68,13 @@ O navegador avisa que não conhece o certificado. A conexão já é criptografad
 docker compose -f compose.yaml -f compose.https.yaml cp caddy:/data/caddy/pki/authorities/local/root.crt nexora-ca.crt
 ```
 
+## Upgrades antigos
+
+As seções abaixo são o histórico de versões anteriores, que tinham 4 serviços.
+
 ## Upgrade para a 0.3.0
 
-1. Faça a cópia de segurança descrita em [Backup](#backup-ainda-sem-rotina-no-produto) e guarde o `.env`.
+1. Faça a cópia de segurança descrita em [Backup](#backup-e-restauração) e guarde o `.env`.
 2. Se quiser manter o acesso só na própria máquina, ponha `NEXORA_BIND_ADDRESS=127.0.0.1` no `.env`: o padrão agora é a rede local.
 3. Atualize o código e rode `docker compose up -d --build`. A migração roda sozinha.
 4. Confira `version: 0.3.0` e `status: ok` em `/api/health`.
@@ -64,7 +89,7 @@ inspeção de camadas, smoke e stack isolada API/worker/SPA validada **no runner
 confirmada; a imagem reporta versão `0.2.5`). Não exige `docker login`. Para usar/actualizar:
 
 1. **Backup antes**: dump do banco, volumes `config`/`postgres-data`/`redis-data`, pastas de
-   `NEXORA_DATA_PATH` (sobretudo `uploads`) e o `.env` atual ([rotina manual](#backup-ainda-sem-rotina-no-produto)). **Não apague volumes** nem o projeto.
+   `NEXORA_DATA_PATH` (sobretudo `uploads`) e o `.env` atual ([backup](#backup-e-restauração)). **Não apague volumes** nem o projeto.
 2. **Convertendo o Compose de build local para imagem pronta** (o `compose.yaml` da árvore é da via build): além de **remover o bloco `build:`**, **remova as linhas `pull_policy:` dos dois serviços** — a API traz `pull_policy: ${NEXORA_PULL_POLICY:-build}` e o worker `pull_policy: never`; com elas, o Compose **nunca puxa** uma tag nova do registro (ou **defina `always` em ambos**) — e **remova/ajuste `NEXORA_PULL_POLICY` no `.env`/env** (padrão `build`; use `always` se mantiver a variável). Aponte **API e worker para a MESMA imagem** `ghcr.io/abacaximoon/nexora:latest` (ou a tag fixa, preferível), mantendo volumes, segredos e montagens intactos.
 3. **Se a stack do usuário já usa imagem pronta** (`ghcr.io/abacaximoon/nexora:latest` sem `build:` — o caminho prático da Beta 3), basta conferir as tags e fazer o Update.
 4. **Mantenha `/cache` compartilhado entre API e worker** (as artes geradas vivem em `/cache/thumbnails`;
@@ -135,7 +160,7 @@ seção [Atualização pelo GHCR privado](#atualização-pelo-ghcr-privado-image
 
 1. Antes de alterar a stack, confira no editor as entradas `image:`, `build:`, `ports:` e
    `volumes:`. Guarde o Compose e o `.env` atuais em local privado. Faça e verifique o
-   [backup](#backup-ainda-sem-rotina-no-produto). Não exclua a stack nem os volumes.
+   [backup](#backup-e-restauração). Não exclua a stack nem os volumes.
 2. Baixe o código **completo** da tag `v0.2.0-beta.3` em uma pasta separada. Para atualizar
    uma instalação existente, mantenha a identidade do projeto, o banco, as credenciais e as
    montagens originais. Não use os lançadores de avaliação limpa para isso.
@@ -154,7 +179,7 @@ seção [Atualização pelo GHCR privado](#atualização-pelo-ghcr-privado-image
 
 Com autorização explícita, a imagem da Beta 3 foi publicada inicialmente **somente** no pacote **privado** do GHCR do projeto (tags `v0.2.0-beta.3` e `latest`) pelo workflow manual `publish-ghcr-current.yml` — que exige `main`, confirmação, tag SemVer ≥ 0.2 e CI verde, e que constrói, inspeciona e sobe uma stack de teste antes de publicar ([run 52363117144](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52363117144)). Ainda em 28/12/2026, outra execução manual do mesmo workflow (run [52367134349](https://github.com/Abacaximoon/nexora-0.1/actions/runs/52367134349)) publicou as duas tags no **pacote público** do projeto, com leitura anônima confirmada — há, portanto, uma via pública de imagem da Beta 3 sem login (registro conferido na release em 29/12/2026). Os demais pacotes do GHCR do projeto (histórico da 0.1) não foram alterados; a leitura anônima do pacote privado continua negada.
 
-1. **Backup antes**: dump do banco, volumes `config`/`postgres-data`/`redis-data` e pastas de `NEXORA_DATA_PATH` ([rotina manual](#backup-ainda-sem-rotina-no-produto)). Não exclua stack nem volumes.
+1. **Backup antes**: dump do banco, volumes `config`/`postgres-data`/`redis-data` e pastas de `NEXORA_DATA_PATH` ([backup](#backup-e-restauração)). Não exclua stack nem volumes.
 2. No host, autentique no GHCR: `docker login ghcr.io`, usando um token com escopo `read:packages` (as credenciais ficam no Docker do host; nunca no Compose nem no Git).
 3. Use um Compose em que a `image:` da API e do worker aponte para o pacote **privado** do GHCR do projeto (tag `latest`), **sem** bloco `build:` e **sem** `pull_policy: build`/`never` (remova as linhas ou use `always` em ambos; ajuste `NEXORA_PULL_POLICY` no `.env` — o padrão do arquivo impede o pull). (o Compose oficial da tag continua o caminho de build local a partir do código).
 4. No Dockge, **Update** puxa a `latest` e recria a stack — sem download de código do Git.
@@ -198,8 +223,10 @@ clique em **Salvar na biblioteca**.
 
 | No contêiner | No host |
 |---|---|
-| `/media`, `/uploads`, `/cache`, `/transcode`, `/backups` | `<NEXORA_DATA_PATH>/<mesmo nome>`, criadas automaticamente |
-| `/config`, `postgres-data`, `redis-data` | Volumes nomeados do Docker |
+| `/media`, `/uploads`, `/cache` | `<NEXORA_DATA_PATH>/<mesmo nome>`, criadas automaticamente |
+| `/config`, `postgres-data` (banco) | Volumes nomeados do Docker |
+
+A fila fica em `/cache/redis` e é recriada a partir do banco se for apagada.
 
 Garanta que `NEXORA_DATA_PATH` esteja no disco certo: se um HD estiver desmontado, o Docker cria
 pastas vazias no caminho. Sob as raízes de mídia, pastas de nome `.nexora-...` são gerenciadas
@@ -241,18 +268,13 @@ Uma conta é bloqueada progressivamente: 5 falhas, 1 min; 8, 5 min; 11 ou mais, 
 zera no login bem-sucedido ou quando um administrador redefine a senha. `ARGON2_CONCURRENCY`
 (padrão 2) limita a RAM usada por logins simultâneos (64 MiB cada).
 
-## Worker
+## Processamento
 
-`nexora-worker` usa a mesma imagem e sobe por padrão. Ele analisa uploads (FFprobe), organiza,
-indexa pastas, **gera as artes dos vídeos** (job `THUMBNAIL` com FFmpeg, gravando em
-`/cache/thumbnails`; prioridade baixa na fila para não atrasar envios e scans) e faz a limpeza
-(uploads expirados, temporários `.tmp` com mais de 24 h, jobs encerrados há mais de
-`NEXORA_JOB_RETENTION_DAYS` dias e miniaturas órfãs do cache com mais de 1 h). Compartilha `/uploads`,
-`/media` e `/cache` com a API. Sem o worker, os uploads ficam em "processando" até ele voltar (a fila
-é persistente) e as artes novas deixam de ser geradas (a interface segue funcionando com o
-fallback).
+O processamento roda no mesmo contêiner. Ele analisa uploads (FFprobe), organiza, indexa pastas, gera as artes dos vídeos e faz a limpeza (uploads expirados, temporários, jobs antigos e miniaturas órfãs). Se a API, o processamento, o banco ou a fila cair, o contêiner inteiro reinicia.
 
-Execute **uma** instância da API: as travas de upload e da caixa de entrada ficam em memória. Desde a 0.2.6, os **jobs de TMDB (`METADATA`)** — por obra e em lote — são consumidos pela **fila da própria API** (que recupera pendentes na subida), não pelo worker; o worker segue com importação/scan/miniaturas/limpeza, e a limpeza das prévias do TMDB (> 7 dias) é da API. Desde a **0.2.8**, os **jobs do motor de metadados** (fila própria `nexora-metadata-engine`, `engine:'v2'`) também são da **API** — inclusive a manutenção horária (republicar jobs, liberar `PENDING` órfão, expurgar cache >30 dias/>200 MB e prévias >7 dias, atualizar vinculados antigos); o worker não consome essa fila.
+O contêiner pode usar até 4 GB de memória, para que um vídeo problemático não trave o servidor. O limite vale para o conjunto, com o banco, e muda com `NEXORA_MEMORY_LIMIT` no `.env`. Se você tinha definido um valor menor na instalação de 4 serviços, em que ele valia para cada contêiner, aumente-o ou apague a linha.
+
+Execute **uma** instância: as travas de upload e da caixa de entrada ficam em memória.
 
 ## Uploads
 
@@ -288,15 +310,44 @@ detecção olha a pasta do local: cadastre o próprio ponto de montagem, não a 
 
 Duas bibliotecas não podem usar a mesma pasta, nem uma dentro da outra, no mesmo local.
 
-## Backup (ainda sem rotina no produto)
+## Backup e restauração
 
-Não existe rota, job nem UI de backup/restauração (a pasta `/backups` sob `NEXORA_DATA_PATH` e a
-tabela `Backup` são preparados para o futuro). Para proteger dados manualmente, copie:
+Dois scripts, executados no servidor, na pasta do projeto. Precisam só do Docker.
 
-- o dump do PostgreSQL (`pg_dump` do banco `nexora`);
-- o conteúdo de Redis (AOF em `redis-data`) para o estado das filas;
-- o volume nomeado `config` e as pastas de `NEXORA_DATA_PATH` (sobretudo `uploads`);
-- a pasta da mídia em si (a fonte da verdade dos arquivos, em `NEXORA_DATA_PATH/media`).
+```sh
+sh scripts/backup.sh                 # salva em data/backups/nexora-AAAAMMDD-HHMMSS
+sh scripts/backup.sh --com-midia     # inclui os vídeos
+sh scripts/backup.sh /mnt/disco/nexora
+```
+
+| Vai na cópia | Fica de fora |
+|---|---|
+| Banco de dados, `/config` (inclui a chave do TMDB), uploads e `.env`, se existir | Vídeos (sem `--com-midia`), miniaturas e capas em cache, fila |
+
+Os vídeos enviados pelo navegador ficam em `media`: sem `--com-midia`, eles **não** são copiados. O Nexora fica fora do ar durante a cópia. A pasta tem dados sensíveis (contas e chaves), e o destino padrão está no mesmo servidor, então guarde-a também em outro disco.
+
+Para restaurar:
+
+```sh
+sh scripts/restore.sh data/backups/nexora-AAAAMMDD-HHMMSS
+```
+
+O script confere os arquivos, pede a palavra `restaurar`, salva o estado atual em `data/backups/antes-de-restaurar` e só então substitui o banco, a configuração e os uploads. O banco e os arquivos novos são montados ao lado dos atuais e, se algo falhar, os atuais continuam valendo, então é preciso ter espaço livre para os dois. Vídeos que já existem não são alterados. Todos precisam entrar de novo. Cópias de uma versão mais nova que a instalada são recusadas. Tarefas que estavam na fila podem levar até uma hora para voltar. Depois, use **Escanear** nas bibliotecas para refazer as miniaturas.
+
+O estado anterior só é descartado depois que o Nexora sobe com o restaurado. Se ele não subir, ou se o processo for interrompido sem conseguir desfazer (queda de energia, por exemplo), escolha:
+
+```sh
+sh scripts/restore.sh --desfazer   # volta ao que estava antes
+sh scripts/restore.sh --concluir   # fica com o restaurado
+```
+
+Depois de uma interrupção brusca, apague antes a pasta `.nexora-trava`. Se o Nexora não voltar ao ar (o log diz "App pausado"), rode `docker compose exec nexora nexora-ctl retomar`. Se a restauração tiver ficado pela metade, use `--desfazer` ou `--concluir` em vez disso.
+
+Num servidor novo, copie o arquivo `env` da cópia (se houver) para `.env`, rode `docker compose up -d --build` e restaure.
+
+Numa stack com a imagem pronta (Dockge), copie os três scripts para `scripts/` dentro da pasta da stack.
+
+Se usa HTTPS, ponha `COMPOSE_FILE=compose.yaml:compose.https.yaml` no `.env`, para que os scripts e os comandos `docker compose` considerem os dois arquivos.
 
 ## Limitações atuais
 

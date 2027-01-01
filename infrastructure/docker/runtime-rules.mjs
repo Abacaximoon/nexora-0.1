@@ -42,6 +42,7 @@ export function rejectAppEntry(rel, type) {
     return null;
   }
   if (type === 'link') return 'link inesperado';
+  if (rel === 'LICENSE' && type === 'file') return null;
 
   const roots = Object.values(WORKSPACES);
   if (type === 'dir') {

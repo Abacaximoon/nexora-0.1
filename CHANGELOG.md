@@ -2,6 +2,59 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), aderente a [SemVer](https://semver.org/lang/pt-BR/) nas publicações de versão (linha 0.2 pré-1.0).
 
+## [0.4.0] - 2027-01-01
+
+Licença, Docker num contêiner só, cópia de segurança e HTTPS testados numa máquina de verdade. Reúne o que está nas seções das duas betas abaixo, que não foram publicadas.
+
+### Corrigido
+
+- Uma recuperação do banco que falhasse no meio, depois de uma queda, podia fazer o contêiner recusar o próprio banco nas partidas seguintes.
+
+### Atenção ao atualizar
+
+- A instalação passa de quatro serviços para um contêiner: **pare a stack antiga antes** e faça uma cópia. Veja [docs/DOCKER.md](docs/DOCKER.md#vindo-da-instalação-com-4-serviços).
+
+### Limitação conhecida
+
+- Se o PostgreSQL da instalação antiga for ligado exatamente durante a partida da nova, os dois podem abrir o mesmo banco. Não deixe as duas stacks ligadas.
+
+## [0.4.0-beta.2] - não publicada
+
+### Alterado
+
+- A instalação passa a ser **um contêiner só**, com PostgreSQL e Redis dentro, sem senhas para definir. O `compose.yaml` caiu para um serviço.
+- `compose.dockge.yaml` novo, para usar a imagem pronta.
+
+### Corrigido
+
+- A tela "Algo deu errado: Sessão ausente" quando a sessão caía logo depois de entrar. Agora o app volta para o login.
+- Quem usava HTTPS e voltava ao HTTP não conseguia entrar: o cookie antigo impedia o novo. Cada protocolo passa a ter o seu, sem derrubar quem já está conectado.
+- O login avisa quando o navegador não guarda a sessão.
+- Duas quedas de energia seguidas podiam fazer o contêiner único recusar o próprio banco em toda partida, inclusive se a segunda caísse no instante em que o PostgreSQL subia.
+- O contêiner único volta a ter as proteções da 0.3.0: permissões mínimas, limite de memória e de processos e rotação de log.
+- Publicar uma beta não troca mais a imagem `latest`, e o `compose.dockge.yaml` usa uma versão fixa.
+- O botão da porta no Dockge abria `http://0.0.0.0:8585`. O `compose.dockge.yaml` deixa de informar o endereço (e de ler `NEXORA_BIND_ADDRESS`).
+- O Docker agora espera 90 s pela parada, mais que o tempo que o supervisor pode levar para desligar tudo.
+
+### Atenção ao atualizar
+
+- `NEXORA_MEMORY_LIMIT` agora vale para o contêiner inteiro, com o banco (padrão `4g`).
+- O `compose.dockge.yaml` usa pastas diferentes das do `compose.yaml`: veja [a tabela](docs/DOCKER.md#dockge-com-a-imagem-pronta) antes de trocar um pelo outro.
+- Sem migração de banco, e os mesmos volumes. **Pare a stack antiga antes** de trocar o compose: veja [docs/DOCKER.md](docs/DOCKER.md#vindo-da-instalação-com-4-serviços).
+
+## [0.4.0-beta.1] - não publicada
+
+Licença, cópia de segurança e testes de instalação, atualização e HTTPS numa máquina com Docker.
+
+### Adicionado
+
+- Licença GNU AGPL 3.0, com link para o código-fonte em Configurações, dentro de Sobre.
+- `scripts/backup.sh` e `scripts/restore.sh` para copiar e restaurar instalações com Docker.
+
+### Atenção ao atualizar
+
+- Sem migração de banco nova. Faça uma cópia antes mesmo assim.
+
 ## [0.3.0] - 2026-12-30
 
 Novo visual, contas mais seguras e instalação pronta para a rede local.

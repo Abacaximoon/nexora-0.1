@@ -11,3 +11,4 @@ coverage/
 /data/
 test-results/
 playwright-report/
+.nexora-trava/

@@ -2,7 +2,6 @@
 // versão e nome. Nunca lê o .env do repositório nem usa ./data, e não remove nada.
 //   node scripts/compose-fresh.mjs up|status|stop --name <nome> [--port 8586]
 import { spawnSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,16 +33,15 @@ export function prepareComposeProfile({ base, name, version, port, hasResources 
   mkdirSync(base, { recursive: true });
   mkdirSync(dir);
   mkdirSync(join(dir, 'data'));
-  const secret = () => randomBytes(32).toString('hex');
   writeFileSync(
     envFile,
     [
-      `POSTGRES_PASSWORD=${secret()}`,
-      `REDIS_PASSWORD=${secret()}`,
       'NEXORA_BIND_ADDRESS=127.0.0.1',
       `NEXORA_PORT=${port}`,
       `NEXORA_DATA_PATH='${dir.replaceAll('\\', '/')}/data'`,
       `NEXORA_LOCAL_IMAGE=${project}:local`,
+      // O env_file do compose.yaml também aponta para cá, e não para o .env do repositório.
+      `NEXORA_ENV_FILE='${envFile.replaceAll('\\', '/')}'`,
       '',
     ].join('\n'),
     { mode: 0o600, flag: 'wx' },

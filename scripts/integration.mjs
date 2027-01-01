@@ -326,7 +326,7 @@ async function skipSetupScenario() {
     const { user, credentials } = done.body;
     const setCookie = done.headers.get('set-cookie') ?? '';
     check('pular devolve administrador e credenciais', Object.keys(done.body).sort().join() === 'credentials,user' && user.role.name === 'Administrator' && user.email === 'admin@nexora.local' && credentials.email === user.email && credentials.password.length >= 24, [user, Object.keys(done.body)]);
-    check('pular cria a sessão em cookie HttpOnly', /^nexora_session=[^;]+;.*HttpOnly/i.test(setCookie), setCookie.replace(/=[^;]+/, '=…'));
+    check('pular cria a sessão em cookie HttpOnly', /^nexora_session_http=[^;]+;.*HttpOnly/i.test(setCookie), setCookie.replace(/=[^;]+/, '=…'));
     const cookie = setCookie.split(';')[0];
     r = await request('GET', '/api/auth/me', { cookie });
     check('cookie do pular é do administrador', r.status === 200 && r.body.user.id === user.id && r.body.user.permissions.length > 0 && r.body.user.role.name === 'Administrator', r.body);

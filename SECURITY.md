@@ -39,7 +39,7 @@ Rede local ou VPN. Ele não foi feito para ficar exposto à internet.
 
 - Caminhos vêm do banco e são conferidos a cada acesso contra as pastas permitidas, inclusive depois de resolver links.
 - FFmpeg e FFprobe rodam sem shell, sem acesso a rede ou playlists, com tempo máximo.
-- No Docker, o processo não roda como root, os contêineres do Nexora só recebem as permissões do Linux que o início usa e têm limite de memória e de processos.
+- No Docker, o app e o processamento não rodam como root. O banco e a fila ficam no mesmo contêiner, sem porta na rede: o PostgreSQL só atende pelo socket interno, sem senha, e o Redis só em `127.0.0.1`. Um invasor que executasse código no app teria acesso total ao banco. O contêiner só recebe as permissões do Linux que o início usa e tem limite de memória e de processos, somados para tudo que roda nele.
 - Cada pessoa tem um limite de envio por dia, e o Nexora sempre deixa uma reserva de espaço livre no disco.
 
 ### Navegador e rede
@@ -50,7 +50,7 @@ Rede local ou VPN. Ele não foi feito para ficar exposto à internet.
 
 ## Limitações conhecidas
 
-- Sem autenticação em dois fatores, controle parental, criptografia dos dados em disco e cópia de segurança automática.
+- Sem autenticação em dois fatores, controle parental, criptografia dos dados em disco e cópia de segurança agendada (há [scripts manuais](docs/DOCKER.md#backup-e-restauração)).
 - Os limites de tentativas ficam na memória: rode uma única instância da API.
 - `TRUST_PROXY` precisa ser o número real de proxies. Com um valor maior, dá para forjar o endereço; com `0` atrás de um proxy, todos dividem o mesmo limite.
 - No Docker Desktop, todos os aparelhos podem aparecer com o mesmo endereço e, assim, dividir o limite de tentativas.

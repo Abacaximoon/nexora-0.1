@@ -11,7 +11,21 @@ Este arquivo orienta agentes de IA e robôs que trabalham neste repositório. A 
 
 ## Estado do projeto
 
-O Nexora está abaixo da 1.0. Versão atual: **`0.3.0`** no `package.json` raiz, workspaces, lockfile e `compose.yaml`. Publicada em 30/12/2026 (tag, release e imagem pública no GHCR). O que mudou em cada versão está em `CHANGELOG.md`; não repita esse histórico em outros documentos.
+O Nexora está abaixo da 1.0. Versão atual: **`0.4.0`** no `package.json` raiz, workspaces, lockfile, `compose.yaml` e `compose.dockge.yaml`, publicada em 01/01/2027 (tag, release e imagem pública no GHCR). A anterior é a `0.3.0`. O que mudou em cada versão está em `CHANGELOG.md`; não repita esse histórico em outros documentos.
+
+## Caminho até a 1.0 (definido pelo dono em 30/12/2026)
+
+Seguir esta ordem. Problema achado nos testes da 0.3.0 entra na versão do tema correspondente. Perda de dados, falha de segurança ou app que não abre podem furar a fila: avise o dono antes.
+
+| Versão | Foco |
+|---|---|
+| 0.4 | Licença, Docker e HTTPS testados numa máquina de verdade (instalação e atualização), backup e restauração |
+| 0.5 | Conversão de vídeo (MKV/HEVC), troca de áudio (dublado/original) e legendas embutidas |
+| 0.6 | Correções do que os primeiros usuários encontrarem |
+| 1.0-rc | Nada novo, só correções, por cerca de 4 semanas |
+| 1.0 | Somente se o período da rc passar sem perda de dados nem erro grave |
+
+Ficam para depois da 1.0: apps de TV, salas para assistir junto, chat, plugins e uso offline. Onde o `ROADMAP.md` divergir, vale esta ordem.
 
 ## Estrutura
 
@@ -58,8 +72,10 @@ scripts/           generate-env.mjs, integration.mjs, integration-tmdb.mjs (0.2.
                    motor multi-provedor sem chave vs simuladores em loopback; roteiro incluído no
                    integration.mjs), run-optional.mjs, version.mjs (sync),
                    check-image.mjs, check-ghcr-private.mjs (e os testes *.test.mjs da raiz)
-compose.yaml       Único arquivo de instalação (4 serviços; build local da imagem nexora:<versão>)
-infrastructure/docker  Dockerfile, entrypoint.sh, assemble-runtime.mjs, runtime-rules.mjs, smoke.cjs
+compose.yaml       Instalação (1 serviço; build local da imagem nexora:<versão>)
+compose.dockge.yaml  O mesmo serviço com a imagem pronta do GHCR
+infrastructure/docker  Dockerfile, entrypoint.sh, unico.mjs (supervisor do contêiner único:
+                   PostgreSQL, Redis, API e worker; "nexora-ctl pausar|retomar|saude"), pg_hba.conf, assemble-runtime.mjs, runtime-rules.mjs, smoke.cjs
 tests/e2e          Playwright (playwright.config.ts na raiz; exige app em execução e estado limpo)
 docs/              DOCKER.md, API.md, LICENSES.md
 ```
@@ -120,4 +136,4 @@ Ao adicionar endpoint: controller + guard de permissão + tipo em `shared` **e**
 
 ## Ferramentas que ainda não existem
 
-Transcodificação, HLS, **logotipos e coleções** vindos de provedores (o motor oferece apenas obras relacionadas; trailer só via AniList), **provedores externos que exigem credencial ainda não integrados** (além do TMDB), WebSocket, backup, 2FA, controle parental. Metadados e artes de outras fontes **deixaram de ser inexistentes**: desde a **0.2.8** há o **motor multi-provedor sem chave** (`apps/api/src/metadata` — **AniList**, **Jikan** e **Kitsu** para animes; **Wikidata + Wikipédia** para filmes/séries), com consentimento próprio, fila `nexora-metadata-engine`, cache `anilist/`/`jikan/`/`kitsu/`/`wikidata/` + `engine-preview/` e rotas `/api/admin/metadata*`, `/api/media/:id/metadata*`, `/api/metadata/engine-preview/:provider/:file`; coberto por integração/E2E com **provedores simulados** + sondas reais pontuais de AniList, Kitsu e Wikidata/Wikipédia (**Jikan não validado ao vivo**) (o **TMDB foi implementado na 0.2.6**: módulo `apps/api/src/tmdb`, credencial pessoal + consentimento, jobs `METADATA`, cache `tmdb`/`tmdb-preview`, rotas `/api/admin/tmdb*`, `/api/media/:id/tmdb*`, `/api/metadata/preview/:file`; coberto por integração com **TMDB simulado — nunca com credencial real**; o **TVmaze foi implementado na 0.2.7** para séries: `apps/api/src/tvmaze`, **sem chave** com consentimento próprio, painel unificado **Administração → Metadados**, `/api/admin/tvmaze*`, `/api/media/:id/tvmaze*`, `/api/media/:id/loose-episodes`, cache `tvmaze`/`tvmaze-preview`, atribuição CC BY-SA; simulado na integração/E2E + 2 opcionais contra a API real passaram). Se uma tarefa pedir para "terminar" uma delas, confirme o escopo com o dono; não entregue stubs apresentados como conclusão.
+Transcodificação, HLS, **logotipos e coleções** vindos de provedores (o motor oferece apenas obras relacionadas; trailer só via AniList), **provedores externos que exigem credencial ainda não integrados** (além do TMDB), WebSocket, backup agendado ou pela interface (há `scripts/backup.sh` e `restore.sh` desde a 0.4.0), 2FA, controle parental. Metadados e artes de outras fontes **deixaram de ser inexistentes**: desde a **0.2.8** há o **motor multi-provedor sem chave** (`apps/api/src/metadata` — **AniList**, **Jikan** e **Kitsu** para animes; **Wikidata + Wikipédia** para filmes/séries), com consentimento próprio, fila `nexora-metadata-engine`, cache `anilist/`/`jikan/`/`kitsu/`/`wikidata/` + `engine-preview/` e rotas `/api/admin/metadata*`, `/api/media/:id/metadata*`, `/api/metadata/engine-preview/:provider/:file`; coberto por integração/E2E com **provedores simulados** + sondas reais pontuais de AniList, Kitsu e Wikidata/Wikipédia (**Jikan não validado ao vivo**) (o **TMDB foi implementado na 0.2.6**: módulo `apps/api/src/tmdb`, credencial pessoal + consentimento, jobs `METADATA`, cache `tmdb`/`tmdb-preview`, rotas `/api/admin/tmdb*`, `/api/media/:id/tmdb*`, `/api/metadata/preview/:file`; coberto por integração com **TMDB simulado — nunca com credencial real**; o **TVmaze foi implementado na 0.2.7** para séries: `apps/api/src/tvmaze`, **sem chave** com consentimento próprio, painel unificado **Administração → Metadados**, `/api/admin/tvmaze*`, `/api/media/:id/tvmaze*`, `/api/media/:id/loose-episodes`, cache `tvmaze`/`tvmaze-preview`, atribuição CC BY-SA; simulado na integração/E2E + 2 opcionais contra a API real passaram). Se uma tarefa pedir para "terminar" uma delas, confirme o escopo com o dono; não entregue stubs apresentados como conclusão.

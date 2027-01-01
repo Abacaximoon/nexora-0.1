@@ -45,17 +45,33 @@ ENV NODE_ENV=production \
     NEXORA_UPLOADS_DIR=/uploads \
     NEXORA_CACHE_DIR=/cache \
     NEXORA_CONFIG_DIR=/config
-RUN apt-get update \
-  && apt-get install -y --no-install-recommends ffmpeg gosu tini \
+# PostgreSQL e Redis do contêiner único. O postgres precisa do UID 999 e do locale en_US.utf8 da imagem
+# oficial "postgres:17-bookworm", para abrir sem conversão o banco de quem já tem a instalação antiga.
+RUN groupadd --system --gid 999 postgres \
+  && useradd --system --uid 999 --gid postgres --home-dir /var/lib/postgresql --shell /bin/sh postgres \
+  && apt-get update \
+  && apt-get install -y --no-install-recommends ffmpeg gosu tini locales postgresql-common redis-server \
+  && sed -i 's/^# *en_US.UTF-8 UTF-8/en_US.UTF-8 UTF-8/' /etc/locale.gen && locale-gen \
+  && sed -i 's/^#*create_main_cluster.*/create_main_cluster = false/' /etc/postgresql-common/createcluster.conf \
+  && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
+  && apt-get install -y --no-install-recommends postgresql-17 \
   && rm -rf /var/lib/apt/lists/* \
   && groupadd --system --gid 10001 nexora \
   && useradd --system --uid 10001 --gid nexora --home-dir /config --shell /usr/sbin/nologin nexora \
-  && mkdir -p /config /cache /transcode /uploads /backups /media
+  && mkdir -p /config /cache /transcode /uploads /backups /media /var/lib/postgresql/data \
+  && chown postgres:postgres /var/lib/postgresql/data
+ENV PGHOST=/var/run/postgresql
 WORKDIR /app
 COPY --from=deps /deps/node_modules /app/node_modules
 COPY --from=build /out/ /app/
+COPY --from=build /app/LICENSE /app/LICENSE
 COPY --from=build --chmod=0755 /nexora-entrypoint /usr/local/bin/nexora-entrypoint
-VOLUME ["/config", "/cache", "/transcode", "/uploads", "/backups", "/media"]
+COPY infrastructure/docker/unico.mjs infrastructure/docker/pg_hba.conf /usr/local/lib/nexora/
+RUN printf '#!/bin/sh\nexec node /usr/local/lib/nexora/unico.mjs "$@"\n' > /usr/local/bin/nexora-ctl \
+  && chmod 0755 /usr/local/bin/nexora-ctl && chmod 0644 /usr/local/lib/nexora/*
+VOLUME ["/config", "/cache", "/uploads", "/media", "/var/lib/postgresql/data"]
 EXPOSE 8585
+# Vale para o contêiner único; o compose antigo define os próprios testes.
+HEALTHCHECK --interval=30s --timeout=10s --start-period=120s --retries=5 CMD ["nexora-ctl", "saude"]
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/nexora-entrypoint"]
-CMD ["api"]
+CMD ["tudo"]
